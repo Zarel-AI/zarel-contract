@@ -1,0 +1,12 @@
+{
+    "name": "zarel-contract",
+    "private": true,
+    "description": "The root of the zarel-contract repository: one npm workspace over packages/, so a package that bundles a sibling at build time resolves it here.",
+    "license": "MIT",
+    "workspaces": [
+        "packages/*"
+    ],
+    "scripts": {
+        "build:all": "npm run build -w packages/core && npm run build -w packages/expression-core && npm run build -w packages/contract-model && npm run build -w packages/expression-engine && npm run build -w packages/temporal-zones && npm run build -w packages/contract-validate && npm run build -w packages/contract && npm run build -w packages/contract-design"
+    }
+}

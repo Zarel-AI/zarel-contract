@@ -1,0 +1,26 @@
+{
+    // The program tsup bundles from: the engine's own packages are read as SOURCE, so the declaration bundle inlines their types
+    // (a symlinked package's `dist` resolves outside `node_modules` and the declaration bundler leaves it as an import).
+    "extends": "./tsconfig.json",
+    "compilerOptions": {
+        "module": "ESNext",
+        "moduleResolution": "Bundler",
+        "declaration": false,
+        "rootDir": "..",
+        "baseUrl": ".",
+        "paths": {
+            "@zarel-ai/contract-model/authoring": ["../contract-model/src/authoring/index.ts"],
+            "@zarel-ai/contract-model/authoring/*": ["../contract-model/src/authoring/*/index.ts"],
+            "@zarel-ai/contract-model/core": ["../contract-model/src/core/index.ts"],
+            "@zarel-ai/contract-model/field-types": ["../contract-model/src/field-types/index.ts"],
+            "@zarel-ai/contract-model/domain/*": ["../contract-model/src/domain/*"],
+            "@zarel-ai/contract-model/parser/*": ["../contract-model/src/parser/*"],
+            "@zarel-ai/contract-model/schemas/*": ["../contract-model/src/schemas/*"],
+            "@zarel-ai/core": ["../core/src/index.ts"],
+            "@zarel-ai/expression-core": ["../expression-core/src/index.ts"],
+            "@zarel-ai/expression-engine": ["../expression-engine/src/index.ts"],
+            "@zarel-ai/expression-engine/validator": ["../expression-engine/src/expression-validator.ts"],
+            "@zarel-ai/temporal-zones": ["../temporal-zones/src/index.ts"]
+        }
+    }
+}

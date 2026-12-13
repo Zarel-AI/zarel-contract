@@ -1,0 +1,86 @@
+{
+    "name": "@zarel-ai/contract-validate",
+    "version": "0.1.0",
+    "description": "Local, offline validation of Zarel contracts, written in YAML — reuses the real importer's parse, schema, and semantic checks (no DB, no network).",
+    "license": "MIT",
+    "author": {
+        "name": "Nicolas Moreno",
+        "url": "https://zarel.ai"
+    },
+    "homepage": "https://zarel.ai",
+    "repository": {
+        "type": "git",
+        "url": "git+https://github.com/Zarel-AI/zarel-contract.git",
+        "directory": "packages/contract-validate"
+    },
+    "keywords": [
+        "contract",
+        "validation",
+        "yaml",
+        "offline",
+        "zarel"
+    ],
+    "main": "./dist/index.js",
+    "module": "./dist/index.mjs",
+    "types": "./dist/index.d.ts",
+    "exports": {
+        ".": {
+            "import": {
+                "types": "./dist/index.d.mts",
+                "default": "./dist/index.mjs"
+            },
+            "require": {
+                "types": "./dist/index.d.ts",
+                "default": "./dist/index.js"
+            }
+        },
+        "./package.json": "./package.json"
+    },
+    "files": [
+        "dist",
+        "!dist/skill",
+        "README.md",
+        "LICENSE"
+    ],
+    "engines": {
+        "node": ">=22.12.0"
+    },
+    "sideEffects": false,
+    "inlinedAtBuild": [
+        "@zarel-ai/contract-model",
+        "@zarel-ai/core",
+        "@zarel-ai/expression-core",
+        "@zarel-ai/expression-engine",
+        "@zarel-ai/temporal-zones"
+    ],
+    "publishConfig": {
+        "access": "public"
+    },
+    "scripts": {
+        "prepack": "npm run build",
+        "build": "tsc --noEmit && tsup && node esbuild.mjs",
+        "typecheck": "tsc --noEmit",
+        "pretest": "node ../../scripts/ensure-built.mjs --self",
+        "test": "jest",
+        "bundle": "node esbuild.mjs"
+    },
+    "dependencies": {
+        "@js-temporal/polyfill": "^0.5.1",
+        "yaml": "^2.3.4",
+        "zod": "^4.4.3"
+    },
+    "devDependencies": {
+        "@types/jest": "^30.0.0",
+        "@types/node": "^24.19.4",
+        "@zarel-ai/contract-model": "*",
+        "@zarel-ai/core": "*",
+        "@zarel-ai/expression-core": "*",
+        "@zarel-ai/expression-engine": "*",
+        "@zarel-ai/temporal-zones": "*",
+        "esbuild": "^0.28.2",
+        "jest": "^30.2.0",
+        "ts-jest": "^29.4.9",
+        "tsup": "9.0.0",
+        "typescript": "^6.0.3"
+    }
+}

@@ -1,0 +1,83 @@
+{
+    "name": "@zarel-ai/contract",
+    "version": "0.1.0",
+    "description": "The Zarel contract language as a client uses it: the parser, the authorization grammar, the field-constraint checker, the locale helpers and the language's JSON Schema. One declared entry, bundled.",
+    "license": "MIT",
+    "author": {
+        "name": "Nicolas Moreno",
+        "url": "https://zarel.ai"
+    },
+    "homepage": "https://zarel.ai",
+    "repository": {
+        "type": "git",
+        "url": "git+https://github.com/Zarel-AI/zarel-contract.git",
+        "directory": "packages/contract"
+    },
+    "keywords": [
+        "contract",
+        "schema",
+        "zod",
+        "yaml",
+        "authoring",
+        "zarel"
+    ],
+    "main": "./dist/index.js",
+    "module": "./dist/index.mjs",
+    "types": "./dist/index.d.ts",
+    "exports": {
+        ".": {
+            "import": {
+                "types": "./dist/index.d.mts",
+                "default": "./dist/index.mjs"
+            },
+            "require": {
+                "types": "./dist/index.d.ts",
+                "default": "./dist/index.js"
+            }
+        },
+        "./schema.json": "./dist/schema.json",
+        "./package.json": "./package.json"
+    },
+    "files": [
+        "dist",
+        "README.md",
+        "LICENSE"
+    ],
+    "engines": {
+        "node": ">=22.12.0"
+    },
+    "sideEffects": false,
+    "inlinedAtBuild": [
+        "@zarel-ai/contract-model",
+        "@zarel-ai/core",
+        "@zarel-ai/expression-core",
+        "@zarel-ai/expression-engine"
+    ],
+    "publishConfig": {
+        "access": "public"
+    },
+    "scripts": {
+        "prepack": "npm run build",
+        "build": "tsc --noEmit && tsup && node copy-schema.cjs",
+        "typecheck": "tsc --noEmit",
+        "pretest": "node ../../scripts/ensure-built.mjs --self",
+        "test": "jest"
+    },
+    "dependencies": {
+        "yaml": "^2.3.4",
+        "zod": "^4.4.3"
+    },
+    "devDependencies": {
+        "@jest/globals": "^30.2.0",
+        "@types/jest": "^30.0.0",
+        "@types/node": "^24.19.4",
+        "@zarel-ai/contract-model": "*",
+        "@zarel-ai/core": "*",
+        "@zarel-ai/expression-core": "*",
+        "@zarel-ai/expression-engine": "*",
+        "jest": "^30.2.0",
+        "ts-jest": "^29.4.6",
+        "tsup": "9.0.0",
+        "typescript": "^6.0.3"
+    }
+}

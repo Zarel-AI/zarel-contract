@@ -1,0 +1,100 @@
+{
+    "name": "@zarel-ai/expression-engine",
+    "version": "0.0.0",
+    "private": true,
+    "description": "Expression tooling for computed fields: type inference, temporal algebra, validator, dependency graph, function registry. Supplies @zarel-ai/expression-core's grammar and compiler with the function-registry and field-type data through injected ports. Zero external runtime dependencies: only @zarel-ai/core, @zarel-ai/expression-core and @zarel-ai/contract-model's field-type registry and model-visibility rule.",
+    "license": "MIT",
+    "main": "./dist/index.js",
+    "module": "./dist/esm/index.js",
+    "types": "./dist/index.d.ts",
+    "exports": {
+        ".": {
+            "import": {
+                "types": "./dist/esm/index.d.ts",
+                "default": "./dist/esm/index.js"
+            },
+            "require": {
+                "types": "./dist/index.d.ts",
+                "default": "./dist/index.js"
+            }
+        },
+        "./analyzer": {
+            "import": {
+                "types": "./dist/esm/schema-analyzer.d.ts",
+                "default": "./dist/esm/schema-analyzer.js"
+            },
+            "require": {
+                "types": "./dist/schema-analyzer.d.ts",
+                "default": "./dist/schema-analyzer.js"
+            }
+        },
+        "./validator": {
+            "import": {
+                "types": "./dist/esm/expression-validator.d.ts",
+                "default": "./dist/esm/expression-validator.js"
+            },
+            "require": {
+                "types": "./dist/expression-validator.d.ts",
+                "default": "./dist/expression-validator.js"
+            }
+        },
+        "./type-inference.js": {
+            "import": {
+                "types": "./dist/esm/type-inference.d.ts",
+                "default": "./dist/esm/type-inference.js"
+            },
+            "require": {
+                "types": "./dist/type-inference.d.ts",
+                "default": "./dist/type-inference.js"
+            }
+        },
+        "./computed-reach.js": {
+            "import": {
+                "types": "./dist/esm/computed-reach.d.ts",
+                "default": "./dist/esm/computed-reach.js"
+            },
+            "require": {
+                "types": "./dist/computed-reach.d.ts",
+                "default": "./dist/computed-reach.js"
+            }
+        },
+        "./aggregation-target.js": {
+            "import": {
+                "types": "./dist/esm/aggregation-target.d.ts",
+                "default": "./dist/esm/aggregation-target.js"
+            },
+            "require": {
+                "types": "./dist/aggregation-target.d.ts",
+                "default": "./dist/aggregation-target.js"
+            }
+        },
+        "./package.json": "./package.json"
+    },
+    "files": [
+        "dist",
+        "README.md",
+        "LICENSE"
+    ],
+    "engines": {
+        "node": ">=18.0.0"
+    },
+    "sideEffects": false,
+    "scripts": {
+        "build": "rm -rf dist && tsc && tsc -p tsconfig.esm.json && node -e \"require('fs').writeFileSync('dist/esm/package.json','{\\\"type\\\":\\\"module\\\"}\\n')\"",
+        "typecheck": "tsc --noEmit",
+        "pretest": "node ../../scripts/ensure-built.mjs",
+        "test": "jest"
+    },
+    "dependencies": {
+        "@zarel-ai/contract-model": "*",
+        "@zarel-ai/core": "*",
+        "@zarel-ai/expression-core": "*"
+    },
+    "devDependencies": {
+        "@types/jest": "^30.0.0",
+        "@types/node": "^24.19.4",
+        "jest": "^30.2.0",
+        "ts-jest": "^29.4.9",
+        "typescript": "^6.0.3"
+    }
+}

@@ -1,0 +1,49 @@
+{
+    "name": "@zarel-ai/contract-design",
+    "version": "0.1.0",
+    "description": "The zarel-contract-design skill (SKILL.md, references, validator), generated from the engine's source and published at the engine's version, so a repository that pins an engine version reads that version's language.",
+    "license": "MIT",
+    "author": {
+        "name": "Nicolas Moreno",
+        "url": "https://zarel.ai"
+    },
+    "homepage": "https://zarel.ai",
+    "repository": {
+        "type": "git",
+        "url": "git+https://github.com/Zarel-AI/zarel-contract.git",
+        "directory": "packages/contract-design"
+    },
+    "keywords": [
+        "contract",
+        "skill",
+        "claude",
+        "zarel"
+    ],
+    "files": [
+        "dist",
+        "README.md",
+        "LICENSE"
+    ],
+    "engines": {
+        "node": ">=22.12.0"
+    },
+    "publishConfig": {
+        "access": "public"
+    },
+    "scripts": {
+        "prepack": "npm run build",
+        "build": "node build.mjs",
+        "pretest": "node ../../scripts/ensure-built.mjs",
+        "test": "jest"
+    },
+    "devDependencies": {
+        "@types/jest": "^30.0.0",
+        "@types/node": "^24.19.4",
+        "@zarel-ai/contract": "^0.1.0",
+        "@zarel-ai/contract-validate": "^0.1.0",
+        "jest": "^30.2.0",
+        "ts-jest": "^29.4.9",
+        "tsx": "^4.22.3",
+        "typescript": "^6.0.3"
+    }
+}

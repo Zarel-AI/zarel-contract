@@ -1,0 +1,152 @@
+{
+    "name": "@zarel-ai/contract-model",
+    "version": "0.0.0",
+    "private": true,
+    "description": "The engine's contract model, internal: domain types, Zod schemas, semantic validators, field types and YAML (de)serialization. Not published; `@zarel-ai/contract` is its public face.",
+    "license": "MIT",
+    "exports": {
+        "./core": {
+            "import": {
+                "types": "./dist/esm/core/index.d.ts",
+                "default": "./dist/esm/core/index.js"
+            },
+            "require": {
+                "types": "./dist/core/index.d.ts",
+                "default": "./dist/core/index.js"
+            }
+        },
+        "./field-types": {
+            "import": {
+                "types": "./dist/esm/field-types/index.d.ts",
+                "default": "./dist/esm/field-types/index.js"
+            },
+            "require": {
+                "types": "./dist/field-types/index.d.ts",
+                "default": "./dist/field-types/index.js"
+            }
+        },
+        "./authoring": {
+            "import": {
+                "types": "./dist/esm/authoring/index.d.ts",
+                "default": "./dist/esm/authoring/index.js"
+            },
+            "require": {
+                "types": "./dist/authoring/index.d.ts",
+                "default": "./dist/authoring/index.js"
+            }
+        },
+        "./authoring/schemas": {
+            "import": {
+                "types": "./dist/esm/authoring/schemas/index.d.ts",
+                "default": "./dist/esm/authoring/schemas/index.js"
+            },
+            "require": {
+                "types": "./dist/authoring/schemas/index.d.ts",
+                "default": "./dist/authoring/schemas/index.js"
+            }
+        },
+        "./authoring/validators": {
+            "import": {
+                "types": "./dist/esm/authoring/validators/index.d.ts",
+                "default": "./dist/esm/authoring/validators/index.js"
+            },
+            "require": {
+                "types": "./dist/authoring/validators/index.d.ts",
+                "default": "./dist/authoring/validators/index.js"
+            }
+        },
+        "./authoring/conversions": {
+            "import": {
+                "types": "./dist/esm/authoring/conversions/index.d.ts",
+                "default": "./dist/esm/authoring/conversions/index.js"
+            },
+            "require": {
+                "types": "./dist/authoring/conversions/index.d.ts",
+                "default": "./dist/authoring/conversions/index.js"
+            }
+        },
+        "./domain/*": {
+            "import": {
+                "types": "./dist/esm/domain/*",
+                "default": "./dist/esm/domain/*"
+            },
+            "require": {
+                "types": "./dist/domain/*",
+                "default": "./dist/domain/*"
+            }
+        },
+        "./parser/*": {
+            "import": {
+                "types": "./dist/esm/parser/*",
+                "default": "./dist/esm/parser/*"
+            },
+            "require": {
+                "types": "./dist/parser/*",
+                "default": "./dist/parser/*"
+            }
+        },
+        "./schemas/*": {
+            "import": {
+                "types": "./dist/esm/schemas/*",
+                "default": "./dist/esm/schemas/*"
+            },
+            "require": {
+                "types": "./dist/schemas/*",
+                "default": "./dist/schemas/*"
+            }
+        },
+        "./schema.json": "./dist/schema.json",
+        "./codegen/*": {
+            "import": {
+                "types": "./dist/esm/codegen/*",
+                "default": "./dist/esm/codegen/*"
+            },
+            "require": {
+                "types": "./dist/codegen/*",
+                "default": "./dist/codegen/*"
+            }
+        },
+        "./serializer-extractors.js": {
+            "import": {
+                "types": "./dist/esm/serializer-extractors.d.ts",
+                "default": "./dist/esm/serializer-extractors.js"
+            },
+            "require": {
+                "types": "./dist/serializer-extractors.d.ts",
+                "default": "./dist/serializer-extractors.js"
+            }
+        },
+        "./package.json": "./package.json"
+    },
+    "files": [
+        "dist",
+        "README.md",
+        "LICENSE"
+    ],
+    "engines": {
+        "node": ">=18.0.0"
+    },
+    "sideEffects": false,
+    "scripts": {
+        "build": "rm -rf dist && tsc && tsc -p tsconfig.esm.json && node -e \"require('fs').writeFileSync('dist/esm/package.json','{\\\"type\\\":\\\"module\\\"}\\n')\" && node build-schema.cjs",
+        "typecheck": "tsc --noEmit",
+        "pretest": "node ../../scripts/ensure-built.mjs",
+        "test": "jest"
+    },
+    "dependencies": {
+        "@zarel-ai/core": "*",
+        "@zarel-ai/expression-core": "*",
+        "ulid": "^3.0.2",
+        "yaml": "^2.3.4",
+        "zod": "^4.4.3"
+    },
+    "devDependencies": {
+        "@jest/globals": "^30.2.0",
+        "ajv": "^8.18.0",
+        "typescript": "^6.0.3",
+        "@types/node": "^24.19.4",
+        "jest": "^30.2.0",
+        "ts-jest": "^29.4.6",
+        "@types/jest": "^30.0.0"
+    }
+}

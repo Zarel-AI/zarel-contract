@@ -1,0 +1,6615 @@
+{
+  "42": {
+    "type": "Literal",
+    "value": 42
+  },
+  "plan.plan_code": {
+    "type": "Member",
+    "object": {
+      "type": "Identifier",
+      "name": "plan"
+    },
+    "property": "plan_code"
+  },
+  "plan.display_name": {
+    "type": "Member",
+    "object": {
+      "type": "Identifier",
+      "name": "plan"
+    },
+    "property": "display_name"
+  },
+  "apps@client.count()": {
+    "type": "Aggregation",
+    "collection": "apps",
+    "fn": "count",
+    "backRef": "client"
+  },
+  "plan.max_apps": {
+    "type": "Member",
+    "object": {
+      "type": "Identifier",
+      "name": "plan"
+    },
+    "property": "max_apps"
+  },
+  "max_apps == null or app_count < max_apps": {
+    "type": "Binary",
+    "operator": "or",
+    "left": {
+      "type": "Binary",
+      "operator": "==",
+      "left": {
+        "type": "Identifier",
+        "name": "max_apps"
+      },
+      "right": {
+        "type": "Literal",
+        "value": null
+      }
+    },
+    "right": {
+      "type": "Binary",
+      "operator": "<",
+      "left": {
+        "type": "Identifier",
+        "name": "app_count"
+      },
+      "right": {
+        "type": "Identifier",
+        "name": "max_apps"
+      }
+    }
+  },
+  "users@client.count()": {
+    "type": "Aggregation",
+    "collection": "users",
+    "fn": "count",
+    "backRef": "client"
+  },
+  "plan.max_seats": {
+    "type": "Member",
+    "object": {
+      "type": "Identifier",
+      "name": "plan"
+    },
+    "property": "max_seats"
+  },
+  "max_seats == null or user_count < max_seats": {
+    "type": "Binary",
+    "operator": "or",
+    "left": {
+      "type": "Binary",
+      "operator": "==",
+      "left": {
+        "type": "Identifier",
+        "name": "max_seats"
+      },
+      "right": {
+        "type": "Literal",
+        "value": null
+      }
+    },
+    "right": {
+      "type": "Binary",
+      "operator": "<",
+      "left": {
+        "type": "Identifier",
+        "name": "user_count"
+      },
+      "right": {
+        "type": "Identifier",
+        "name": "max_seats"
+      }
+    }
+  },
+  "plan.allowed_environments": {
+    "type": "Member",
+    "object": {
+      "type": "Identifier",
+      "name": "plan"
+    },
+    "property": "allowed_environments"
+  },
+  "plan.default_environment": {
+    "type": "Member",
+    "object": {
+      "type": "Identifier",
+      "name": "plan"
+    },
+    "property": "default_environment"
+  },
+  "client.plan_code": {
+    "type": "Member",
+    "object": {
+      "type": "Identifier",
+      "name": "client"
+    },
+    "property": "plan_code"
+  },
+  "client.primary_email": {
+    "type": "Member",
+    "object": {
+      "type": "Identifier",
+      "name": "client"
+    },
+    "property": "primary_email"
+  },
+  "pending_invite == null or invite_expires_at != null": {
+    "type": "Binary",
+    "operator": "or",
+    "left": {
+      "type": "Binary",
+      "operator": "==",
+      "left": {
+        "type": "Identifier",
+        "name": "pending_invite"
+      },
+      "right": {
+        "type": "Literal",
+        "value": null
+      }
+    },
+    "right": {
+      "type": "Binary",
+      "operator": "!=",
+      "left": {
+        "type": "Identifier",
+        "name": "invite_expires_at"
+      },
+      "right": {
+        "type": "Literal",
+        "value": null
+      }
+    }
+  },
+  "client.has_app_capacity == true": {
+    "type": "Binary",
+    "operator": "==",
+    "left": {
+      "type": "Member",
+      "object": {
+        "type": "Identifier",
+        "name": "client"
+      },
+      "property": "has_app_capacity"
+    },
+    "right": {
+      "type": "Literal",
+      "value": true
+    }
+  },
+  "client == null and pending_invite == null": {
+    "type": "Binary",
+    "operator": "and",
+    "left": {
+      "type": "Binary",
+      "operator": "==",
+      "left": {
+        "type": "Identifier",
+        "name": "client"
+      },
+      "right": {
+        "type": "Literal",
+        "value": null
+      }
+    },
+    "right": {
+      "type": "Binary",
+      "operator": "==",
+      "left": {
+        "type": "Identifier",
+        "name": "pending_invite"
+      },
+      "right": {
+        "type": "Literal",
+        "value": null
+      }
+    }
+  },
+  "pending_invite != null": {
+    "type": "Binary",
+    "operator": "!=",
+    "left": {
+      "type": "Identifier",
+      "name": "pending_invite"
+    },
+    "right": {
+      "type": "Literal",
+      "value": null
+    }
+  },
+  "binding_key == channel + ':' + party_ref": {
+    "type": "Binary",
+    "operator": "==",
+    "left": {
+      "type": "Identifier",
+      "name": "binding_key"
+    },
+    "right": {
+      "type": "Binary",
+      "operator": "+",
+      "left": {
+        "type": "Binary",
+        "operator": "+",
+        "left": {
+          "type": "Identifier",
+          "name": "channel"
+        },
+        "right": {
+          "type": "Literal",
+          "value": ":"
+        }
+      },
+      "right": {
+        "type": "Identifier",
+        "name": "party_ref"
+      }
+    }
+  },
+  "verification_status != 'verified' and verified_at == null and verification_method == null": {
+    "type": "Binary",
+    "operator": "and",
+    "left": {
+      "type": "Binary",
+      "operator": "and",
+      "left": {
+        "type": "Binary",
+        "operator": "!=",
+        "left": {
+          "type": "Identifier",
+          "name": "verification_status"
+        },
+        "right": {
+          "type": "Literal",
+          "value": "verified"
+        }
+      },
+      "right": {
+        "type": "Binary",
+        "operator": "==",
+        "left": {
+          "type": "Identifier",
+          "name": "verified_at"
+        },
+        "right": {
+          "type": "Literal",
+          "value": null
+        }
+      }
+    },
+    "right": {
+      "type": "Binary",
+      "operator": "==",
+      "left": {
+        "type": "Identifier",
+        "name": "verification_method"
+      },
+      "right": {
+        "type": "Literal",
+        "value": null
+      }
+    }
+  },
+  "next_inspection == null or last_inspection == null or next_inspection > last_inspection": {
+    "type": "Binary",
+    "operator": "or",
+    "left": {
+      "type": "Binary",
+      "operator": "or",
+      "left": {
+        "type": "Binary",
+        "operator": "==",
+        "left": {
+          "type": "Identifier",
+          "name": "next_inspection"
+        },
+        "right": {
+          "type": "Literal",
+          "value": null
+        }
+      },
+      "right": {
+        "type": "Binary",
+        "operator": "==",
+        "left": {
+          "type": "Identifier",
+          "name": "last_inspection"
+        },
+        "right": {
+          "type": "Literal",
+          "value": null
+        }
+      }
+    },
+    "right": {
+      "type": "Binary",
+      "operator": ">",
+      "left": {
+        "type": "Identifier",
+        "name": "next_inspection"
+      },
+      "right": {
+        "type": "Identifier",
+        "name": "last_inspection"
+      }
+    }
+  },
+  "menu_item.price * quantity": {
+    "type": "Binary",
+    "operator": "*",
+    "left": {
+      "type": "Member",
+      "object": {
+        "type": "Identifier",
+        "name": "menu_item"
+      },
+      "property": "price"
+    },
+    "right": {
+      "type": "Identifier",
+      "name": "quantity"
+    }
+  },
+  "value <= persisted.billed_amount": {
+    "type": "Binary",
+    "operator": "<=",
+    "left": {
+      "type": "Identifier",
+      "name": "value"
+    },
+    "right": {
+      "type": "Member",
+      "object": {
+        "type": "Identifier",
+        "name": "persisted"
+      },
+      "property": "billed_amount"
+    }
+  },
+  "value <= quote.cap": {
+    "type": "Binary",
+    "operator": "<=",
+    "left": {
+      "type": "Identifier",
+      "name": "value"
+    },
+    "right": {
+      "type": "Member",
+      "object": {
+        "type": "Identifier",
+        "name": "quote"
+      },
+      "property": "cap"
+    }
+  },
+  "3.14": {
+    "type": "Literal",
+    "value": 3.14
+  },
+  "true": {
+    "type": "Literal",
+    "value": true
+  },
+  "false": {
+    "type": "Literal",
+    "value": false
+  },
+  "-5": {
+    "type": "Unary",
+    "operator": "-",
+    "operand": {
+      "type": "Literal",
+      "value": 5
+    }
+  },
+  "quantity": {
+    "type": "Identifier",
+    "name": "quantity"
+  },
+  "quantity * unit_price": {
+    "type": "Binary",
+    "operator": "*",
+    "left": {
+      "type": "Identifier",
+      "name": "quantity"
+    },
+    "right": {
+      "type": "Identifier",
+      "name": "unit_price"
+    }
+  },
+  "subtotal + tax": {
+    "type": "Binary",
+    "operator": "+",
+    "left": {
+      "type": "Identifier",
+      "name": "subtotal"
+    },
+    "right": {
+      "type": "Identifier",
+      "name": "tax"
+    }
+  },
+  "total - discount": {
+    "type": "Binary",
+    "operator": "-",
+    "left": {
+      "type": "Identifier",
+      "name": "total"
+    },
+    "right": {
+      "type": "Identifier",
+      "name": "discount"
+    }
+  },
+  "total / count": {
+    "type": "Binary",
+    "operator": "/",
+    "left": {
+      "type": "Identifier",
+      "name": "total"
+    },
+    "right": {
+      "type": "Identifier",
+      "name": "count"
+    }
+  },
+  "a + b * c": {
+    "type": "Binary",
+    "operator": "+",
+    "left": {
+      "type": "Identifier",
+      "name": "a"
+    },
+    "right": {
+      "type": "Binary",
+      "operator": "*",
+      "left": {
+        "type": "Identifier",
+        "name": "b"
+      },
+      "right": {
+        "type": "Identifier",
+        "name": "c"
+      }
+    }
+  },
+  "(a + b) * c": {
+    "type": "Binary",
+    "operator": "*",
+    "left": {
+      "type": "Binary",
+      "operator": "+",
+      "left": {
+        "type": "Identifier",
+        "name": "a"
+      },
+      "right": {
+        "type": "Identifier",
+        "name": "b"
+      }
+    },
+    "right": {
+      "type": "Identifier",
+      "name": "c"
+    }
+  },
+  "(a + b) * (c - d)": {
+    "type": "Binary",
+    "operator": "*",
+    "left": {
+      "type": "Binary",
+      "operator": "+",
+      "left": {
+        "type": "Identifier",
+        "name": "a"
+      },
+      "right": {
+        "type": "Identifier",
+        "name": "b"
+      }
+    },
+    "right": {
+      "type": "Binary",
+      "operator": "-",
+      "left": {
+        "type": "Identifier",
+        "name": "c"
+      },
+      "right": {
+        "type": "Identifier",
+        "name": "d"
+      }
+    }
+  },
+  "quantity + quantity": {
+    "type": "Binary",
+    "operator": "+",
+    "left": {
+      "type": "Identifier",
+      "name": "quantity"
+    },
+    "right": {
+      "type": "Identifier",
+      "name": "quantity"
+    }
+  },
+  "status == \"active\"": {
+    "type": "Binary",
+    "operator": "==",
+    "left": {
+      "type": "Identifier",
+      "name": "status"
+    },
+    "right": {
+      "type": "Literal",
+      "value": "active"
+    }
+  },
+  "amount > 100": {
+    "type": "Binary",
+    "operator": ">",
+    "left": {
+      "type": "Identifier",
+      "name": "amount"
+    },
+    "right": {
+      "type": "Literal",
+      "value": 100
+    }
+  },
+  "a and b": {
+    "type": "Binary",
+    "operator": "and",
+    "left": {
+      "type": "Identifier",
+      "name": "a"
+    },
+    "right": {
+      "type": "Identifier",
+      "name": "b"
+    }
+  },
+  "a or b": {
+    "type": "Binary",
+    "operator": "or",
+    "left": {
+      "type": "Identifier",
+      "name": "a"
+    },
+    "right": {
+      "type": "Identifier",
+      "name": "b"
+    }
+  },
+  "not active": {
+    "type": "Unary",
+    "operator": "not",
+    "operand": {
+      "type": "Identifier",
+      "name": "active"
+    }
+  },
+  "a > 1 and b < 2": {
+    "type": "Binary",
+    "operator": "and",
+    "left": {
+      "type": "Binary",
+      "operator": ">",
+      "left": {
+        "type": "Identifier",
+        "name": "a"
+      },
+      "right": {
+        "type": "Literal",
+        "value": 1
+      }
+    },
+    "right": {
+      "type": "Binary",
+      "operator": "<",
+      "left": {
+        "type": "Identifier",
+        "name": "b"
+      },
+      "right": {
+        "type": "Literal",
+        "value": 2
+      }
+    }
+  },
+  "sep == \"a||b\"": {
+    "type": "Binary",
+    "operator": "==",
+    "left": {
+      "type": "Identifier",
+      "name": "sep"
+    },
+    "right": {
+      "type": "Literal",
+      "value": "a||b"
+    }
+  },
+  "menu_item.price": {
+    "type": "Member",
+    "object": {
+      "type": "Identifier",
+      "name": "menu_item"
+    },
+    "property": "price"
+  },
+  "line_items.sum(amount)": {
+    "type": "Aggregation",
+    "collection": "line_items",
+    "fn": "sum",
+    "expression": {
+      "type": "Identifier",
+      "name": "amount"
+    }
+  },
+  "line_items.count()": {
+    "type": "Aggregation",
+    "collection": "line_items",
+    "fn": "count"
+  },
+  "reviews.avg(rating)": {
+    "type": "Aggregation",
+    "collection": "reviews",
+    "fn": "avg",
+    "expression": {
+      "type": "Identifier",
+      "name": "rating"
+    }
+  },
+  "bids.min(amount)": {
+    "type": "Aggregation",
+    "collection": "bids",
+    "fn": "min",
+    "expression": {
+      "type": "Identifier",
+      "name": "amount"
+    }
+  },
+  "bids.max(amount)": {
+    "type": "Aggregation",
+    "collection": "bids",
+    "fn": "max",
+    "expression": {
+      "type": "Identifier",
+      "name": "amount"
+    }
+  },
+  "line_items.sum(amount, status == \"active\")": {
+    "type": "Aggregation",
+    "collection": "line_items",
+    "fn": "sum",
+    "expression": {
+      "type": "Identifier",
+      "name": "amount"
+    },
+    "filter": {
+      "type": "Binary",
+      "operator": "==",
+      "left": {
+        "type": "Identifier",
+        "name": "status"
+      },
+      "right": {
+        "type": "Literal",
+        "value": "active"
+      }
+    }
+  },
+  "apps@client.sum(seats, status == \"active\")": {
+    "type": "Aggregation",
+    "collection": "apps",
+    "fn": "sum",
+    "expression": {
+      "type": "Identifier",
+      "name": "seats"
+    },
+    "filter": {
+      "type": "Binary",
+      "operator": "==",
+      "left": {
+        "type": "Identifier",
+        "name": "status"
+      },
+      "right": {
+        "type": "Literal",
+        "value": "active"
+      }
+    },
+    "backRef": "client"
+  },
+  "line_items.sum(amount) * 1.1": {
+    "type": "Binary",
+    "operator": "*",
+    "left": {
+      "type": "Aggregation",
+      "collection": "line_items",
+      "fn": "sum",
+      "expression": {
+        "type": "Identifier",
+        "name": "amount"
+      }
+    },
+    "right": {
+      "type": "Literal",
+      "value": 1.1
+    }
+  },
+  "line_items.sum(amount) + shipping": {
+    "type": "Binary",
+    "operator": "+",
+    "left": {
+      "type": "Aggregation",
+      "collection": "line_items",
+      "fn": "sum",
+      "expression": {
+        "type": "Identifier",
+        "name": "amount"
+      }
+    },
+    "right": {
+      "type": "Identifier",
+      "name": "shipping"
+    }
+  },
+  "line_items.sum(amount) / line_items.count()": {
+    "type": "Binary",
+    "operator": "/",
+    "left": {
+      "type": "Aggregation",
+      "collection": "line_items",
+      "fn": "sum",
+      "expression": {
+        "type": "Identifier",
+        "name": "amount"
+      }
+    },
+    "right": {
+      "type": "Aggregation",
+      "collection": "line_items",
+      "fn": "count"
+    }
+  },
+  "line_items.sum(qty * price) * tax_rate": {
+    "type": "Binary",
+    "operator": "*",
+    "left": {
+      "type": "Aggregation",
+      "collection": "line_items",
+      "fn": "sum",
+      "expression": {
+        "type": "Binary",
+        "operator": "*",
+        "left": {
+          "type": "Identifier",
+          "name": "qty"
+        },
+        "right": {
+          "type": "Identifier",
+          "name": "price"
+        }
+      }
+    },
+    "right": {
+      "type": "Identifier",
+      "name": "tax_rate"
+    }
+  },
+  "line_items.count() > 0 ? line_items.avg(price) : 0": {
+    "type": "Conditional",
+    "test": {
+      "type": "Binary",
+      "operator": ">",
+      "left": {
+        "type": "Aggregation",
+        "collection": "line_items",
+        "fn": "count"
+      },
+      "right": {
+        "type": "Literal",
+        "value": 0
+      }
+    },
+    "consequent": {
+      "type": "Aggregation",
+      "collection": "line_items",
+      "fn": "avg",
+      "expression": {
+        "type": "Identifier",
+        "name": "price"
+      }
+    },
+    "alternate": {
+      "type": "Literal",
+      "value": 0
+    }
+  },
+  "quantity > 10 ? quantity * 0.9 : quantity": {
+    "type": "Conditional",
+    "test": {
+      "type": "Binary",
+      "operator": ">",
+      "left": {
+        "type": "Identifier",
+        "name": "quantity"
+      },
+      "right": {
+        "type": "Literal",
+        "value": 10
+      }
+    },
+    "consequent": {
+      "type": "Binary",
+      "operator": "*",
+      "left": {
+        "type": "Identifier",
+        "name": "quantity"
+      },
+      "right": {
+        "type": "Literal",
+        "value": 0.9
+      }
+    },
+    "alternate": {
+      "type": "Identifier",
+      "name": "quantity"
+    }
+  },
+  "requested_amount <= credit_accounts.current_limit * 1.5": {
+    "type": "Binary",
+    "operator": "<=",
+    "left": {
+      "type": "Identifier",
+      "name": "requested_amount"
+    },
+    "right": {
+      "type": "Binary",
+      "operator": "*",
+      "left": {
+        "type": "Member",
+        "object": {
+          "type": "Identifier",
+          "name": "credit_accounts"
+        },
+        "property": "current_limit"
+      },
+      "right": {
+        "type": "Literal",
+        "value": 1.5
+      }
+    }
+  },
+  "credit_accounts.credit_score >= 600": {
+    "type": "Binary",
+    "operator": ">=",
+    "left": {
+      "type": "Member",
+      "object": {
+        "type": "Identifier",
+        "name": "credit_accounts"
+      },
+      "property": "credit_score"
+    },
+    "right": {
+      "type": "Literal",
+      "value": 600
+    }
+  },
+  "requested_amount > credit_accounts.current_limit * 1.25": {
+    "type": "Binary",
+    "operator": ">",
+    "left": {
+      "type": "Identifier",
+      "name": "requested_amount"
+    },
+    "right": {
+      "type": "Binary",
+      "operator": "*",
+      "left": {
+        "type": "Member",
+        "object": {
+          "type": "Identifier",
+          "name": "credit_accounts"
+        },
+        "property": "current_limit"
+      },
+      "right": {
+        "type": "Literal",
+        "value": 1.25
+      }
+    }
+  },
+  "a + b >= 8": {
+    "type": "Binary",
+    "operator": ">=",
+    "left": {
+      "type": "Binary",
+      "operator": "+",
+      "left": {
+        "type": "Identifier",
+        "name": "a"
+      },
+      "right": {
+        "type": "Identifier",
+        "name": "b"
+      }
+    },
+    "right": {
+      "type": "Literal",
+      "value": 8
+    }
+  },
+  "a - b == 7": {
+    "type": "Binary",
+    "operator": "==",
+    "left": {
+      "type": "Binary",
+      "operator": "-",
+      "left": {
+        "type": "Identifier",
+        "name": "a"
+      },
+      "right": {
+        "type": "Identifier",
+        "name": "b"
+      }
+    },
+    "right": {
+      "type": "Literal",
+      "value": 7
+    }
+  },
+  "a / 2 == 5": {
+    "type": "Binary",
+    "operator": "==",
+    "left": {
+      "type": "Binary",
+      "operator": "/",
+      "left": {
+        "type": "Identifier",
+        "name": "a"
+      },
+      "right": {
+        "type": "Literal",
+        "value": 2
+      }
+    },
+    "right": {
+      "type": "Literal",
+      "value": 5
+    }
+  },
+  "a / 0 == 5": {
+    "type": "Binary",
+    "operator": "==",
+    "left": {
+      "type": "Binary",
+      "operator": "/",
+      "left": {
+        "type": "Identifier",
+        "name": "a"
+      },
+      "right": {
+        "type": "Literal",
+        "value": 0
+      }
+    },
+    "right": {
+      "type": "Literal",
+      "value": 5
+    }
+  },
+  "(a + b) * c == 20": {
+    "type": "Binary",
+    "operator": "==",
+    "left": {
+      "type": "Binary",
+      "operator": "*",
+      "left": {
+        "type": "Binary",
+        "operator": "+",
+        "left": {
+          "type": "Identifier",
+          "name": "a"
+        },
+        "right": {
+          "type": "Identifier",
+          "name": "b"
+        }
+      },
+      "right": {
+        "type": "Identifier",
+        "name": "c"
+      }
+    },
+    "right": {
+      "type": "Literal",
+      "value": 20
+    }
+  },
+  "verified == true": {
+    "type": "Binary",
+    "operator": "==",
+    "left": {
+      "type": "Identifier",
+      "name": "verified"
+    },
+    "right": {
+      "type": "Literal",
+      "value": true
+    }
+  },
+  "balance < 0": {
+    "type": "Binary",
+    "operator": "<",
+    "left": {
+      "type": "Identifier",
+      "name": "balance"
+    },
+    "right": {
+      "type": "Literal",
+      "value": 0
+    }
+  },
+  "status == 'active'": {
+    "type": "Binary",
+    "operator": "==",
+    "left": {
+      "type": "Identifier",
+      "name": "status"
+    },
+    "right": {
+      "type": "Literal",
+      "value": "active"
+    }
+  },
+  "status != 'closed'": {
+    "type": "Binary",
+    "operator": "!=",
+    "left": {
+      "type": "Identifier",
+      "name": "status"
+    },
+    "right": {
+      "type": "Literal",
+      "value": "closed"
+    }
+  },
+  "a > 5 and b > 10": {
+    "type": "Binary",
+    "operator": "and",
+    "left": {
+      "type": "Binary",
+      "operator": ">",
+      "left": {
+        "type": "Identifier",
+        "name": "a"
+      },
+      "right": {
+        "type": "Literal",
+        "value": 5
+      }
+    },
+    "right": {
+      "type": "Binary",
+      "operator": ">",
+      "left": {
+        "type": "Identifier",
+        "name": "b"
+      },
+      "right": {
+        "type": "Literal",
+        "value": 10
+      }
+    }
+  },
+  "a > 5 or b > 10": {
+    "type": "Binary",
+    "operator": "or",
+    "left": {
+      "type": "Binary",
+      "operator": ">",
+      "left": {
+        "type": "Identifier",
+        "name": "a"
+      },
+      "right": {
+        "type": "Literal",
+        "value": 5
+      }
+    },
+    "right": {
+      "type": "Binary",
+      "operator": ">",
+      "left": {
+        "type": "Identifier",
+        "name": "b"
+      },
+      "right": {
+        "type": "Literal",
+        "value": 10
+      }
+    }
+  },
+  "persisted.limit != null": {
+    "type": "Binary",
+    "operator": "!=",
+    "left": {
+      "type": "Member",
+      "object": {
+        "type": "Identifier",
+        "name": "persisted"
+      },
+      "property": "limit"
+    },
+    "right": {
+      "type": "Literal",
+      "value": null
+    }
+  },
+  "persisted.limit == null": {
+    "type": "Binary",
+    "operator": "==",
+    "left": {
+      "type": "Member",
+      "object": {
+        "type": "Identifier",
+        "name": "persisted"
+      },
+      "property": "limit"
+    },
+    "right": {
+      "type": "Literal",
+      "value": null
+    }
+  },
+  "client == null": {
+    "type": "Binary",
+    "operator": "==",
+    "left": {
+      "type": "Identifier",
+      "name": "client"
+    },
+    "right": {
+      "type": "Literal",
+      "value": null
+    }
+  },
+  "desk_demo_live == true and desk_demo_origin == null": {
+    "type": "Binary",
+    "operator": "and",
+    "left": {
+      "type": "Binary",
+      "operator": "==",
+      "left": {
+        "type": "Identifier",
+        "name": "desk_demo_live"
+      },
+      "right": {
+        "type": "Literal",
+        "value": true
+      }
+    },
+    "right": {
+      "type": "Binary",
+      "operator": "==",
+      "left": {
+        "type": "Identifier",
+        "name": "desk_demo_origin"
+      },
+      "right": {
+        "type": "Literal",
+        "value": null
+      }
+    }
+  },
+  "client != null": {
+    "type": "Binary",
+    "operator": "!=",
+    "left": {
+      "type": "Identifier",
+      "name": "client"
+    },
+    "right": {
+      "type": "Literal",
+      "value": null
+    }
+  },
+  "client == 5": {
+    "type": "Binary",
+    "operator": "==",
+    "left": {
+      "type": "Identifier",
+      "name": "client"
+    },
+    "right": {
+      "type": "Literal",
+      "value": 5
+    }
+  },
+  "value == quote.n": {
+    "type": "Binary",
+    "operator": "==",
+    "left": {
+      "type": "Identifier",
+      "name": "value"
+    },
+    "right": {
+      "type": "Member",
+      "object": {
+        "type": "Identifier",
+        "name": "quote"
+      },
+      "property": "n"
+    }
+  },
+  "expiry_date > '2026-01-01'": {
+    "type": "Binary",
+    "operator": ">",
+    "left": {
+      "type": "Identifier",
+      "name": "expiry_date"
+    },
+    "right": {
+      "type": "Literal",
+      "value": "2026-01-01"
+    }
+  },
+  "due_date - '2026-01-01'": {
+    "type": "Binary",
+    "operator": "-",
+    "left": {
+      "type": "Identifier",
+      "name": "due_date"
+    },
+    "right": {
+      "type": "Literal",
+      "value": "2026-01-01"
+    }
+  },
+  "started_at >= '2026-01-01T09:00:00[America/New_York]'": {
+    "type": "Binary",
+    "operator": ">=",
+    "left": {
+      "type": "Identifier",
+      "name": "started_at"
+    },
+    "right": {
+      "type": "Literal",
+      "value": "2026-01-01T09:00:00[America/New_York]"
+    }
+  },
+  "shift_start < '09:00:00'": {
+    "type": "Binary",
+    "operator": "<",
+    "left": {
+      "type": "Identifier",
+      "name": "shift_start"
+    },
+    "right": {
+      "type": "Literal",
+      "value": "09:00:00"
+    }
+  },
+  "term + 'P1M'": {
+    "type": "Binary",
+    "operator": "+",
+    "left": {
+      "type": "Identifier",
+      "name": "term"
+    },
+    "right": {
+      "type": "Literal",
+      "value": "P1M"
+    }
+  },
+  "hour(started_at)": {
+    "type": "Call",
+    "callee": "hour",
+    "args": [
+      {
+        "type": "Identifier",
+        "name": "started_at"
+      }
+    ]
+  },
+  "year(created_at)": {
+    "type": "Call",
+    "callee": "year",
+    "args": [
+      {
+        "type": "Identifier",
+        "name": "created_at"
+      }
+    ]
+  },
+  "date(created_at)": {
+    "type": "Call",
+    "callee": "date",
+    "args": [
+      {
+        "type": "Identifier",
+        "name": "created_at"
+      }
+    ]
+  },
+  "weekday(created_at)": {
+    "type": "Call",
+    "callee": "weekday",
+    "args": [
+      {
+        "type": "Identifier",
+        "name": "created_at"
+      }
+    ]
+  },
+  "now()": {
+    "type": "Call",
+    "callee": "now",
+    "args": []
+  },
+  "client.count": {
+    "type": "Member",
+    "object": {
+      "type": "Identifier",
+      "name": "client"
+    },
+    "property": "count"
+  },
+  "year": {
+    "type": "Identifier",
+    "name": "year"
+  },
+  "a.b.c": {
+    "type": "Member",
+    "object": {
+      "type": "Member",
+      "object": {
+        "type": "Identifier",
+        "name": "a"
+      },
+      "property": "b"
+    },
+    "property": "c"
+  },
+  "-1": {
+    "type": "Unary",
+    "operator": "-",
+    "operand": {
+      "type": "Literal",
+      "value": 1
+    }
+  },
+  "-(1)": {
+    "type": "Unary",
+    "operator": "-",
+    "operand": {
+      "type": "Literal",
+      "value": 1
+    }
+  },
+  "x > -1": {
+    "type": "Binary",
+    "operator": ">",
+    "left": {
+      "type": "Identifier",
+      "name": "x"
+    },
+    "right": {
+      "type": "Unary",
+      "operator": "-",
+      "operand": {
+        "type": "Literal",
+        "value": 1
+      }
+    }
+  },
+  "2 * -3": {
+    "type": "Binary",
+    "operator": "*",
+    "left": {
+      "type": "Literal",
+      "value": 2
+    },
+    "right": {
+      "type": "Unary",
+      "operator": "-",
+      "operand": {
+        "type": "Literal",
+        "value": 3
+      }
+    }
+  },
+  "-x": {
+    "type": "Unary",
+    "operator": "-",
+    "operand": {
+      "type": "Identifier",
+      "name": "x"
+    }
+  },
+  "a ? b : c ? d : e": {
+    "type": "Conditional",
+    "test": {
+      "type": "Identifier",
+      "name": "a"
+    },
+    "consequent": {
+      "type": "Identifier",
+      "name": "b"
+    },
+    "alternate": {
+      "type": "Conditional",
+      "test": {
+        "type": "Identifier",
+        "name": "c"
+      },
+      "consequent": {
+        "type": "Identifier",
+        "name": "d"
+      },
+      "alternate": {
+        "type": "Identifier",
+        "name": "e"
+      }
+    }
+  },
+  "(a ? b : c).d": {
+    "type": "Member",
+    "object": {
+      "type": "Conditional",
+      "test": {
+        "type": "Identifier",
+        "name": "a"
+      },
+      "consequent": {
+        "type": "Identifier",
+        "name": "b"
+      },
+      "alternate": {
+        "type": "Identifier",
+        "name": "c"
+      }
+    },
+    "property": "d"
+  },
+  "flag ? line_items.sum(amount) : 0": {
+    "type": "Conditional",
+    "test": {
+      "type": "Identifier",
+      "name": "flag"
+    },
+    "consequent": {
+      "type": "Aggregation",
+      "collection": "line_items",
+      "fn": "sum",
+      "expression": {
+        "type": "Identifier",
+        "name": "amount"
+      }
+    },
+    "alternate": {
+      "type": "Literal",
+      "value": 0
+    }
+  },
+  "round(line_items.sum(amount), 2)": {
+    "type": "Call",
+    "callee": "round",
+    "args": [
+      {
+        "type": "Aggregation",
+        "collection": "line_items",
+        "fn": "sum",
+        "expression": {
+          "type": "Identifier",
+          "name": "amount"
+        }
+      },
+      {
+        "type": "Literal",
+        "value": 2
+      }
+    ]
+  },
+  "pending_invite != null and invite_expires_at == null": {
+    "type": "Binary",
+    "operator": "and",
+    "left": {
+      "type": "Binary",
+      "operator": "!=",
+      "left": {
+        "type": "Identifier",
+        "name": "pending_invite"
+      },
+      "right": {
+        "type": "Literal",
+        "value": null
+      }
+    },
+    "right": {
+      "type": "Binary",
+      "operator": "==",
+      "left": {
+        "type": "Identifier",
+        "name": "invite_expires_at"
+      },
+      "right": {
+        "type": "Literal",
+        "value": null
+      }
+    }
+  },
+  "client.has_app_capacity != true": {
+    "type": "Binary",
+    "operator": "!=",
+    "left": {
+      "type": "Member",
+      "object": {
+        "type": "Identifier",
+        "name": "client"
+      },
+      "property": "has_app_capacity"
+    },
+    "right": {
+      "type": "Literal",
+      "value": true
+    }
+  },
+  "binding_key != channel + ':' + party_ref": {
+    "type": "Binary",
+    "operator": "!=",
+    "left": {
+      "type": "Identifier",
+      "name": "binding_key"
+    },
+    "right": {
+      "type": "Binary",
+      "operator": "+",
+      "left": {
+        "type": "Binary",
+        "operator": "+",
+        "left": {
+          "type": "Identifier",
+          "name": "channel"
+        },
+        "right": {
+          "type": "Literal",
+          "value": ":"
+        }
+      },
+      "right": {
+        "type": "Identifier",
+        "name": "party_ref"
+      }
+    }
+  },
+  "verification_status == 'verified' or verified_at != null or verification_method != null": {
+    "type": "Binary",
+    "operator": "or",
+    "left": {
+      "type": "Binary",
+      "operator": "or",
+      "left": {
+        "type": "Binary",
+        "operator": "==",
+        "left": {
+          "type": "Identifier",
+          "name": "verification_status"
+        },
+        "right": {
+          "type": "Literal",
+          "value": "verified"
+        }
+      },
+      "right": {
+        "type": "Binary",
+        "operator": "!=",
+        "left": {
+          "type": "Identifier",
+          "name": "verified_at"
+        },
+        "right": {
+          "type": "Literal",
+          "value": null
+        }
+      }
+    },
+    "right": {
+      "type": "Binary",
+      "operator": "!=",
+      "left": {
+        "type": "Identifier",
+        "name": "verification_method"
+      },
+      "right": {
+        "type": "Literal",
+        "value": null
+      }
+    }
+  },
+  "next_inspection != null and last_inspection != null and next_inspection <= last_inspection": {
+    "type": "Binary",
+    "operator": "and",
+    "left": {
+      "type": "Binary",
+      "operator": "and",
+      "left": {
+        "type": "Binary",
+        "operator": "!=",
+        "left": {
+          "type": "Identifier",
+          "name": "next_inspection"
+        },
+        "right": {
+          "type": "Literal",
+          "value": null
+        }
+      },
+      "right": {
+        "type": "Binary",
+        "operator": "!=",
+        "left": {
+          "type": "Identifier",
+          "name": "last_inspection"
+        },
+        "right": {
+          "type": "Literal",
+          "value": null
+        }
+      }
+    },
+    "right": {
+      "type": "Binary",
+      "operator": "<=",
+      "left": {
+        "type": "Identifier",
+        "name": "next_inspection"
+      },
+      "right": {
+        "type": "Identifier",
+        "name": "last_inspection"
+      }
+    }
+  },
+  "persisted.status == 'worn' or persisted.status == 'replace'": {
+    "type": "Binary",
+    "operator": "or",
+    "left": {
+      "type": "Binary",
+      "operator": "==",
+      "left": {
+        "type": "Member",
+        "object": {
+          "type": "Identifier",
+          "name": "persisted"
+        },
+        "property": "status"
+      },
+      "right": {
+        "type": "Literal",
+        "value": "worn"
+      }
+    },
+    "right": {
+      "type": "Binary",
+      "operator": "==",
+      "left": {
+        "type": "Member",
+        "object": {
+          "type": "Identifier",
+          "name": "persisted"
+        },
+        "property": "status"
+      },
+      "right": {
+        "type": "Literal",
+        "value": "replace"
+      }
+    }
+  },
+  "persisted.status == 'resolving'": {
+    "type": "Binary",
+    "operator": "==",
+    "left": {
+      "type": "Member",
+      "object": {
+        "type": "Identifier",
+        "name": "persisted"
+      },
+      "property": "status"
+    },
+    "right": {
+      "type": "Literal",
+      "value": "resolving"
+    }
+  },
+  "approved_amount != null and approved_amount != persisted.approved_amount and approved_amount >= persisted.billed_amount": {
+    "type": "Binary",
+    "operator": "and",
+    "left": {
+      "type": "Binary",
+      "operator": "and",
+      "left": {
+        "type": "Binary",
+        "operator": "!=",
+        "left": {
+          "type": "Identifier",
+          "name": "approved_amount"
+        },
+        "right": {
+          "type": "Literal",
+          "value": null
+        }
+      },
+      "right": {
+        "type": "Binary",
+        "operator": "!=",
+        "left": {
+          "type": "Identifier",
+          "name": "approved_amount"
+        },
+        "right": {
+          "type": "Member",
+          "object": {
+            "type": "Identifier",
+            "name": "persisted"
+          },
+          "property": "approved_amount"
+        }
+      }
+    },
+    "right": {
+      "type": "Binary",
+      "operator": ">=",
+      "left": {
+        "type": "Identifier",
+        "name": "approved_amount"
+      },
+      "right": {
+        "type": "Member",
+        "object": {
+          "type": "Identifier",
+          "name": "persisted"
+        },
+        "property": "billed_amount"
+      }
+    }
+  },
+  "(secret_prefix != null and secret_hash == null) or (secret_prefix == null and secret_hash != null)": {
+    "type": "Binary",
+    "operator": "or",
+    "left": {
+      "type": "Binary",
+      "operator": "and",
+      "left": {
+        "type": "Binary",
+        "operator": "!=",
+        "left": {
+          "type": "Identifier",
+          "name": "secret_prefix"
+        },
+        "right": {
+          "type": "Literal",
+          "value": null
+        }
+      },
+      "right": {
+        "type": "Binary",
+        "operator": "==",
+        "left": {
+          "type": "Identifier",
+          "name": "secret_hash"
+        },
+        "right": {
+          "type": "Literal",
+          "value": null
+        }
+      }
+    },
+    "right": {
+      "type": "Binary",
+      "operator": "and",
+      "left": {
+        "type": "Binary",
+        "operator": "==",
+        "left": {
+          "type": "Identifier",
+          "name": "secret_prefix"
+        },
+        "right": {
+          "type": "Literal",
+          "value": null
+        }
+      },
+      "right": {
+        "type": "Binary",
+        "operator": "!=",
+        "left": {
+          "type": "Identifier",
+          "name": "secret_hash"
+        },
+        "right": {
+          "type": "Literal",
+          "value": null
+        }
+      }
+    }
+  },
+  "secret_prefix != null and secret_prefix != persisted.secret_prefix and secret_hash == persisted.secret_hash": {
+    "type": "Binary",
+    "operator": "and",
+    "left": {
+      "type": "Binary",
+      "operator": "and",
+      "left": {
+        "type": "Binary",
+        "operator": "!=",
+        "left": {
+          "type": "Identifier",
+          "name": "secret_prefix"
+        },
+        "right": {
+          "type": "Literal",
+          "value": null
+        }
+      },
+      "right": {
+        "type": "Binary",
+        "operator": "!=",
+        "left": {
+          "type": "Identifier",
+          "name": "secret_prefix"
+        },
+        "right": {
+          "type": "Member",
+          "object": {
+            "type": "Identifier",
+            "name": "persisted"
+          },
+          "property": "secret_prefix"
+        }
+      }
+    },
+    "right": {
+      "type": "Binary",
+      "operator": "==",
+      "left": {
+        "type": "Identifier",
+        "name": "secret_hash"
+      },
+      "right": {
+        "type": "Member",
+        "object": {
+          "type": "Identifier",
+          "name": "persisted"
+        },
+        "property": "secret_hash"
+      }
+    }
+  },
+  "persisted.status == 'frozen' and (status == 'frozen' or balance != persisted.balance or account_number != persisted.account_number or withdrawal_limit != persisted.withdrawal_limit or approval_cap != persisted.approval_cap or holder_tax_id != persisted.holder_tax_id)": {
+    "type": "Binary",
+    "operator": "and",
+    "left": {
+      "type": "Binary",
+      "operator": "==",
+      "left": {
+        "type": "Member",
+        "object": {
+          "type": "Identifier",
+          "name": "persisted"
+        },
+        "property": "status"
+      },
+      "right": {
+        "type": "Literal",
+        "value": "frozen"
+      }
+    },
+    "right": {
+      "type": "Binary",
+      "operator": "or",
+      "left": {
+        "type": "Binary",
+        "operator": "or",
+        "left": {
+          "type": "Binary",
+          "operator": "or",
+          "left": {
+            "type": "Binary",
+            "operator": "or",
+            "left": {
+              "type": "Binary",
+              "operator": "or",
+              "left": {
+                "type": "Binary",
+                "operator": "==",
+                "left": {
+                  "type": "Identifier",
+                  "name": "status"
+                },
+                "right": {
+                  "type": "Literal",
+                  "value": "frozen"
+                }
+              },
+              "right": {
+                "type": "Binary",
+                "operator": "!=",
+                "left": {
+                  "type": "Identifier",
+                  "name": "balance"
+                },
+                "right": {
+                  "type": "Member",
+                  "object": {
+                    "type": "Identifier",
+                    "name": "persisted"
+                  },
+                  "property": "balance"
+                }
+              }
+            },
+            "right": {
+              "type": "Binary",
+              "operator": "!=",
+              "left": {
+                "type": "Identifier",
+                "name": "account_number"
+              },
+              "right": {
+                "type": "Member",
+                "object": {
+                  "type": "Identifier",
+                  "name": "persisted"
+                },
+                "property": "account_number"
+              }
+            }
+          },
+          "right": {
+            "type": "Binary",
+            "operator": "!=",
+            "left": {
+              "type": "Identifier",
+              "name": "withdrawal_limit"
+            },
+            "right": {
+              "type": "Member",
+              "object": {
+                "type": "Identifier",
+                "name": "persisted"
+              },
+              "property": "withdrawal_limit"
+            }
+          }
+        },
+        "right": {
+          "type": "Binary",
+          "operator": "!=",
+          "left": {
+            "type": "Identifier",
+            "name": "approval_cap"
+          },
+          "right": {
+            "type": "Member",
+            "object": {
+              "type": "Identifier",
+              "name": "persisted"
+            },
+            "property": "approval_cap"
+          }
+        }
+      },
+      "right": {
+        "type": "Binary",
+        "operator": "!=",
+        "left": {
+          "type": "Identifier",
+          "name": "holder_tax_id"
+        },
+        "right": {
+          "type": "Member",
+          "object": {
+            "type": "Identifier",
+            "name": "persisted"
+          },
+          "property": "holder_tax_id"
+        }
+      }
+    }
+  },
+  "amount > account.withdrawal_limit": {
+    "type": "Binary",
+    "operator": ">",
+    "left": {
+      "type": "Identifier",
+      "name": "amount"
+    },
+    "right": {
+      "type": "Member",
+      "object": {
+        "type": "Identifier",
+        "name": "account"
+      },
+      "property": "withdrawal_limit"
+    }
+  },
+  "issue_number != persisted.issue_number and (persisted.status != 'filing' or status != 'filed')": {
+    "type": "Binary",
+    "operator": "and",
+    "left": {
+      "type": "Binary",
+      "operator": "!=",
+      "left": {
+        "type": "Identifier",
+        "name": "issue_number"
+      },
+      "right": {
+        "type": "Member",
+        "object": {
+          "type": "Identifier",
+          "name": "persisted"
+        },
+        "property": "issue_number"
+      }
+    },
+    "right": {
+      "type": "Binary",
+      "operator": "or",
+      "left": {
+        "type": "Binary",
+        "operator": "!=",
+        "left": {
+          "type": "Member",
+          "object": {
+            "type": "Identifier",
+            "name": "persisted"
+          },
+          "property": "status"
+        },
+        "right": {
+          "type": "Literal",
+          "value": "filing"
+        }
+      },
+      "right": {
+        "type": "Binary",
+        "operator": "!=",
+        "left": {
+          "type": "Identifier",
+          "name": "status"
+        },
+        "right": {
+          "type": "Literal",
+          "value": "filed"
+        }
+      }
+    }
+  },
+  "filing_since != persisted.filing_since and (persisted.status != 'open' or status != 'filing')": {
+    "type": "Binary",
+    "operator": "and",
+    "left": {
+      "type": "Binary",
+      "operator": "!=",
+      "left": {
+        "type": "Identifier",
+        "name": "filing_since"
+      },
+      "right": {
+        "type": "Member",
+        "object": {
+          "type": "Identifier",
+          "name": "persisted"
+        },
+        "property": "filing_since"
+      }
+    },
+    "right": {
+      "type": "Binary",
+      "operator": "or",
+      "left": {
+        "type": "Binary",
+        "operator": "!=",
+        "left": {
+          "type": "Member",
+          "object": {
+            "type": "Identifier",
+            "name": "persisted"
+          },
+          "property": "status"
+        },
+        "right": {
+          "type": "Literal",
+          "value": "open"
+        }
+      },
+      "right": {
+        "type": "Binary",
+        "operator": "!=",
+        "left": {
+          "type": "Identifier",
+          "name": "status"
+        },
+        "right": {
+          "type": "Literal",
+          "value": "filing"
+        }
+      }
+    }
+  },
+  "status_reason != persisted.status_reason and (persisted.status != 'filing' or status != 'open')": {
+    "type": "Binary",
+    "operator": "and",
+    "left": {
+      "type": "Binary",
+      "operator": "!=",
+      "left": {
+        "type": "Identifier",
+        "name": "status_reason"
+      },
+      "right": {
+        "type": "Member",
+        "object": {
+          "type": "Identifier",
+          "name": "persisted"
+        },
+        "property": "status_reason"
+      }
+    },
+    "right": {
+      "type": "Binary",
+      "operator": "or",
+      "left": {
+        "type": "Binary",
+        "operator": "!=",
+        "left": {
+          "type": "Member",
+          "object": {
+            "type": "Identifier",
+            "name": "persisted"
+          },
+          "property": "status"
+        },
+        "right": {
+          "type": "Literal",
+          "value": "filing"
+        }
+      },
+      "right": {
+        "type": "Binary",
+        "operator": "!=",
+        "left": {
+          "type": "Identifier",
+          "name": "status"
+        },
+        "right": {
+          "type": "Literal",
+          "value": "open"
+        }
+      }
+    }
+  },
+  "status != persisted.status and revision != persisted.revision + 1": {
+    "type": "Binary",
+    "operator": "and",
+    "left": {
+      "type": "Binary",
+      "operator": "!=",
+      "left": {
+        "type": "Identifier",
+        "name": "status"
+      },
+      "right": {
+        "type": "Member",
+        "object": {
+          "type": "Identifier",
+          "name": "persisted"
+        },
+        "property": "status"
+      }
+    },
+    "right": {
+      "type": "Binary",
+      "operator": "!=",
+      "left": {
+        "type": "Identifier",
+        "name": "revision"
+      },
+      "right": {
+        "type": "Binary",
+        "operator": "+",
+        "left": {
+          "type": "Member",
+          "object": {
+            "type": "Identifier",
+            "name": "persisted"
+          },
+          "property": "revision"
+        },
+        "right": {
+          "type": "Literal",
+          "value": 1
+        }
+      }
+    }
+  },
+  "status == persisted.status and revision != persisted.revision": {
+    "type": "Binary",
+    "operator": "and",
+    "left": {
+      "type": "Binary",
+      "operator": "==",
+      "left": {
+        "type": "Identifier",
+        "name": "status"
+      },
+      "right": {
+        "type": "Member",
+        "object": {
+          "type": "Identifier",
+          "name": "persisted"
+        },
+        "property": "status"
+      }
+    },
+    "right": {
+      "type": "Binary",
+      "operator": "!=",
+      "left": {
+        "type": "Identifier",
+        "name": "revision"
+      },
+      "right": {
+        "type": "Member",
+        "object": {
+          "type": "Identifier",
+          "name": "persisted"
+        },
+        "property": "revision"
+      }
+    }
+  },
+  "(source == 'contact' and contact_id == null) or (source != 'contact' and contact_id != null)": {
+    "type": "Binary",
+    "operator": "or",
+    "left": {
+      "type": "Binary",
+      "operator": "and",
+      "left": {
+        "type": "Binary",
+        "operator": "==",
+        "left": {
+          "type": "Identifier",
+          "name": "source"
+        },
+        "right": {
+          "type": "Literal",
+          "value": "contact"
+        }
+      },
+      "right": {
+        "type": "Binary",
+        "operator": "==",
+        "left": {
+          "type": "Identifier",
+          "name": "contact_id"
+        },
+        "right": {
+          "type": "Literal",
+          "value": null
+        }
+      }
+    },
+    "right": {
+      "type": "Binary",
+      "operator": "and",
+      "left": {
+        "type": "Binary",
+        "operator": "!=",
+        "left": {
+          "type": "Identifier",
+          "name": "source"
+        },
+        "right": {
+          "type": "Literal",
+          "value": "contact"
+        }
+      },
+      "right": {
+        "type": "Binary",
+        "operator": "!=",
+        "left": {
+          "type": "Identifier",
+          "name": "contact_id"
+        },
+        "right": {
+          "type": "Literal",
+          "value": null
+        }
+      }
+    }
+  },
+  "(source == 'adopted' and issue_number == null) or (source != 'adopted' and issue_number != null)": {
+    "type": "Binary",
+    "operator": "or",
+    "left": {
+      "type": "Binary",
+      "operator": "and",
+      "left": {
+        "type": "Binary",
+        "operator": "==",
+        "left": {
+          "type": "Identifier",
+          "name": "source"
+        },
+        "right": {
+          "type": "Literal",
+          "value": "adopted"
+        }
+      },
+      "right": {
+        "type": "Binary",
+        "operator": "==",
+        "left": {
+          "type": "Identifier",
+          "name": "issue_number"
+        },
+        "right": {
+          "type": "Literal",
+          "value": null
+        }
+      }
+    },
+    "right": {
+      "type": "Binary",
+      "operator": "and",
+      "left": {
+        "type": "Binary",
+        "operator": "!=",
+        "left": {
+          "type": "Identifier",
+          "name": "source"
+        },
+        "right": {
+          "type": "Literal",
+          "value": "adopted"
+        }
+      },
+      "right": {
+        "type": "Binary",
+        "operator": "!=",
+        "left": {
+          "type": "Identifier",
+          "name": "issue_number"
+        },
+        "right": {
+          "type": "Literal",
+          "value": null
+        }
+      }
+    }
+  },
+  "(source == 'adopted' and issue_author == null) or (source != 'adopted' and issue_author != null)": {
+    "type": "Binary",
+    "operator": "or",
+    "left": {
+      "type": "Binary",
+      "operator": "and",
+      "left": {
+        "type": "Binary",
+        "operator": "==",
+        "left": {
+          "type": "Identifier",
+          "name": "source"
+        },
+        "right": {
+          "type": "Literal",
+          "value": "adopted"
+        }
+      },
+      "right": {
+        "type": "Binary",
+        "operator": "==",
+        "left": {
+          "type": "Identifier",
+          "name": "issue_author"
+        },
+        "right": {
+          "type": "Literal",
+          "value": null
+        }
+      }
+    },
+    "right": {
+      "type": "Binary",
+      "operator": "and",
+      "left": {
+        "type": "Binary",
+        "operator": "!=",
+        "left": {
+          "type": "Identifier",
+          "name": "source"
+        },
+        "right": {
+          "type": "Literal",
+          "value": "adopted"
+        }
+      },
+      "right": {
+        "type": "Binary",
+        "operator": "!=",
+        "left": {
+          "type": "Identifier",
+          "name": "issue_author"
+        },
+        "right": {
+          "type": "Literal",
+          "value": null
+        }
+      }
+    }
+  },
+  "rederivation_detail != persisted.rederivation_detail and (persisted.status != 'merged' or status != 'discrepant')": {
+    "type": "Binary",
+    "operator": "and",
+    "left": {
+      "type": "Binary",
+      "operator": "!=",
+      "left": {
+        "type": "Identifier",
+        "name": "rederivation_detail"
+      },
+      "right": {
+        "type": "Member",
+        "object": {
+          "type": "Identifier",
+          "name": "persisted"
+        },
+        "property": "rederivation_detail"
+      }
+    },
+    "right": {
+      "type": "Binary",
+      "operator": "or",
+      "left": {
+        "type": "Binary",
+        "operator": "!=",
+        "left": {
+          "type": "Member",
+          "object": {
+            "type": "Identifier",
+            "name": "persisted"
+          },
+          "property": "status"
+        },
+        "right": {
+          "type": "Literal",
+          "value": "merged"
+        }
+      },
+      "right": {
+        "type": "Binary",
+        "operator": "!=",
+        "left": {
+          "type": "Identifier",
+          "name": "status"
+        },
+        "right": {
+          "type": "Literal",
+          "value": "discrepant"
+        }
+      }
+    }
+  },
+  "pull_request != persisted.pull_request or head_sha != persisted.head_sha or merge_key != persisted.merge_key or head_ref != persisted.head_ref or base_ref != persisted.base_ref or draft != persisted.draft or parked != persisted.parked or edits_workflows != persisted.edits_workflows or changes_release != persisted.changes_release": {
+    "type": "Binary",
+    "operator": "or",
+    "left": {
+      "type": "Binary",
+      "operator": "or",
+      "left": {
+        "type": "Binary",
+        "operator": "or",
+        "left": {
+          "type": "Binary",
+          "operator": "or",
+          "left": {
+            "type": "Binary",
+            "operator": "or",
+            "left": {
+              "type": "Binary",
+              "operator": "or",
+              "left": {
+                "type": "Binary",
+                "operator": "or",
+                "left": {
+                  "type": "Binary",
+                  "operator": "or",
+                  "left": {
+                    "type": "Binary",
+                    "operator": "!=",
+                    "left": {
+                      "type": "Identifier",
+                      "name": "pull_request"
+                    },
+                    "right": {
+                      "type": "Member",
+                      "object": {
+                        "type": "Identifier",
+                        "name": "persisted"
+                      },
+                      "property": "pull_request"
+                    }
+                  },
+                  "right": {
+                    "type": "Binary",
+                    "operator": "!=",
+                    "left": {
+                      "type": "Identifier",
+                      "name": "head_sha"
+                    },
+                    "right": {
+                      "type": "Member",
+                      "object": {
+                        "type": "Identifier",
+                        "name": "persisted"
+                      },
+                      "property": "head_sha"
+                    }
+                  }
+                },
+                "right": {
+                  "type": "Binary",
+                  "operator": "!=",
+                  "left": {
+                    "type": "Identifier",
+                    "name": "merge_key"
+                  },
+                  "right": {
+                    "type": "Member",
+                    "object": {
+                      "type": "Identifier",
+                      "name": "persisted"
+                    },
+                    "property": "merge_key"
+                  }
+                }
+              },
+              "right": {
+                "type": "Binary",
+                "operator": "!=",
+                "left": {
+                  "type": "Identifier",
+                  "name": "head_ref"
+                },
+                "right": {
+                  "type": "Member",
+                  "object": {
+                    "type": "Identifier",
+                    "name": "persisted"
+                  },
+                  "property": "head_ref"
+                }
+              }
+            },
+            "right": {
+              "type": "Binary",
+              "operator": "!=",
+              "left": {
+                "type": "Identifier",
+                "name": "base_ref"
+              },
+              "right": {
+                "type": "Member",
+                "object": {
+                  "type": "Identifier",
+                  "name": "persisted"
+                },
+                "property": "base_ref"
+              }
+            }
+          },
+          "right": {
+            "type": "Binary",
+            "operator": "!=",
+            "left": {
+              "type": "Identifier",
+              "name": "draft"
+            },
+            "right": {
+              "type": "Member",
+              "object": {
+                "type": "Identifier",
+                "name": "persisted"
+              },
+              "property": "draft"
+            }
+          }
+        },
+        "right": {
+          "type": "Binary",
+          "operator": "!=",
+          "left": {
+            "type": "Identifier",
+            "name": "parked"
+          },
+          "right": {
+            "type": "Member",
+            "object": {
+              "type": "Identifier",
+              "name": "persisted"
+            },
+            "property": "parked"
+          }
+        }
+      },
+      "right": {
+        "type": "Binary",
+        "operator": "!=",
+        "left": {
+          "type": "Identifier",
+          "name": "edits_workflows"
+        },
+        "right": {
+          "type": "Member",
+          "object": {
+            "type": "Identifier",
+            "name": "persisted"
+          },
+          "property": "edits_workflows"
+        }
+      }
+    },
+    "right": {
+      "type": "Binary",
+      "operator": "!=",
+      "left": {
+        "type": "Identifier",
+        "name": "changes_release"
+      },
+      "right": {
+        "type": "Member",
+        "object": {
+          "type": "Identifier",
+          "name": "persisted"
+        },
+        "property": "changes_release"
+      }
+    }
+  },
+  "source == 'contact'": {
+    "type": "Binary",
+    "operator": "==",
+    "left": {
+      "type": "Identifier",
+      "name": "source"
+    },
+    "right": {
+      "type": "Literal",
+      "value": "contact"
+    }
+  },
+  "persisted.status == 'open' and status == 'filing' and persisted.filing_since != null and filing_since <= persisted.filing_since": {
+    "type": "Binary",
+    "operator": "and",
+    "left": {
+      "type": "Binary",
+      "operator": "and",
+      "left": {
+        "type": "Binary",
+        "operator": "and",
+        "left": {
+          "type": "Binary",
+          "operator": "==",
+          "left": {
+            "type": "Member",
+            "object": {
+              "type": "Identifier",
+              "name": "persisted"
+            },
+            "property": "status"
+          },
+          "right": {
+            "type": "Literal",
+            "value": "open"
+          }
+        },
+        "right": {
+          "type": "Binary",
+          "operator": "==",
+          "left": {
+            "type": "Identifier",
+            "name": "status"
+          },
+          "right": {
+            "type": "Literal",
+            "value": "filing"
+          }
+        }
+      },
+      "right": {
+        "type": "Binary",
+        "operator": "!=",
+        "left": {
+          "type": "Member",
+          "object": {
+            "type": "Identifier",
+            "name": "persisted"
+          },
+          "property": "filing_since"
+        },
+        "right": {
+          "type": "Literal",
+          "value": null
+        }
+      }
+    },
+    "right": {
+      "type": "Binary",
+      "operator": "<=",
+      "left": {
+        "type": "Identifier",
+        "name": "filing_since"
+      },
+      "right": {
+        "type": "Member",
+        "object": {
+          "type": "Identifier",
+          "name": "persisted"
+        },
+        "property": "filing_since"
+      }
+    }
+  },
+  "merged_by != persisted.merged_by and (persisted.status != 'authorized' or status != 'merged') and (persisted.status != 'requested' or status != 'unreceipted')": {
+    "type": "Binary",
+    "operator": "and",
+    "left": {
+      "type": "Binary",
+      "operator": "and",
+      "left": {
+        "type": "Binary",
+        "operator": "!=",
+        "left": {
+          "type": "Identifier",
+          "name": "merged_by"
+        },
+        "right": {
+          "type": "Member",
+          "object": {
+            "type": "Identifier",
+            "name": "persisted"
+          },
+          "property": "merged_by"
+        }
+      },
+      "right": {
+        "type": "Binary",
+        "operator": "or",
+        "left": {
+          "type": "Binary",
+          "operator": "!=",
+          "left": {
+            "type": "Member",
+            "object": {
+              "type": "Identifier",
+              "name": "persisted"
+            },
+            "property": "status"
+          },
+          "right": {
+            "type": "Literal",
+            "value": "authorized"
+          }
+        },
+        "right": {
+          "type": "Binary",
+          "operator": "!=",
+          "left": {
+            "type": "Identifier",
+            "name": "status"
+          },
+          "right": {
+            "type": "Literal",
+            "value": "merged"
+          }
+        }
+      }
+    },
+    "right": {
+      "type": "Binary",
+      "operator": "or",
+      "left": {
+        "type": "Binary",
+        "operator": "!=",
+        "left": {
+          "type": "Member",
+          "object": {
+            "type": "Identifier",
+            "name": "persisted"
+          },
+          "property": "status"
+        },
+        "right": {
+          "type": "Literal",
+          "value": "requested"
+        }
+      },
+      "right": {
+        "type": "Binary",
+        "operator": "!=",
+        "left": {
+          "type": "Identifier",
+          "name": "status"
+        },
+        "right": {
+          "type": "Literal",
+          "value": "unreceipted"
+        }
+      }
+    }
+  },
+  "merge_commit_sha != persisted.merge_commit_sha and (persisted.status != 'authorized' or status != 'merged') and (persisted.status != 'requested' or status != 'unreceipted')": {
+    "type": "Binary",
+    "operator": "and",
+    "left": {
+      "type": "Binary",
+      "operator": "and",
+      "left": {
+        "type": "Binary",
+        "operator": "!=",
+        "left": {
+          "type": "Identifier",
+          "name": "merge_commit_sha"
+        },
+        "right": {
+          "type": "Member",
+          "object": {
+            "type": "Identifier",
+            "name": "persisted"
+          },
+          "property": "merge_commit_sha"
+        }
+      },
+      "right": {
+        "type": "Binary",
+        "operator": "or",
+        "left": {
+          "type": "Binary",
+          "operator": "!=",
+          "left": {
+            "type": "Member",
+            "object": {
+              "type": "Identifier",
+              "name": "persisted"
+            },
+            "property": "status"
+          },
+          "right": {
+            "type": "Literal",
+            "value": "authorized"
+          }
+        },
+        "right": {
+          "type": "Binary",
+          "operator": "!=",
+          "left": {
+            "type": "Identifier",
+            "name": "status"
+          },
+          "right": {
+            "type": "Literal",
+            "value": "merged"
+          }
+        }
+      }
+    },
+    "right": {
+      "type": "Binary",
+      "operator": "or",
+      "left": {
+        "type": "Binary",
+        "operator": "!=",
+        "left": {
+          "type": "Member",
+          "object": {
+            "type": "Identifier",
+            "name": "persisted"
+          },
+          "property": "status"
+        },
+        "right": {
+          "type": "Literal",
+          "value": "requested"
+        }
+      },
+      "right": {
+        "type": "Binary",
+        "operator": "!=",
+        "left": {
+          "type": "Identifier",
+          "name": "status"
+        },
+        "right": {
+          "type": "Literal",
+          "value": "unreceipted"
+        }
+      }
+    }
+  },
+  "merged_at != persisted.merged_at and (persisted.status != 'authorized' or status != 'merged') and (persisted.status != 'requested' or status != 'unreceipted')": {
+    "type": "Binary",
+    "operator": "and",
+    "left": {
+      "type": "Binary",
+      "operator": "and",
+      "left": {
+        "type": "Binary",
+        "operator": "!=",
+        "left": {
+          "type": "Identifier",
+          "name": "merged_at"
+        },
+        "right": {
+          "type": "Member",
+          "object": {
+            "type": "Identifier",
+            "name": "persisted"
+          },
+          "property": "merged_at"
+        }
+      },
+      "right": {
+        "type": "Binary",
+        "operator": "or",
+        "left": {
+          "type": "Binary",
+          "operator": "!=",
+          "left": {
+            "type": "Member",
+            "object": {
+              "type": "Identifier",
+              "name": "persisted"
+            },
+            "property": "status"
+          },
+          "right": {
+            "type": "Literal",
+            "value": "authorized"
+          }
+        },
+        "right": {
+          "type": "Binary",
+          "operator": "!=",
+          "left": {
+            "type": "Identifier",
+            "name": "status"
+          },
+          "right": {
+            "type": "Literal",
+            "value": "merged"
+          }
+        }
+      }
+    },
+    "right": {
+      "type": "Binary",
+      "operator": "or",
+      "left": {
+        "type": "Binary",
+        "operator": "!=",
+        "left": {
+          "type": "Member",
+          "object": {
+            "type": "Identifier",
+            "name": "persisted"
+          },
+          "property": "status"
+        },
+        "right": {
+          "type": "Literal",
+          "value": "requested"
+        }
+      },
+      "right": {
+        "type": "Binary",
+        "operator": "!=",
+        "left": {
+          "type": "Identifier",
+          "name": "status"
+        },
+        "right": {
+          "type": "Literal",
+          "value": "unreceipted"
+        }
+      }
+    }
+  },
+  "(first_api_key_prefix != persisted.first_api_key_prefix or first_api_key_digest != persisted.first_api_key_digest) and (actor.name == null or actor.name != client.primary_email)": {
+    "type": "Binary",
+    "operator": "and",
+    "left": {
+      "type": "Binary",
+      "operator": "or",
+      "left": {
+        "type": "Binary",
+        "operator": "!=",
+        "left": {
+          "type": "Identifier",
+          "name": "first_api_key_prefix"
+        },
+        "right": {
+          "type": "Member",
+          "object": {
+            "type": "Identifier",
+            "name": "persisted"
+          },
+          "property": "first_api_key_prefix"
+        }
+      },
+      "right": {
+        "type": "Binary",
+        "operator": "!=",
+        "left": {
+          "type": "Identifier",
+          "name": "first_api_key_digest"
+        },
+        "right": {
+          "type": "Member",
+          "object": {
+            "type": "Identifier",
+            "name": "persisted"
+          },
+          "property": "first_api_key_digest"
+        }
+      }
+    },
+    "right": {
+      "type": "Binary",
+      "operator": "or",
+      "left": {
+        "type": "Binary",
+        "operator": "==",
+        "left": {
+          "type": "Member",
+          "object": {
+            "type": "Identifier",
+            "name": "actor"
+          },
+          "property": "name"
+        },
+        "right": {
+          "type": "Literal",
+          "value": null
+        }
+      },
+      "right": {
+        "type": "Binary",
+        "operator": "!=",
+        "left": {
+          "type": "Member",
+          "object": {
+            "type": "Identifier",
+            "name": "actor"
+          },
+          "property": "name"
+        },
+        "right": {
+          "type": "Member",
+          "object": {
+            "type": "Identifier",
+            "name": "client"
+          },
+          "property": "primary_email"
+        }
+      }
+    }
+  },
+  "(environment != persisted.environment or client != persisted.client) and contains(client.allowed_environments, environment) != true": {
+    "type": "Binary",
+    "operator": "and",
+    "left": {
+      "type": "Binary",
+      "operator": "or",
+      "left": {
+        "type": "Binary",
+        "operator": "!=",
+        "left": {
+          "type": "Identifier",
+          "name": "environment"
+        },
+        "right": {
+          "type": "Member",
+          "object": {
+            "type": "Identifier",
+            "name": "persisted"
+          },
+          "property": "environment"
+        }
+      },
+      "right": {
+        "type": "Binary",
+        "operator": "!=",
+        "left": {
+          "type": "Identifier",
+          "name": "client"
+        },
+        "right": {
+          "type": "Member",
+          "object": {
+            "type": "Identifier",
+            "name": "persisted"
+          },
+          "property": "client"
+        }
+      }
+    },
+    "right": {
+      "type": "Binary",
+      "operator": "!=",
+      "left": {
+        "type": "Call",
+        "callee": "contains",
+        "args": [
+          {
+            "type": "Member",
+            "object": {
+              "type": "Identifier",
+              "name": "client"
+            },
+            "property": "allowed_environments"
+          },
+          {
+            "type": "Identifier",
+            "name": "environment"
+          }
+        ]
+      },
+      "right": {
+        "type": "Literal",
+        "value": true
+      }
+    }
+  },
+  "contains(allowed_environments, default_environment) != true": {
+    "type": "Binary",
+    "operator": "!=",
+    "left": {
+      "type": "Call",
+      "callee": "contains",
+      "args": [
+        {
+          "type": "Identifier",
+          "name": "allowed_environments"
+        },
+        {
+          "type": "Identifier",
+          "name": "default_environment"
+        }
+      ]
+    },
+    "right": {
+      "type": "Literal",
+      "value": true
+    }
+  },
+  "work_status_revision != persisted.work_status_revision and persisted.work_status_revision != null and (work_status_revision == null or work_status_revision <= persisted.work_status_revision)": {
+    "type": "Binary",
+    "operator": "and",
+    "left": {
+      "type": "Binary",
+      "operator": "and",
+      "left": {
+        "type": "Binary",
+        "operator": "!=",
+        "left": {
+          "type": "Identifier",
+          "name": "work_status_revision"
+        },
+        "right": {
+          "type": "Member",
+          "object": {
+            "type": "Identifier",
+            "name": "persisted"
+          },
+          "property": "work_status_revision"
+        }
+      },
+      "right": {
+        "type": "Binary",
+        "operator": "!=",
+        "left": {
+          "type": "Member",
+          "object": {
+            "type": "Identifier",
+            "name": "persisted"
+          },
+          "property": "work_status_revision"
+        },
+        "right": {
+          "type": "Literal",
+          "value": null
+        }
+      }
+    },
+    "right": {
+      "type": "Binary",
+      "operator": "or",
+      "left": {
+        "type": "Binary",
+        "operator": "==",
+        "left": {
+          "type": "Identifier",
+          "name": "work_status_revision"
+        },
+        "right": {
+          "type": "Literal",
+          "value": null
+        }
+      },
+      "right": {
+        "type": "Binary",
+        "operator": "<=",
+        "left": {
+          "type": "Identifier",
+          "name": "work_status_revision"
+        },
+        "right": {
+          "type": "Member",
+          "object": {
+            "type": "Identifier",
+            "name": "persisted"
+          },
+          "property": "work_status_revision"
+        }
+      }
+    }
+  },
+  "work_status != persisted.work_status and work_status_revision == persisted.work_status_revision": {
+    "type": "Binary",
+    "operator": "and",
+    "left": {
+      "type": "Binary",
+      "operator": "!=",
+      "left": {
+        "type": "Identifier",
+        "name": "work_status"
+      },
+      "right": {
+        "type": "Member",
+        "object": {
+          "type": "Identifier",
+          "name": "persisted"
+        },
+        "property": "work_status"
+      }
+    },
+    "right": {
+      "type": "Binary",
+      "operator": "==",
+      "left": {
+        "type": "Identifier",
+        "name": "work_status_revision"
+      },
+      "right": {
+        "type": "Member",
+        "object": {
+          "type": "Identifier",
+          "name": "persisted"
+        },
+        "property": "work_status_revision"
+      }
+    }
+  },
+  "persisted.status == 'policy_validated' and status == 'approved' and (account.current_limit == null or account.credit_score == null or requested_amount > account.current_limit * 1.25 or account.credit_score < 600)": {
+    "type": "Binary",
+    "operator": "and",
+    "left": {
+      "type": "Binary",
+      "operator": "and",
+      "left": {
+        "type": "Binary",
+        "operator": "==",
+        "left": {
+          "type": "Member",
+          "object": {
+            "type": "Identifier",
+            "name": "persisted"
+          },
+          "property": "status"
+        },
+        "right": {
+          "type": "Literal",
+          "value": "policy_validated"
+        }
+      },
+      "right": {
+        "type": "Binary",
+        "operator": "==",
+        "left": {
+          "type": "Identifier",
+          "name": "status"
+        },
+        "right": {
+          "type": "Literal",
+          "value": "approved"
+        }
+      }
+    },
+    "right": {
+      "type": "Binary",
+      "operator": "or",
+      "left": {
+        "type": "Binary",
+        "operator": "or",
+        "left": {
+          "type": "Binary",
+          "operator": "or",
+          "left": {
+            "type": "Binary",
+            "operator": "==",
+            "left": {
+              "type": "Member",
+              "object": {
+                "type": "Identifier",
+                "name": "account"
+              },
+              "property": "current_limit"
+            },
+            "right": {
+              "type": "Literal",
+              "value": null
+            }
+          },
+          "right": {
+            "type": "Binary",
+            "operator": "==",
+            "left": {
+              "type": "Member",
+              "object": {
+                "type": "Identifier",
+                "name": "account"
+              },
+              "property": "credit_score"
+            },
+            "right": {
+              "type": "Literal",
+              "value": null
+            }
+          }
+        },
+        "right": {
+          "type": "Binary",
+          "operator": ">",
+          "left": {
+            "type": "Identifier",
+            "name": "requested_amount"
+          },
+          "right": {
+            "type": "Binary",
+            "operator": "*",
+            "left": {
+              "type": "Member",
+              "object": {
+                "type": "Identifier",
+                "name": "account"
+              },
+              "property": "current_limit"
+            },
+            "right": {
+              "type": "Literal",
+              "value": 1.25
+            }
+          }
+        }
+      },
+      "right": {
+        "type": "Binary",
+        "operator": "<",
+        "left": {
+          "type": "Member",
+          "object": {
+            "type": "Identifier",
+            "name": "account"
+          },
+          "property": "credit_score"
+        },
+        "right": {
+          "type": "Literal",
+          "value": 600
+        }
+      }
+    }
+  },
+  "app != null and (actor.name == null or actor.name == actor.user_name)": {
+    "type": "Binary",
+    "operator": "and",
+    "left": {
+      "type": "Binary",
+      "operator": "!=",
+      "left": {
+        "type": "Identifier",
+        "name": "app"
+      },
+      "right": {
+        "type": "Literal",
+        "value": null
+      }
+    },
+    "right": {
+      "type": "Binary",
+      "operator": "or",
+      "left": {
+        "type": "Binary",
+        "operator": "==",
+        "left": {
+          "type": "Member",
+          "object": {
+            "type": "Identifier",
+            "name": "actor"
+          },
+          "property": "name"
+        },
+        "right": {
+          "type": "Literal",
+          "value": null
+        }
+      },
+      "right": {
+        "type": "Binary",
+        "operator": "==",
+        "left": {
+          "type": "Member",
+          "object": {
+            "type": "Identifier",
+            "name": "actor"
+          },
+          "property": "name"
+        },
+        "right": {
+          "type": "Member",
+          "object": {
+            "type": "Identifier",
+            "name": "actor"
+          },
+          "property": "user_name"
+        }
+      }
+    }
+  },
+  "sender == null and (actor.name == null or actor.name == actor.user_name)": {
+    "type": "Binary",
+    "operator": "and",
+    "left": {
+      "type": "Binary",
+      "operator": "==",
+      "left": {
+        "type": "Identifier",
+        "name": "sender"
+      },
+      "right": {
+        "type": "Literal",
+        "value": null
+      }
+    },
+    "right": {
+      "type": "Binary",
+      "operator": "or",
+      "left": {
+        "type": "Binary",
+        "operator": "==",
+        "left": {
+          "type": "Member",
+          "object": {
+            "type": "Identifier",
+            "name": "actor"
+          },
+          "property": "name"
+        },
+        "right": {
+          "type": "Literal",
+          "value": null
+        }
+      },
+      "right": {
+        "type": "Binary",
+        "operator": "==",
+        "left": {
+          "type": "Member",
+          "object": {
+            "type": "Identifier",
+            "name": "actor"
+          },
+          "property": "name"
+        },
+        "right": {
+          "type": "Member",
+          "object": {
+            "type": "Identifier",
+            "name": "actor"
+          },
+          "property": "user_name"
+        }
+      }
+    }
+  },
+  "persisted.status == 'requested' and status == 'approved' and (account.approval_cap == null or amount > account.approval_cap)": {
+    "type": "Binary",
+    "operator": "and",
+    "left": {
+      "type": "Binary",
+      "operator": "and",
+      "left": {
+        "type": "Binary",
+        "operator": "==",
+        "left": {
+          "type": "Member",
+          "object": {
+            "type": "Identifier",
+            "name": "persisted"
+          },
+          "property": "status"
+        },
+        "right": {
+          "type": "Literal",
+          "value": "requested"
+        }
+      },
+      "right": {
+        "type": "Binary",
+        "operator": "==",
+        "left": {
+          "type": "Identifier",
+          "name": "status"
+        },
+        "right": {
+          "type": "Literal",
+          "value": "approved"
+        }
+      }
+    },
+    "right": {
+      "type": "Binary",
+      "operator": "or",
+      "left": {
+        "type": "Binary",
+        "operator": "==",
+        "left": {
+          "type": "Member",
+          "object": {
+            "type": "Identifier",
+            "name": "account"
+          },
+          "property": "approval_cap"
+        },
+        "right": {
+          "type": "Literal",
+          "value": null
+        }
+      },
+      "right": {
+        "type": "Binary",
+        "operator": ">",
+        "left": {
+          "type": "Identifier",
+          "name": "amount"
+        },
+        "right": {
+          "type": "Member",
+          "object": {
+            "type": "Identifier",
+            "name": "account"
+          },
+          "property": "approval_cap"
+        }
+      }
+    }
+  },
+  "value <= account.balance": {
+    "type": "Binary",
+    "operator": "<=",
+    "left": {
+      "type": "Identifier",
+      "name": "value"
+    },
+    "right": {
+      "type": "Member",
+      "object": {
+        "type": "Identifier",
+        "name": "account"
+      },
+      "property": "balance"
+    }
+  },
+  "agents@client.count()": {
+    "type": "Aggregation",
+    "collection": "agents",
+    "fn": "count",
+    "backRef": "client"
+  },
+  "plan.max_agents": {
+    "type": "Member",
+    "object": {
+      "type": "Identifier",
+      "name": "plan"
+    },
+    "property": "max_agents"
+  },
+  "max_agents == null or agent_count < max_agents": {
+    "type": "Binary",
+    "operator": "or",
+    "left": {
+      "type": "Binary",
+      "operator": "==",
+      "left": {
+        "type": "Identifier",
+        "name": "max_agents"
+      },
+      "right": {
+        "type": "Literal",
+        "value": null
+      }
+    },
+    "right": {
+      "type": "Binary",
+      "operator": "<",
+      "left": {
+        "type": "Identifier",
+        "name": "agent_count"
+      },
+      "right": {
+        "type": "Identifier",
+        "name": "max_agents"
+      }
+    }
+  },
+  "client.allowed_environments": {
+    "type": "Member",
+    "object": {
+      "type": "Identifier",
+      "name": "client"
+    },
+    "property": "allowed_environments"
+  },
+  "client.default_environment": {
+    "type": "Member",
+    "object": {
+      "type": "Identifier",
+      "name": "client"
+    },
+    "property": "default_environment"
+  },
+  "environments@agent.count()": {
+    "type": "Aggregation",
+    "collection": "environments",
+    "fn": "count",
+    "backRef": "agent"
+  },
+  "environments@agent.count(1, status == \"active\")": {
+    "type": "Aggregation",
+    "collection": "environments",
+    "fn": "count",
+    "expression": {
+      "type": "Literal",
+      "value": 1
+    },
+    "filter": {
+      "type": "Binary",
+      "operator": "==",
+      "left": {
+        "type": "Identifier",
+        "name": "status"
+      },
+      "right": {
+        "type": "Literal",
+        "value": "active"
+      }
+    },
+    "backRef": "agent"
+  },
+  "environments@agent.count(1, environment == \"dev\")": {
+    "type": "Aggregation",
+    "collection": "environments",
+    "fn": "count",
+    "expression": {
+      "type": "Literal",
+      "value": 1
+    },
+    "filter": {
+      "type": "Binary",
+      "operator": "==",
+      "left": {
+        "type": "Identifier",
+        "name": "environment"
+      },
+      "right": {
+        "type": "Literal",
+        "value": "dev"
+      }
+    },
+    "backRef": "agent"
+  },
+  "environments@agent.count(1, environment == \"prod\")": {
+    "type": "Aggregation",
+    "collection": "environments",
+    "fn": "count",
+    "expression": {
+      "type": "Literal",
+      "value": 1
+    },
+    "filter": {
+      "type": "Binary",
+      "operator": "==",
+      "left": {
+        "type": "Identifier",
+        "name": "environment"
+      },
+      "right": {
+        "type": "Literal",
+        "value": "prod"
+      }
+    },
+    "backRef": "agent"
+  },
+  "active_environment_count > 0": {
+    "type": "Binary",
+    "operator": ">",
+    "left": {
+      "type": "Identifier",
+      "name": "active_environment_count"
+    },
+    "right": {
+      "type": "Literal",
+      "value": 0
+    }
+  },
+  "client.has_agent_capacity != true": {
+    "type": "Binary",
+    "operator": "!=",
+    "left": {
+      "type": "Member",
+      "object": {
+        "type": "Identifier",
+        "name": "client"
+      },
+      "property": "has_agent_capacity"
+    },
+    "right": {
+      "type": "Literal",
+      "value": true
+    }
+  },
+  "environment_count > 0": {
+    "type": "Binary",
+    "operator": ">",
+    "left": {
+      "type": "Identifier",
+      "name": "environment_count"
+    },
+    "right": {
+      "type": "Literal",
+      "value": 0
+    }
+  },
+  "agent.plan_code": {
+    "type": "Member",
+    "object": {
+      "type": "Identifier",
+      "name": "agent"
+    },
+    "property": "plan_code"
+  },
+  "agent.owner_email": {
+    "type": "Member",
+    "object": {
+      "type": "Identifier",
+      "name": "agent"
+    },
+    "property": "owner_email"
+  },
+  "(first_api_key_prefix != persisted.first_api_key_prefix or first_api_key_digest != persisted.first_api_key_digest) and (actor.name == null or actor.name != agent.owner_email)": {
+    "type": "Binary",
+    "operator": "and",
+    "left": {
+      "type": "Binary",
+      "operator": "or",
+      "left": {
+        "type": "Binary",
+        "operator": "!=",
+        "left": {
+          "type": "Identifier",
+          "name": "first_api_key_prefix"
+        },
+        "right": {
+          "type": "Member",
+          "object": {
+            "type": "Identifier",
+            "name": "persisted"
+          },
+          "property": "first_api_key_prefix"
+        }
+      },
+      "right": {
+        "type": "Binary",
+        "operator": "!=",
+        "left": {
+          "type": "Identifier",
+          "name": "first_api_key_digest"
+        },
+        "right": {
+          "type": "Member",
+          "object": {
+            "type": "Identifier",
+            "name": "persisted"
+          },
+          "property": "first_api_key_digest"
+        }
+      }
+    },
+    "right": {
+      "type": "Binary",
+      "operator": "or",
+      "left": {
+        "type": "Binary",
+        "operator": "==",
+        "left": {
+          "type": "Member",
+          "object": {
+            "type": "Identifier",
+            "name": "actor"
+          },
+          "property": "name"
+        },
+        "right": {
+          "type": "Literal",
+          "value": null
+        }
+      },
+      "right": {
+        "type": "Binary",
+        "operator": "!=",
+        "left": {
+          "type": "Member",
+          "object": {
+            "type": "Identifier",
+            "name": "actor"
+          },
+          "property": "name"
+        },
+        "right": {
+          "type": "Member",
+          "object": {
+            "type": "Identifier",
+            "name": "agent"
+          },
+          "property": "owner_email"
+        }
+      }
+    }
+  },
+  "agent != null and (actor.name == null or actor.name == actor.user_name)": {
+    "type": "Binary",
+    "operator": "and",
+    "left": {
+      "type": "Binary",
+      "operator": "!=",
+      "left": {
+        "type": "Identifier",
+        "name": "agent"
+      },
+      "right": {
+        "type": "Literal",
+        "value": null
+      }
+    },
+    "right": {
+      "type": "Binary",
+      "operator": "or",
+      "left": {
+        "type": "Binary",
+        "operator": "==",
+        "left": {
+          "type": "Member",
+          "object": {
+            "type": "Identifier",
+            "name": "actor"
+          },
+          "property": "name"
+        },
+        "right": {
+          "type": "Literal",
+          "value": null
+        }
+      },
+      "right": {
+        "type": "Binary",
+        "operator": "==",
+        "left": {
+          "type": "Member",
+          "object": {
+            "type": "Identifier",
+            "name": "actor"
+          },
+          "property": "name"
+        },
+        "right": {
+          "type": "Member",
+          "object": {
+            "type": "Identifier",
+            "name": "actor"
+          },
+          "property": "user_name"
+        }
+      }
+    }
+  },
+  "environment != persisted.environment and contains(agent.allowed_environments, environment) != true": {
+    "type": "Binary",
+    "operator": "and",
+    "left": {
+      "type": "Binary",
+      "operator": "!=",
+      "left": {
+        "type": "Identifier",
+        "name": "environment"
+      },
+      "right": {
+        "type": "Member",
+        "object": {
+          "type": "Identifier",
+          "name": "persisted"
+        },
+        "property": "environment"
+      }
+    },
+    "right": {
+      "type": "Binary",
+      "operator": "!=",
+      "left": {
+        "type": "Call",
+        "callee": "contains",
+        "args": [
+          {
+            "type": "Member",
+            "object": {
+              "type": "Identifier",
+              "name": "agent"
+            },
+            "property": "allowed_environments"
+          },
+          {
+            "type": "Identifier",
+            "name": "environment"
+          }
+        ]
+      },
+      "right": {
+        "type": "Literal",
+        "value": true
+      }
+    }
+  },
+  "agent.display_name": {
+    "type": "Member",
+    "object": {
+      "type": "Identifier",
+      "name": "agent"
+    },
+    "property": "display_name"
+  },
+  "agent.is_active": {
+    "type": "Member",
+    "object": {
+      "type": "Identifier",
+      "name": "agent"
+    },
+    "property": "is_active"
+  },
+  "agent.template": {
+    "type": "Member",
+    "object": {
+      "type": "Identifier",
+      "name": "agent"
+    },
+    "property": "template"
+  },
+  "asset.current_price": {
+    "type": "Member",
+    "object": {
+      "type": "Identifier",
+      "name": "asset"
+    },
+    "property": "current_price"
+  },
+  "asset.max_distance": {
+    "type": "Member",
+    "object": {
+      "type": "Identifier",
+      "name": "asset"
+    },
+    "property": "max_distance"
+  },
+  "holding.current_price != null and holding.current_price <= trigger_price": {
+    "type": "Binary",
+    "operator": "and",
+    "left": {
+      "type": "Binary",
+      "operator": "!=",
+      "left": {
+        "type": "Member",
+        "object": {
+          "type": "Identifier",
+          "name": "holding"
+        },
+        "property": "current_price"
+      },
+      "right": {
+        "type": "Literal",
+        "value": null
+      }
+    },
+    "right": {
+      "type": "Binary",
+      "operator": "<=",
+      "left": {
+        "type": "Member",
+        "object": {
+          "type": "Identifier",
+          "name": "holding"
+        },
+        "property": "current_price"
+      },
+      "right": {
+        "type": "Identifier",
+        "name": "trigger_price"
+      }
+    }
+  },
+  "persisted.status != 'active' and (units != persisted.units or trigger_price != persisted.trigger_price)": {
+    "type": "Binary",
+    "operator": "and",
+    "left": {
+      "type": "Binary",
+      "operator": "!=",
+      "left": {
+        "type": "Member",
+        "object": {
+          "type": "Identifier",
+          "name": "persisted"
+        },
+        "property": "status"
+      },
+      "right": {
+        "type": "Literal",
+        "value": "active"
+      }
+    },
+    "right": {
+      "type": "Binary",
+      "operator": "or",
+      "left": {
+        "type": "Binary",
+        "operator": "!=",
+        "left": {
+          "type": "Identifier",
+          "name": "units"
+        },
+        "right": {
+          "type": "Member",
+          "object": {
+            "type": "Identifier",
+            "name": "persisted"
+          },
+          "property": "units"
+        }
+      },
+      "right": {
+        "type": "Binary",
+        "operator": "!=",
+        "left": {
+          "type": "Identifier",
+          "name": "trigger_price"
+        },
+        "right": {
+          "type": "Member",
+          "object": {
+            "type": "Identifier",
+            "name": "persisted"
+          },
+          "property": "trigger_price"
+        }
+      }
+    }
+  },
+  "(units != persisted.units or trigger_price != persisted.trigger_price) and units > holding.units": {
+    "type": "Binary",
+    "operator": "and",
+    "left": {
+      "type": "Binary",
+      "operator": "or",
+      "left": {
+        "type": "Binary",
+        "operator": "!=",
+        "left": {
+          "type": "Identifier",
+          "name": "units"
+        },
+        "right": {
+          "type": "Member",
+          "object": {
+            "type": "Identifier",
+            "name": "persisted"
+          },
+          "property": "units"
+        }
+      },
+      "right": {
+        "type": "Binary",
+        "operator": "!=",
+        "left": {
+          "type": "Identifier",
+          "name": "trigger_price"
+        },
+        "right": {
+          "type": "Member",
+          "object": {
+            "type": "Identifier",
+            "name": "persisted"
+          },
+          "property": "trigger_price"
+        }
+      }
+    },
+    "right": {
+      "type": "Binary",
+      "operator": ">",
+      "left": {
+        "type": "Identifier",
+        "name": "units"
+      },
+      "right": {
+        "type": "Member",
+        "object": {
+          "type": "Identifier",
+          "name": "holding"
+        },
+        "property": "units"
+      }
+    }
+  },
+  "(units != persisted.units or trigger_price != persisted.trigger_price) and holding.current_price != null and holding.max_distance != null and trigger_price < holding.current_price * (1 - holding.max_distance)": {
+    "type": "Binary",
+    "operator": "and",
+    "left": {
+      "type": "Binary",
+      "operator": "and",
+      "left": {
+        "type": "Binary",
+        "operator": "and",
+        "left": {
+          "type": "Binary",
+          "operator": "or",
+          "left": {
+            "type": "Binary",
+            "operator": "!=",
+            "left": {
+              "type": "Identifier",
+              "name": "units"
+            },
+            "right": {
+              "type": "Member",
+              "object": {
+                "type": "Identifier",
+                "name": "persisted"
+              },
+              "property": "units"
+            }
+          },
+          "right": {
+            "type": "Binary",
+            "operator": "!=",
+            "left": {
+              "type": "Identifier",
+              "name": "trigger_price"
+            },
+            "right": {
+              "type": "Member",
+              "object": {
+                "type": "Identifier",
+                "name": "persisted"
+              },
+              "property": "trigger_price"
+            }
+          }
+        },
+        "right": {
+          "type": "Binary",
+          "operator": "!=",
+          "left": {
+            "type": "Member",
+            "object": {
+              "type": "Identifier",
+              "name": "holding"
+            },
+            "property": "current_price"
+          },
+          "right": {
+            "type": "Literal",
+            "value": null
+          }
+        }
+      },
+      "right": {
+        "type": "Binary",
+        "operator": "!=",
+        "left": {
+          "type": "Member",
+          "object": {
+            "type": "Identifier",
+            "name": "holding"
+          },
+          "property": "max_distance"
+        },
+        "right": {
+          "type": "Literal",
+          "value": null
+        }
+      }
+    },
+    "right": {
+      "type": "Binary",
+      "operator": "<",
+      "left": {
+        "type": "Identifier",
+        "name": "trigger_price"
+      },
+      "right": {
+        "type": "Binary",
+        "operator": "*",
+        "left": {
+          "type": "Member",
+          "object": {
+            "type": "Identifier",
+            "name": "holding"
+          },
+          "property": "current_price"
+        },
+        "right": {
+          "type": "Binary",
+          "operator": "-",
+          "left": {
+            "type": "Literal",
+            "value": 1
+          },
+          "right": {
+            "type": "Member",
+            "object": {
+              "type": "Identifier",
+              "name": "holding"
+            },
+            "property": "max_distance"
+          }
+        }
+      }
+    }
+  },
+  "(units != persisted.units or trigger_price != persisted.trigger_price) and holding.current_price != null and trigger_price >= holding.current_price": {
+    "type": "Binary",
+    "operator": "and",
+    "left": {
+      "type": "Binary",
+      "operator": "and",
+      "left": {
+        "type": "Binary",
+        "operator": "or",
+        "left": {
+          "type": "Binary",
+          "operator": "!=",
+          "left": {
+            "type": "Identifier",
+            "name": "units"
+          },
+          "right": {
+            "type": "Member",
+            "object": {
+              "type": "Identifier",
+              "name": "persisted"
+            },
+            "property": "units"
+          }
+        },
+        "right": {
+          "type": "Binary",
+          "operator": "!=",
+          "left": {
+            "type": "Identifier",
+            "name": "trigger_price"
+          },
+          "right": {
+            "type": "Member",
+            "object": {
+              "type": "Identifier",
+              "name": "persisted"
+            },
+            "property": "trigger_price"
+          }
+        }
+      },
+      "right": {
+        "type": "Binary",
+        "operator": "!=",
+        "left": {
+          "type": "Member",
+          "object": {
+            "type": "Identifier",
+            "name": "holding"
+          },
+          "property": "current_price"
+        },
+        "right": {
+          "type": "Literal",
+          "value": null
+        }
+      }
+    },
+    "right": {
+      "type": "Binary",
+      "operator": ">=",
+      "left": {
+        "type": "Identifier",
+        "name": "trigger_price"
+      },
+      "right": {
+        "type": "Member",
+        "object": {
+          "type": "Identifier",
+          "name": "holding"
+        },
+        "property": "current_price"
+      }
+    }
+  },
+  "units != persisted.units or trigger_price != persisted.trigger_price": {
+    "type": "Binary",
+    "operator": "or",
+    "left": {
+      "type": "Binary",
+      "operator": "!=",
+      "left": {
+        "type": "Identifier",
+        "name": "units"
+      },
+      "right": {
+        "type": "Member",
+        "object": {
+          "type": "Identifier",
+          "name": "persisted"
+        },
+        "property": "units"
+      }
+    },
+    "right": {
+      "type": "Binary",
+      "operator": "!=",
+      "left": {
+        "type": "Identifier",
+        "name": "trigger_price"
+      },
+      "right": {
+        "type": "Member",
+        "object": {
+          "type": "Identifier",
+          "name": "persisted"
+        },
+        "property": "trigger_price"
+      }
+    }
+  },
+  "asset.name": {
+    "type": "Member",
+    "object": {
+      "type": "Identifier",
+      "name": "asset"
+    },
+    "property": "name"
+  },
+  "holding.current_price != null and trigger_price >= holding.current_price": {
+    "type": "Binary",
+    "operator": "and",
+    "left": {
+      "type": "Binary",
+      "operator": "!=",
+      "left": {
+        "type": "Member",
+        "object": {
+          "type": "Identifier",
+          "name": "holding"
+        },
+        "property": "current_price"
+      },
+      "right": {
+        "type": "Literal",
+        "value": null
+      }
+    },
+    "right": {
+      "type": "Binary",
+      "operator": ">=",
+      "left": {
+        "type": "Identifier",
+        "name": "trigger_price"
+      },
+      "right": {
+        "type": "Member",
+        "object": {
+          "type": "Identifier",
+          "name": "holding"
+        },
+        "property": "current_price"
+      }
+    }
+  },
+  "asset.review_threshold": {
+    "type": "Member",
+    "object": {
+      "type": "Identifier",
+      "name": "asset"
+    },
+    "property": "review_threshold"
+  },
+  "holding.review_threshold == null or units * trigger_price > holding.review_threshold": {
+    "type": "Binary",
+    "operator": "or",
+    "left": {
+      "type": "Binary",
+      "operator": "==",
+      "left": {
+        "type": "Member",
+        "object": {
+          "type": "Identifier",
+          "name": "holding"
+        },
+        "property": "review_threshold"
+      },
+      "right": {
+        "type": "Literal",
+        "value": null
+      }
+    },
+    "right": {
+      "type": "Binary",
+      "operator": ">",
+      "left": {
+        "type": "Binary",
+        "operator": "*",
+        "left": {
+          "type": "Identifier",
+          "name": "units"
+        },
+        "right": {
+          "type": "Identifier",
+          "name": "trigger_price"
+        }
+      },
+      "right": {
+        "type": "Member",
+        "object": {
+          "type": "Identifier",
+          "name": "holding"
+        },
+        "property": "review_threshold"
+      }
+    }
+  },
+  "persisted.status == 'requested' and status == 'active' and (holding.review_threshold == null or units * trigger_price > holding.review_threshold)": {
+    "type": "Binary",
+    "operator": "and",
+    "left": {
+      "type": "Binary",
+      "operator": "and",
+      "left": {
+        "type": "Binary",
+        "operator": "==",
+        "left": {
+          "type": "Member",
+          "object": {
+            "type": "Identifier",
+            "name": "persisted"
+          },
+          "property": "status"
+        },
+        "right": {
+          "type": "Literal",
+          "value": "requested"
+        }
+      },
+      "right": {
+        "type": "Binary",
+        "operator": "==",
+        "left": {
+          "type": "Identifier",
+          "name": "status"
+        },
+        "right": {
+          "type": "Literal",
+          "value": "active"
+        }
+      }
+    },
+    "right": {
+      "type": "Binary",
+      "operator": "or",
+      "left": {
+        "type": "Binary",
+        "operator": "==",
+        "left": {
+          "type": "Member",
+          "object": {
+            "type": "Identifier",
+            "name": "holding"
+          },
+          "property": "review_threshold"
+        },
+        "right": {
+          "type": "Literal",
+          "value": null
+        }
+      },
+      "right": {
+        "type": "Binary",
+        "operator": ">",
+        "left": {
+          "type": "Binary",
+          "operator": "*",
+          "left": {
+            "type": "Identifier",
+            "name": "units"
+          },
+          "right": {
+            "type": "Identifier",
+            "name": "trigger_price"
+          }
+        },
+        "right": {
+          "type": "Member",
+          "object": {
+            "type": "Identifier",
+            "name": "holding"
+          },
+          "property": "review_threshold"
+        }
+      }
+    }
+  },
+  "persisted.status == 'active' and (units != persisted.units or trigger_price != persisted.trigger_price) and (holding.review_threshold == null or units * trigger_price > holding.review_threshold)": {
+    "type": "Binary",
+    "operator": "and",
+    "left": {
+      "type": "Binary",
+      "operator": "and",
+      "left": {
+        "type": "Binary",
+        "operator": "==",
+        "left": {
+          "type": "Member",
+          "object": {
+            "type": "Identifier",
+            "name": "persisted"
+          },
+          "property": "status"
+        },
+        "right": {
+          "type": "Literal",
+          "value": "active"
+        }
+      },
+      "right": {
+        "type": "Binary",
+        "operator": "or",
+        "left": {
+          "type": "Binary",
+          "operator": "!=",
+          "left": {
+            "type": "Identifier",
+            "name": "units"
+          },
+          "right": {
+            "type": "Member",
+            "object": {
+              "type": "Identifier",
+              "name": "persisted"
+            },
+            "property": "units"
+          }
+        },
+        "right": {
+          "type": "Binary",
+          "operator": "!=",
+          "left": {
+            "type": "Identifier",
+            "name": "trigger_price"
+          },
+          "right": {
+            "type": "Member",
+            "object": {
+              "type": "Identifier",
+              "name": "persisted"
+            },
+            "property": "trigger_price"
+          }
+        }
+      }
+    },
+    "right": {
+      "type": "Binary",
+      "operator": "or",
+      "left": {
+        "type": "Binary",
+        "operator": "==",
+        "left": {
+          "type": "Member",
+          "object": {
+            "type": "Identifier",
+            "name": "holding"
+          },
+          "property": "review_threshold"
+        },
+        "right": {
+          "type": "Literal",
+          "value": null
+        }
+      },
+      "right": {
+        "type": "Binary",
+        "operator": ">",
+        "left": {
+          "type": "Binary",
+          "operator": "*",
+          "left": {
+            "type": "Identifier",
+            "name": "units"
+          },
+          "right": {
+            "type": "Identifier",
+            "name": "trigger_price"
+          }
+        },
+        "right": {
+          "type": "Member",
+          "object": {
+            "type": "Identifier",
+            "name": "holding"
+          },
+          "property": "review_threshold"
+        }
+      }
+    }
+  },
+  "(units != persisted.units or trigger_price != persisted.trigger_price) and holding.current_price == null": {
+    "type": "Binary",
+    "operator": "and",
+    "left": {
+      "type": "Binary",
+      "operator": "or",
+      "left": {
+        "type": "Binary",
+        "operator": "!=",
+        "left": {
+          "type": "Identifier",
+          "name": "units"
+        },
+        "right": {
+          "type": "Member",
+          "object": {
+            "type": "Identifier",
+            "name": "persisted"
+          },
+          "property": "units"
+        }
+      },
+      "right": {
+        "type": "Binary",
+        "operator": "!=",
+        "left": {
+          "type": "Identifier",
+          "name": "trigger_price"
+        },
+        "right": {
+          "type": "Member",
+          "object": {
+            "type": "Identifier",
+            "name": "persisted"
+          },
+          "property": "trigger_price"
+        }
+      }
+    },
+    "right": {
+      "type": "Binary",
+      "operator": "==",
+      "left": {
+        "type": "Member",
+        "object": {
+          "type": "Identifier",
+          "name": "holding"
+        },
+        "property": "current_price"
+      },
+      "right": {
+        "type": "Literal",
+        "value": null
+      }
+    }
+  },
+  "name == 'owner' and (actor.name == null or actor.name == actor.user_name)": {
+    "type": "Binary",
+    "operator": "and",
+    "left": {
+      "type": "Binary",
+      "operator": "==",
+      "left": {
+        "type": "Identifier",
+        "name": "name"
+      },
+      "right": {
+        "type": "Literal",
+        "value": "owner"
+      }
+    },
+    "right": {
+      "type": "Binary",
+      "operator": "or",
+      "left": {
+        "type": "Binary",
+        "operator": "==",
+        "left": {
+          "type": "Member",
+          "object": {
+            "type": "Identifier",
+            "name": "actor"
+          },
+          "property": "name"
+        },
+        "right": {
+          "type": "Literal",
+          "value": null
+        }
+      },
+      "right": {
+        "type": "Binary",
+        "operator": "==",
+        "left": {
+          "type": "Member",
+          "object": {
+            "type": "Identifier",
+            "name": "actor"
+          },
+          "property": "name"
+        },
+        "right": {
+          "type": "Member",
+          "object": {
+            "type": "Identifier",
+            "name": "actor"
+          },
+          "property": "user_name"
+        }
+      }
+    }
+  },
+  "first_api_keys != persisted.first_api_keys and ((actor.name != actor.user_name and (actor.name == null or actor.name != agent.owner_email)) or (actor.name == actor.user_name and first_api_keys.count(1, name == \"owner\") > 0))": {
+    "type": "Binary",
+    "operator": "and",
+    "left": {
+      "type": "Binary",
+      "operator": "!=",
+      "left": {
+        "type": "Identifier",
+        "name": "first_api_keys"
+      },
+      "right": {
+        "type": "Member",
+        "object": {
+          "type": "Identifier",
+          "name": "persisted"
+        },
+        "property": "first_api_keys"
+      }
+    },
+    "right": {
+      "type": "Binary",
+      "operator": "or",
+      "left": {
+        "type": "Binary",
+        "operator": "and",
+        "left": {
+          "type": "Binary",
+          "operator": "!=",
+          "left": {
+            "type": "Member",
+            "object": {
+              "type": "Identifier",
+              "name": "actor"
+            },
+            "property": "name"
+          },
+          "right": {
+            "type": "Member",
+            "object": {
+              "type": "Identifier",
+              "name": "actor"
+            },
+            "property": "user_name"
+          }
+        },
+        "right": {
+          "type": "Binary",
+          "operator": "or",
+          "left": {
+            "type": "Binary",
+            "operator": "==",
+            "left": {
+              "type": "Member",
+              "object": {
+                "type": "Identifier",
+                "name": "actor"
+              },
+              "property": "name"
+            },
+            "right": {
+              "type": "Literal",
+              "value": null
+            }
+          },
+          "right": {
+            "type": "Binary",
+            "operator": "!=",
+            "left": {
+              "type": "Member",
+              "object": {
+                "type": "Identifier",
+                "name": "actor"
+              },
+              "property": "name"
+            },
+            "right": {
+              "type": "Member",
+              "object": {
+                "type": "Identifier",
+                "name": "agent"
+              },
+              "property": "owner_email"
+            }
+          }
+        }
+      },
+      "right": {
+        "type": "Binary",
+        "operator": "and",
+        "left": {
+          "type": "Binary",
+          "operator": "==",
+          "left": {
+            "type": "Member",
+            "object": {
+              "type": "Identifier",
+              "name": "actor"
+            },
+            "property": "name"
+          },
+          "right": {
+            "type": "Member",
+            "object": {
+              "type": "Identifier",
+              "name": "actor"
+            },
+            "property": "user_name"
+          }
+        },
+        "right": {
+          "type": "Binary",
+          "operator": ">",
+          "left": {
+            "type": "Aggregation",
+            "collection": "first_api_keys",
+            "fn": "count",
+            "expression": {
+              "type": "Literal",
+              "value": 1
+            },
+            "filter": {
+              "type": "Binary",
+              "operator": "==",
+              "left": {
+                "type": "Identifier",
+                "name": "name"
+              },
+              "right": {
+                "type": "Literal",
+                "value": "owner"
+              }
+            }
+          },
+          "right": {
+            "type": "Literal",
+            "value": 0
+          }
+        }
+      }
+    }
+  },
+  "plan.max_dev_environments": {
+    "type": "Member",
+    "object": {
+      "type": "Identifier",
+      "name": "plan"
+    },
+    "property": "max_dev_environments"
+  },
+  "client.max_dev_environments": {
+    "type": "Member",
+    "object": {
+      "type": "Identifier",
+      "name": "client"
+    },
+    "property": "max_dev_environments"
+  },
+  "max_dev_environments == null or dev_environment_count < max_dev_environments": {
+    "type": "Binary",
+    "operator": "or",
+    "left": {
+      "type": "Binary",
+      "operator": "==",
+      "left": {
+        "type": "Identifier",
+        "name": "max_dev_environments"
+      },
+      "right": {
+        "type": "Literal",
+        "value": null
+      }
+    },
+    "right": {
+      "type": "Binary",
+      "operator": "<",
+      "left": {
+        "type": "Identifier",
+        "name": "dev_environment_count"
+      },
+      "right": {
+        "type": "Identifier",
+        "name": "max_dev_environments"
+      }
+    }
+  },
+  "environment != persisted.environment and environment == \"dev\" and agent.has_dev_environment_capacity != true": {
+    "type": "Binary",
+    "operator": "and",
+    "left": {
+      "type": "Binary",
+      "operator": "and",
+      "left": {
+        "type": "Binary",
+        "operator": "!=",
+        "left": {
+          "type": "Identifier",
+          "name": "environment"
+        },
+        "right": {
+          "type": "Member",
+          "object": {
+            "type": "Identifier",
+            "name": "persisted"
+          },
+          "property": "environment"
+        }
+      },
+      "right": {
+        "type": "Binary",
+        "operator": "==",
+        "left": {
+          "type": "Identifier",
+          "name": "environment"
+        },
+        "right": {
+          "type": "Literal",
+          "value": "dev"
+        }
+      }
+    },
+    "right": {
+      "type": "Binary",
+      "operator": "!=",
+      "left": {
+        "type": "Member",
+        "object": {
+          "type": "Identifier",
+          "name": "agent"
+        },
+        "property": "has_dev_environment_capacity"
+      },
+      "right": {
+        "type": "Literal",
+        "value": true
+      }
+    }
+  },
+  "agent.max_dev_environments": {
+    "type": "Member",
+    "object": {
+      "type": "Identifier",
+      "name": "agent"
+    },
+    "property": "max_dev_environments"
+  },
+  "agent.dev_environment_count": {
+    "type": "Member",
+    "object": {
+      "type": "Identifier",
+      "name": "agent"
+    },
+    "property": "dev_environment_count"
+  },
+  "environment != persisted.environment and environment == \"prod\" and (agent.prod_environment_count == null or agent.prod_environment_count > 0)": {
+    "type": "Binary",
+    "operator": "and",
+    "left": {
+      "type": "Binary",
+      "operator": "and",
+      "left": {
+        "type": "Binary",
+        "operator": "!=",
+        "left": {
+          "type": "Identifier",
+          "name": "environment"
+        },
+        "right": {
+          "type": "Member",
+          "object": {
+            "type": "Identifier",
+            "name": "persisted"
+          },
+          "property": "environment"
+        }
+      },
+      "right": {
+        "type": "Binary",
+        "operator": "==",
+        "left": {
+          "type": "Identifier",
+          "name": "environment"
+        },
+        "right": {
+          "type": "Literal",
+          "value": "prod"
+        }
+      }
+    },
+    "right": {
+      "type": "Binary",
+      "operator": "or",
+      "left": {
+        "type": "Binary",
+        "operator": "==",
+        "left": {
+          "type": "Member",
+          "object": {
+            "type": "Identifier",
+            "name": "agent"
+          },
+          "property": "prod_environment_count"
+        },
+        "right": {
+          "type": "Literal",
+          "value": null
+        }
+      },
+      "right": {
+        "type": "Binary",
+        "operator": ">",
+        "left": {
+          "type": "Member",
+          "object": {
+            "type": "Identifier",
+            "name": "agent"
+          },
+          "property": "prod_environment_count"
+        },
+        "right": {
+          "type": "Literal",
+          "value": 0
+        }
+      }
+    }
+  },
+  "environment != persisted.environment and ((environment == \"dev\" and agent.dev_environment_count > 0) or (environment == \"prod\" and agent.prod_environment_count > 0))": {
+    "type": "Binary",
+    "operator": "and",
+    "left": {
+      "type": "Binary",
+      "operator": "!=",
+      "left": {
+        "type": "Identifier",
+        "name": "environment"
+      },
+      "right": {
+        "type": "Member",
+        "object": {
+          "type": "Identifier",
+          "name": "persisted"
+        },
+        "property": "environment"
+      }
+    },
+    "right": {
+      "type": "Binary",
+      "operator": "or",
+      "left": {
+        "type": "Binary",
+        "operator": "and",
+        "left": {
+          "type": "Binary",
+          "operator": "==",
+          "left": {
+            "type": "Identifier",
+            "name": "environment"
+          },
+          "right": {
+            "type": "Literal",
+            "value": "dev"
+          }
+        },
+        "right": {
+          "type": "Binary",
+          "operator": ">",
+          "left": {
+            "type": "Member",
+            "object": {
+              "type": "Identifier",
+              "name": "agent"
+            },
+            "property": "dev_environment_count"
+          },
+          "right": {
+            "type": "Literal",
+            "value": 0
+          }
+        }
+      },
+      "right": {
+        "type": "Binary",
+        "operator": "and",
+        "left": {
+          "type": "Binary",
+          "operator": "==",
+          "left": {
+            "type": "Identifier",
+            "name": "environment"
+          },
+          "right": {
+            "type": "Literal",
+            "value": "prod"
+          }
+        },
+        "right": {
+          "type": "Binary",
+          "operator": ">",
+          "left": {
+            "type": "Member",
+            "object": {
+              "type": "Identifier",
+              "name": "agent"
+            },
+            "property": "prod_environment_count"
+          },
+          "right": {
+            "type": "Literal",
+            "value": 0
+          }
+        }
+      }
+    }
+  },
+  "source_template != null and source_environment != null": {
+    "type": "Binary",
+    "operator": "and",
+    "left": {
+      "type": "Binary",
+      "operator": "!=",
+      "left": {
+        "type": "Identifier",
+        "name": "source_template"
+      },
+      "right": {
+        "type": "Literal",
+        "value": null
+      }
+    },
+    "right": {
+      "type": "Binary",
+      "operator": "!=",
+      "left": {
+        "type": "Identifier",
+        "name": "source_environment"
+      },
+      "right": {
+        "type": "Literal",
+        "value": null
+      }
+    }
+  },
+  "asset.symbol": {
+    "type": "Member",
+    "object": {
+      "type": "Identifier",
+      "name": "asset"
+    },
+    "property": "symbol"
+  },
+  "status != \"suspended\" and status != \"failed\"": {
+    "type": "Binary",
+    "operator": "and",
+    "left": {
+      "type": "Binary",
+      "operator": "!=",
+      "left": {
+        "type": "Identifier",
+        "name": "status"
+      },
+      "right": {
+        "type": "Literal",
+        "value": "suspended"
+      }
+    },
+    "right": {
+      "type": "Binary",
+      "operator": "!=",
+      "left": {
+        "type": "Identifier",
+        "name": "status"
+      },
+      "right": {
+        "type": "Literal",
+        "value": "failed"
+      }
+    }
+  },
+  "issue_type == null": {
+    "type": "Binary",
+    "operator": "==",
+    "left": {
+      "type": "Identifier",
+      "name": "issue_type"
+    },
+    "right": {
+      "type": "Literal",
+      "value": null
+    }
+  },
+  "approved_amount == null or approved_amount > 1000": {
+    "type": "Binary",
+    "operator": "or",
+    "left": {
+      "type": "Binary",
+      "operator": "==",
+      "left": {
+        "type": "Identifier",
+        "name": "approved_amount"
+      },
+      "right": {
+        "type": "Literal",
+        "value": null
+      }
+    },
+    "right": {
+      "type": "Binary",
+      "operator": ">",
+      "left": {
+        "type": "Identifier",
+        "name": "approved_amount"
+      },
+      "right": {
+        "type": "Literal",
+        "value": 1000
+      }
+    }
+  },
+  "filing_since == null": {
+    "type": "Binary",
+    "operator": "==",
+    "left": {
+      "type": "Identifier",
+      "name": "filing_since"
+    },
+    "right": {
+      "type": "Literal",
+      "value": null
+    }
+  },
+  "source != 'adopted'": {
+    "type": "Binary",
+    "operator": "!=",
+    "left": {
+      "type": "Identifier",
+      "name": "source"
+    },
+    "right": {
+      "type": "Literal",
+      "value": "adopted"
+    }
+  },
+  "draft != false": {
+    "type": "Binary",
+    "operator": "!=",
+    "left": {
+      "type": "Identifier",
+      "name": "draft"
+    },
+    "right": {
+      "type": "Literal",
+      "value": false
+    }
+  },
+  "parked != false": {
+    "type": "Binary",
+    "operator": "!=",
+    "left": {
+      "type": "Identifier",
+      "name": "parked"
+    },
+    "right": {
+      "type": "Literal",
+      "value": false
+    }
+  },
+  "edits_workflows != false": {
+    "type": "Binary",
+    "operator": "!=",
+    "left": {
+      "type": "Identifier",
+      "name": "edits_workflows"
+    },
+    "right": {
+      "type": "Literal",
+      "value": false
+    }
+  },
+  "changes_release != false": {
+    "type": "Binary",
+    "operator": "!=",
+    "left": {
+      "type": "Identifier",
+      "name": "changes_release"
+    },
+    "right": {
+      "type": "Literal",
+      "value": false
+    }
+  },
+  "base_ref != 'main'": {
+    "type": "Binary",
+    "operator": "!=",
+    "left": {
+      "type": "Identifier",
+      "name": "base_ref"
+    },
+    "right": {
+      "type": "Literal",
+      "value": "main"
+    }
+  },
+  "merge_commit_sha == null": {
+    "type": "Binary",
+    "operator": "==",
+    "left": {
+      "type": "Identifier",
+      "name": "merge_commit_sha"
+    },
+    "right": {
+      "type": "Literal",
+      "value": null
+    }
+  },
+  "issue_number != null": {
+    "type": "Binary",
+    "operator": "!=",
+    "left": {
+      "type": "Identifier",
+      "name": "issue_number"
+    },
+    "right": {
+      "type": "Literal",
+      "value": null
+    }
+  },
+  "issue_number == null": {
+    "type": "Binary",
+    "operator": "==",
+    "left": {
+      "type": "Identifier",
+      "name": "issue_number"
+    },
+    "right": {
+      "type": "Literal",
+      "value": null
+    }
+  },
+  "account.current_limit == null or account.credit_score == null or requested_amount > account.current_limit * 1.25 or account.credit_score < 600": {
+    "type": "Binary",
+    "operator": "or",
+    "left": {
+      "type": "Binary",
+      "operator": "or",
+      "left": {
+        "type": "Binary",
+        "operator": "or",
+        "left": {
+          "type": "Binary",
+          "operator": "==",
+          "left": {
+            "type": "Member",
+            "object": {
+              "type": "Identifier",
+              "name": "account"
+            },
+            "property": "current_limit"
+          },
+          "right": {
+            "type": "Literal",
+            "value": null
+          }
+        },
+        "right": {
+          "type": "Binary",
+          "operator": "==",
+          "left": {
+            "type": "Member",
+            "object": {
+              "type": "Identifier",
+              "name": "account"
+            },
+            "property": "credit_score"
+          },
+          "right": {
+            "type": "Literal",
+            "value": null
+          }
+        }
+      },
+      "right": {
+        "type": "Binary",
+        "operator": ">",
+        "left": {
+          "type": "Identifier",
+          "name": "requested_amount"
+        },
+        "right": {
+          "type": "Binary",
+          "operator": "*",
+          "left": {
+            "type": "Member",
+            "object": {
+              "type": "Identifier",
+              "name": "account"
+            },
+            "property": "current_limit"
+          },
+          "right": {
+            "type": "Literal",
+            "value": 1.25
+          }
+        }
+      }
+    },
+    "right": {
+      "type": "Binary",
+      "operator": "<",
+      "left": {
+        "type": "Member",
+        "object": {
+          "type": "Identifier",
+          "name": "account"
+        },
+        "property": "credit_score"
+      },
+      "right": {
+        "type": "Literal",
+        "value": 600
+      }
+    }
+  },
+  "(persisted.status != 'filing' or status != 'filed')": {
+    "type": "Binary",
+    "operator": "or",
+    "left": {
+      "type": "Binary",
+      "operator": "!=",
+      "left": {
+        "type": "Member",
+        "object": {
+          "type": "Identifier",
+          "name": "persisted"
+        },
+        "property": "status"
+      },
+      "right": {
+        "type": "Literal",
+        "value": "filing"
+      }
+    },
+    "right": {
+      "type": "Binary",
+      "operator": "!=",
+      "left": {
+        "type": "Identifier",
+        "name": "status"
+      },
+      "right": {
+        "type": "Literal",
+        "value": "filed"
+      }
+    }
+  },
+  "(persisted.status != 'open' or status != 'filing')": {
+    "type": "Binary",
+    "operator": "or",
+    "left": {
+      "type": "Binary",
+      "operator": "!=",
+      "left": {
+        "type": "Member",
+        "object": {
+          "type": "Identifier",
+          "name": "persisted"
+        },
+        "property": "status"
+      },
+      "right": {
+        "type": "Literal",
+        "value": "open"
+      }
+    },
+    "right": {
+      "type": "Binary",
+      "operator": "!=",
+      "left": {
+        "type": "Identifier",
+        "name": "status"
+      },
+      "right": {
+        "type": "Literal",
+        "value": "filing"
+      }
+    }
+  },
+  "persisted.filing_since != null and filing_since <= persisted.filing_since": {
+    "type": "Binary",
+    "operator": "and",
+    "left": {
+      "type": "Binary",
+      "operator": "!=",
+      "left": {
+        "type": "Member",
+        "object": {
+          "type": "Identifier",
+          "name": "persisted"
+        },
+        "property": "filing_since"
+      },
+      "right": {
+        "type": "Literal",
+        "value": null
+      }
+    },
+    "right": {
+      "type": "Binary",
+      "operator": "<=",
+      "left": {
+        "type": "Identifier",
+        "name": "filing_since"
+      },
+      "right": {
+        "type": "Member",
+        "object": {
+          "type": "Identifier",
+          "name": "persisted"
+        },
+        "property": "filing_since"
+      }
+    }
+  },
+  "(persisted.status != 'filing' or status != 'open')": {
+    "type": "Binary",
+    "operator": "or",
+    "left": {
+      "type": "Binary",
+      "operator": "!=",
+      "left": {
+        "type": "Member",
+        "object": {
+          "type": "Identifier",
+          "name": "persisted"
+        },
+        "property": "status"
+      },
+      "right": {
+        "type": "Literal",
+        "value": "filing"
+      }
+    },
+    "right": {
+      "type": "Binary",
+      "operator": "!=",
+      "left": {
+        "type": "Identifier",
+        "name": "status"
+      },
+      "right": {
+        "type": "Literal",
+        "value": "open"
+      }
+    }
+  },
+  "revision != persisted.revision + 1": {
+    "type": "Binary",
+    "operator": "!=",
+    "left": {
+      "type": "Identifier",
+      "name": "revision"
+    },
+    "right": {
+      "type": "Binary",
+      "operator": "+",
+      "left": {
+        "type": "Member",
+        "object": {
+          "type": "Identifier",
+          "name": "persisted"
+        },
+        "property": "revision"
+      },
+      "right": {
+        "type": "Literal",
+        "value": 1
+      }
+    }
+  },
+  "status == persisted.status": {
+    "type": "Binary",
+    "operator": "==",
+    "left": {
+      "type": "Identifier",
+      "name": "status"
+    },
+    "right": {
+      "type": "Member",
+      "object": {
+        "type": "Identifier",
+        "name": "persisted"
+      },
+      "property": "status"
+    }
+  },
+  "(persisted.status != 'authorized' or status != 'merged') and (persisted.status != 'requested' or status != 'unreceipted')": {
+    "type": "Binary",
+    "operator": "and",
+    "left": {
+      "type": "Binary",
+      "operator": "or",
+      "left": {
+        "type": "Binary",
+        "operator": "!=",
+        "left": {
+          "type": "Member",
+          "object": {
+            "type": "Identifier",
+            "name": "persisted"
+          },
+          "property": "status"
+        },
+        "right": {
+          "type": "Literal",
+          "value": "authorized"
+        }
+      },
+      "right": {
+        "type": "Binary",
+        "operator": "!=",
+        "left": {
+          "type": "Identifier",
+          "name": "status"
+        },
+        "right": {
+          "type": "Literal",
+          "value": "merged"
+        }
+      }
+    },
+    "right": {
+      "type": "Binary",
+      "operator": "or",
+      "left": {
+        "type": "Binary",
+        "operator": "!=",
+        "left": {
+          "type": "Member",
+          "object": {
+            "type": "Identifier",
+            "name": "persisted"
+          },
+          "property": "status"
+        },
+        "right": {
+          "type": "Literal",
+          "value": "requested"
+        }
+      },
+      "right": {
+        "type": "Binary",
+        "operator": "!=",
+        "left": {
+          "type": "Identifier",
+          "name": "status"
+        },
+        "right": {
+          "type": "Literal",
+          "value": "unreceipted"
+        }
+      }
+    }
+  },
+  "(persisted.status != 'merged' or status != 'discrepant')": {
+    "type": "Binary",
+    "operator": "or",
+    "left": {
+      "type": "Binary",
+      "operator": "!=",
+      "left": {
+        "type": "Member",
+        "object": {
+          "type": "Identifier",
+          "name": "persisted"
+        },
+        "property": "status"
+      },
+      "right": {
+        "type": "Literal",
+        "value": "merged"
+      }
+    },
+    "right": {
+      "type": "Binary",
+      "operator": "!=",
+      "left": {
+        "type": "Identifier",
+        "name": "status"
+      },
+      "right": {
+        "type": "Literal",
+        "value": "discrepant"
+      }
+    }
+  },
+  "persisted.status != 'active'": {
+    "type": "Binary",
+    "operator": "!=",
+    "left": {
+      "type": "Member",
+      "object": {
+        "type": "Identifier",
+        "name": "persisted"
+      },
+      "property": "status"
+    },
+    "right": {
+      "type": "Literal",
+      "value": "active"
+    }
+  },
+  "persisted.status == 'active' and (holding.review_threshold == null or units * trigger_price > holding.review_threshold)": {
+    "type": "Binary",
+    "operator": "and",
+    "left": {
+      "type": "Binary",
+      "operator": "==",
+      "left": {
+        "type": "Member",
+        "object": {
+          "type": "Identifier",
+          "name": "persisted"
+        },
+        "property": "status"
+      },
+      "right": {
+        "type": "Literal",
+        "value": "active"
+      }
+    },
+    "right": {
+      "type": "Binary",
+      "operator": "or",
+      "left": {
+        "type": "Binary",
+        "operator": "==",
+        "left": {
+          "type": "Member",
+          "object": {
+            "type": "Identifier",
+            "name": "holding"
+          },
+          "property": "review_threshold"
+        },
+        "right": {
+          "type": "Literal",
+          "value": null
+        }
+      },
+      "right": {
+        "type": "Binary",
+        "operator": ">",
+        "left": {
+          "type": "Binary",
+          "operator": "*",
+          "left": {
+            "type": "Identifier",
+            "name": "units"
+          },
+          "right": {
+            "type": "Identifier",
+            "name": "trigger_price"
+          }
+        },
+        "right": {
+          "type": "Member",
+          "object": {
+            "type": "Identifier",
+            "name": "holding"
+          },
+          "property": "review_threshold"
+        }
+      }
+    }
+  },
+  "holding.current_price == null": {
+    "type": "Binary",
+    "operator": "==",
+    "left": {
+      "type": "Member",
+      "object": {
+        "type": "Identifier",
+        "name": "holding"
+      },
+      "property": "current_price"
+    },
+    "right": {
+      "type": "Literal",
+      "value": null
+    }
+  },
+  "units > holding.units": {
+    "type": "Binary",
+    "operator": ">",
+    "left": {
+      "type": "Identifier",
+      "name": "units"
+    },
+    "right": {
+      "type": "Member",
+      "object": {
+        "type": "Identifier",
+        "name": "holding"
+      },
+      "property": "units"
+    }
+  },
+  "holding.current_price != null and holding.max_distance != null and trigger_price < holding.current_price * (1 - holding.max_distance)": {
+    "type": "Binary",
+    "operator": "and",
+    "left": {
+      "type": "Binary",
+      "operator": "and",
+      "left": {
+        "type": "Binary",
+        "operator": "!=",
+        "left": {
+          "type": "Member",
+          "object": {
+            "type": "Identifier",
+            "name": "holding"
+          },
+          "property": "current_price"
+        },
+        "right": {
+          "type": "Literal",
+          "value": null
+        }
+      },
+      "right": {
+        "type": "Binary",
+        "operator": "!=",
+        "left": {
+          "type": "Member",
+          "object": {
+            "type": "Identifier",
+            "name": "holding"
+          },
+          "property": "max_distance"
+        },
+        "right": {
+          "type": "Literal",
+          "value": null
+        }
+      }
+    },
+    "right": {
+      "type": "Binary",
+      "operator": "<",
+      "left": {
+        "type": "Identifier",
+        "name": "trigger_price"
+      },
+      "right": {
+        "type": "Binary",
+        "operator": "*",
+        "left": {
+          "type": "Member",
+          "object": {
+            "type": "Identifier",
+            "name": "holding"
+          },
+          "property": "current_price"
+        },
+        "right": {
+          "type": "Binary",
+          "operator": "-",
+          "left": {
+            "type": "Literal",
+            "value": 1
+          },
+          "right": {
+            "type": "Member",
+            "object": {
+              "type": "Identifier",
+              "name": "holding"
+            },
+            "property": "max_distance"
+          }
+        }
+      }
+    }
+  },
+  "actor.present and holding.current_price != null and trigger_price >= holding.current_price": {
+    "type": "Binary",
+    "operator": "and",
+    "left": {
+      "type": "Binary",
+      "operator": "and",
+      "left": {
+        "type": "Member",
+        "object": {
+          "type": "Identifier",
+          "name": "actor"
+        },
+        "property": "present"
+      },
+      "right": {
+        "type": "Binary",
+        "operator": "!=",
+        "left": {
+          "type": "Member",
+          "object": {
+            "type": "Identifier",
+            "name": "holding"
+          },
+          "property": "current_price"
+        },
+        "right": {
+          "type": "Literal",
+          "value": null
+        }
+      }
+    },
+    "right": {
+      "type": "Binary",
+      "operator": ">=",
+      "left": {
+        "type": "Identifier",
+        "name": "trigger_price"
+      },
+      "right": {
+        "type": "Member",
+        "object": {
+          "type": "Identifier",
+          "name": "holding"
+        },
+        "property": "current_price"
+      }
+    }
+  },
+  "not actor.present and holding.current_price != null and trigger_price >= holding.current_price": {
+    "type": "Binary",
+    "operator": "and",
+    "left": {
+      "type": "Binary",
+      "operator": "and",
+      "left": {
+        "type": "Unary",
+        "operator": "not",
+        "operand": {
+          "type": "Member",
+          "object": {
+            "type": "Identifier",
+            "name": "actor"
+          },
+          "property": "present"
+        }
+      },
+      "right": {
+        "type": "Binary",
+        "operator": "!=",
+        "left": {
+          "type": "Member",
+          "object": {
+            "type": "Identifier",
+            "name": "holding"
+          },
+          "property": "current_price"
+        },
+        "right": {
+          "type": "Literal",
+          "value": null
+        }
+      }
+    },
+    "right": {
+      "type": "Binary",
+      "operator": ">=",
+      "left": {
+        "type": "Identifier",
+        "name": "trigger_price"
+      },
+      "right": {
+        "type": "Member",
+        "object": {
+          "type": "Identifier",
+          "name": "holding"
+        },
+        "property": "current_price"
+      }
+    }
+  },
+  "actor.present": {
+    "type": "Member",
+    "object": {
+      "type": "Identifier",
+      "name": "actor"
+    },
+    "property": "present"
+  },
+  "not actor.present": {
+    "type": "Unary",
+    "operator": "not",
+    "operand": {
+      "type": "Member",
+      "object": {
+        "type": "Identifier",
+        "name": "actor"
+      },
+      "property": "present"
+    }
+  },
+  "not actor.has_role('admin')": {
+    "type": "Unary",
+    "operator": "not",
+    "operand": {
+      "type": "Call",
+      "callee": "contains",
+      "args": [
+        {
+          "type": "Member",
+          "object": {
+            "type": "Identifier",
+            "name": "actor"
+          },
+          "property": "roles"
+        },
+        {
+          "type": "Literal",
+          "value": "admin"
+        }
+      ]
+    }
+  },
+  "approved_amount != null and approved_amount != persisted.approved_amount and approved_amount >= persisted.billed_amount and not actor.has_role('system')": {
+    "type": "Binary",
+    "operator": "and",
+    "left": {
+      "type": "Binary",
+      "operator": "and",
+      "left": {
+        "type": "Binary",
+        "operator": "and",
+        "left": {
+          "type": "Binary",
+          "operator": "!=",
+          "left": {
+            "type": "Identifier",
+            "name": "approved_amount"
+          },
+          "right": {
+            "type": "Literal",
+            "value": null
+          }
+        },
+        "right": {
+          "type": "Binary",
+          "operator": "!=",
+          "left": {
+            "type": "Identifier",
+            "name": "approved_amount"
+          },
+          "right": {
+            "type": "Member",
+            "object": {
+              "type": "Identifier",
+              "name": "persisted"
+            },
+            "property": "approved_amount"
+          }
+        }
+      },
+      "right": {
+        "type": "Binary",
+        "operator": ">=",
+        "left": {
+          "type": "Identifier",
+          "name": "approved_amount"
+        },
+        "right": {
+          "type": "Member",
+          "object": {
+            "type": "Identifier",
+            "name": "persisted"
+          },
+          "property": "billed_amount"
+        }
+      }
+    },
+    "right": {
+      "type": "Unary",
+      "operator": "not",
+      "operand": {
+        "type": "Call",
+        "callee": "contains",
+        "args": [
+          {
+            "type": "Member",
+            "object": {
+              "type": "Identifier",
+              "name": "actor"
+            },
+            "property": "roles"
+          },
+          {
+            "type": "Literal",
+            "value": "system"
+          }
+        ]
+      }
+    }
+  },
+  "persisted.status == 'resolving' and actor.present and not actor.has_role('system')": {
+    "type": "Binary",
+    "operator": "and",
+    "left": {
+      "type": "Binary",
+      "operator": "and",
+      "left": {
+        "type": "Binary",
+        "operator": "==",
+        "left": {
+          "type": "Member",
+          "object": {
+            "type": "Identifier",
+            "name": "persisted"
+          },
+          "property": "status"
+        },
+        "right": {
+          "type": "Literal",
+          "value": "resolving"
+        }
+      },
+      "right": {
+        "type": "Member",
+        "object": {
+          "type": "Identifier",
+          "name": "actor"
+        },
+        "property": "present"
+      }
+    },
+    "right": {
+      "type": "Unary",
+      "operator": "not",
+      "operand": {
+        "type": "Call",
+        "callee": "contains",
+        "args": [
+          {
+            "type": "Member",
+            "object": {
+              "type": "Identifier",
+              "name": "actor"
+            },
+            "property": "roles"
+          },
+          {
+            "type": "Literal",
+            "value": "system"
+          }
+        ]
+      }
+    }
+  },
+  "persisted.status == 'resolving' and not actor.present": {
+    "type": "Binary",
+    "operator": "and",
+    "left": {
+      "type": "Binary",
+      "operator": "==",
+      "left": {
+        "type": "Member",
+        "object": {
+          "type": "Identifier",
+          "name": "persisted"
+        },
+        "property": "status"
+      },
+      "right": {
+        "type": "Literal",
+        "value": "resolving"
+      }
+    },
+    "right": {
+      "type": "Unary",
+      "operator": "not",
+      "operand": {
+        "type": "Member",
+        "object": {
+          "type": "Identifier",
+          "name": "actor"
+        },
+        "property": "present"
+      }
+    }
+  },
+  "account.current_limit != null and account.credit_score != null and requested_amount <= account.current_limit * 1.25 and account.credit_score >= 600": {
+    "type": "Binary",
+    "operator": "and",
+    "left": {
+      "type": "Binary",
+      "operator": "and",
+      "left": {
+        "type": "Binary",
+        "operator": "and",
+        "left": {
+          "type": "Binary",
+          "operator": "!=",
+          "left": {
+            "type": "Member",
+            "object": {
+              "type": "Identifier",
+              "name": "account"
+            },
+            "property": "current_limit"
+          },
+          "right": {
+            "type": "Literal",
+            "value": null
+          }
+        },
+        "right": {
+          "type": "Binary",
+          "operator": "!=",
+          "left": {
+            "type": "Member",
+            "object": {
+              "type": "Identifier",
+              "name": "account"
+            },
+            "property": "credit_score"
+          },
+          "right": {
+            "type": "Literal",
+            "value": null
+          }
+        }
+      },
+      "right": {
+        "type": "Binary",
+        "operator": "<=",
+        "left": {
+          "type": "Identifier",
+          "name": "requested_amount"
+        },
+        "right": {
+          "type": "Binary",
+          "operator": "*",
+          "left": {
+            "type": "Member",
+            "object": {
+              "type": "Identifier",
+              "name": "account"
+            },
+            "property": "current_limit"
+          },
+          "right": {
+            "type": "Literal",
+            "value": 1.25
+          }
+        }
+      }
+    },
+    "right": {
+      "type": "Binary",
+      "operator": ">=",
+      "left": {
+        "type": "Member",
+        "object": {
+          "type": "Identifier",
+          "name": "account"
+        },
+        "property": "credit_score"
+      },
+      "right": {
+        "type": "Literal",
+        "value": 600
+      }
+    }
+  },
+  "driver == actor": {
+    "type": "Binary",
+    "operator": "==",
+    "left": {
+      "type": "Identifier",
+      "name": "driver"
+    },
+    "right": {
+      "type": "Identifier",
+      "name": "actor"
+    }
+  },
+  "order_items@order.count()": {
+    "type": "Aggregation",
+    "collection": "order_items",
+    "fn": "count",
+    "backRef": "order"
+  },
+  "order_items@order.sum(subtotal)": {
+    "type": "Aggregation",
+    "collection": "order_items",
+    "fn": "sum",
+    "expression": {
+      "type": "Identifier",
+      "name": "subtotal"
+    },
+    "backRef": "order"
+  },
+  "item_count == null or item_count < 1": {
+    "type": "Binary",
+    "operator": "or",
+    "left": {
+      "type": "Binary",
+      "operator": "==",
+      "left": {
+        "type": "Identifier",
+        "name": "item_count"
+      },
+      "right": {
+        "type": "Literal",
+        "value": null
+      }
+    },
+    "right": {
+      "type": "Binary",
+      "operator": "<",
+      "left": {
+        "type": "Identifier",
+        "name": "item_count"
+      },
+      "right": {
+        "type": "Literal",
+        "value": 1
+      }
+    }
+  },
+  "value == menu_item.price": {
+    "type": "Binary",
+    "operator": "==",
+    "left": {
+      "type": "Identifier",
+      "name": "value"
+    },
+    "right": {
+      "type": "Member",
+      "object": {
+        "type": "Identifier",
+        "name": "menu_item"
+      },
+      "property": "price"
+    }
+  },
+  "unit_price * quantity": {
+    "type": "Binary",
+    "operator": "*",
+    "left": {
+      "type": "Identifier",
+      "name": "unit_price"
+    },
+    "right": {
+      "type": "Identifier",
+      "name": "quantity"
+    }
+  },
+  "order.status == \"placed\" and order.user == actor": {
+    "type": "Binary",
+    "operator": "and",
+    "left": {
+      "type": "Binary",
+      "operator": "==",
+      "left": {
+        "type": "Member",
+        "object": {
+          "type": "Identifier",
+          "name": "order"
+        },
+        "property": "status"
+      },
+      "right": {
+        "type": "Literal",
+        "value": "placed"
+      }
+    },
+    "right": {
+      "type": "Binary",
+      "operator": "==",
+      "left": {
+        "type": "Member",
+        "object": {
+          "type": "Identifier",
+          "name": "order"
+        },
+        "property": "user"
+      },
+      "right": {
+        "type": "Identifier",
+        "name": "actor"
+      }
+    }
+  },
+  "order.status == \"placed\" or order.status == \"awaiting_payment\" or order.status == \"payment_failed\" or order.status == \"paid\" or order.status == \"preparing\" or order.status == \"picked_up\"": {
+    "type": "Binary",
+    "operator": "or",
+    "left": {
+      "type": "Binary",
+      "operator": "or",
+      "left": {
+        "type": "Binary",
+        "operator": "or",
+        "left": {
+          "type": "Binary",
+          "operator": "or",
+          "left": {
+            "type": "Binary",
+            "operator": "or",
+            "left": {
+              "type": "Binary",
+              "operator": "==",
+              "left": {
+                "type": "Member",
+                "object": {
+                  "type": "Identifier",
+                  "name": "order"
+                },
+                "property": "status"
+              },
+              "right": {
+                "type": "Literal",
+                "value": "placed"
+              }
+            },
+            "right": {
+              "type": "Binary",
+              "operator": "==",
+              "left": {
+                "type": "Member",
+                "object": {
+                  "type": "Identifier",
+                  "name": "order"
+                },
+                "property": "status"
+              },
+              "right": {
+                "type": "Literal",
+                "value": "awaiting_payment"
+              }
+            }
+          },
+          "right": {
+            "type": "Binary",
+            "operator": "==",
+            "left": {
+              "type": "Member",
+              "object": {
+                "type": "Identifier",
+                "name": "order"
+              },
+              "property": "status"
+            },
+            "right": {
+              "type": "Literal",
+              "value": "payment_failed"
+            }
+          }
+        },
+        "right": {
+          "type": "Binary",
+          "operator": "==",
+          "left": {
+            "type": "Member",
+            "object": {
+              "type": "Identifier",
+              "name": "order"
+            },
+            "property": "status"
+          },
+          "right": {
+            "type": "Literal",
+            "value": "paid"
+          }
+        }
+      },
+      "right": {
+        "type": "Binary",
+        "operator": "==",
+        "left": {
+          "type": "Member",
+          "object": {
+            "type": "Identifier",
+            "name": "order"
+          },
+          "property": "status"
+        },
+        "right": {
+          "type": "Literal",
+          "value": "preparing"
+        }
+      }
+    },
+    "right": {
+      "type": "Binary",
+      "operator": "==",
+      "left": {
+        "type": "Member",
+        "object": {
+          "type": "Identifier",
+          "name": "order"
+        },
+        "property": "status"
+      },
+      "right": {
+        "type": "Literal",
+        "value": "picked_up"
+      }
+    }
+  }
+}

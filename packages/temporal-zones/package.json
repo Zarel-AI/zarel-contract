@@ -1,0 +1,49 @@
+{
+    "name": "@zarel-ai/temporal-zones",
+    "version": "0.0.0",
+    "private": true,
+    "description": "IANA named-zone and DST resolution for Zarel datetime values. Confines @js-temporal/polyfill so @zarel-ai/expression-engine stays dependency-pure, and implements the engine's ZoneResolver interface: the one parse of a datetime that a write, a publish and an offline validation share.",
+    "license": "MIT",
+    "main": "./dist/index.js",
+    "module": "./dist/esm/index.js",
+    "types": "./dist/index.d.ts",
+    "exports": {
+        ".": {
+            "import": {
+                "types": "./dist/esm/index.d.ts",
+                "default": "./dist/esm/index.js"
+            },
+            "require": {
+                "types": "./dist/index.d.ts",
+                "default": "./dist/index.js"
+            }
+        },
+        "./package.json": "./package.json"
+    },
+    "files": [
+        "dist",
+        "README.md",
+        "LICENSE"
+    ],
+    "engines": {
+        "node": ">=18.0.0"
+    },
+    "sideEffects": false,
+    "scripts": {
+        "build": "rm -rf dist && tsc && tsc -p tsconfig.esm.json && node -e \"require('fs').writeFileSync('dist/esm/package.json','{\\\"type\\\":\\\"module\\\"}\\n')\"",
+        "typecheck": "tsc --noEmit",
+        "pretest": "node ../../scripts/ensure-built.mjs",
+        "test": "jest"
+    },
+    "dependencies": {
+        "@js-temporal/polyfill": "^0.5.1",
+        "@zarel-ai/expression-engine": "*"
+    },
+    "devDependencies": {
+        "@types/jest": "^30.0.0",
+        "@types/node": "^24.19.4",
+        "jest": "^30.2.0",
+        "ts-jest": "^29.4.9",
+        "typescript": "^6.0.3"
+    }
+}

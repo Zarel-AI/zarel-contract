@@ -1,0 +1,37 @@
+{
+    // The TYPE-LEVEL ASSERTIONS in this package's tests, and nothing else.
+    //
+    // `tsconfig.json` excludes `tests/` and `**/*.test.ts`; the whole tree is compiled by
+    // `tsconfig.test.json`, and this narrower program is the one
+    // `lint-a-type-assertion-is-compiled` names. `tests/flow-schemas.test.ts` carries `const _x: T = true` assignability assertions,
+    // and jest transpiles without checking, so nothing was verifying them.
+    //
+    // Deliberately NOT named `tsconfig.test.json`, which the whole-tree program owns.
+    "extends": "./tsconfig.json",
+    "compilerOptions": {
+        "noEmit": true,
+        "rootDir": ".",
+        "types": [
+            "node",
+            "jest"
+        ]
+    },
+    // ONLY the assertion files — see the sdk config for why `src/**/*` is not listed.
+    //
+    // `tenant-contract-satisfies-tool-name-shape` is here for the reason this file exists: its
+    // TYPE clause asserts that the members `composedToolEmissions` reads still exist on
+    // `TenantContract`, and jest passed that clause with a member name that does not exist
+    // (measured). Listed here it is a compile error instead.
+    "include": [
+        "tests/flow-schemas.test.ts",
+        "tests/fitness/tenant-contract-satisfies-tool-name-shape.test.ts",
+        // ADR-0147 phase 2b: `Record<ActorIs, true>` holds the `actor_is` type to the parser's set.
+        "tests/fitness/event-rule-kinds-are-declared-once.test.ts",
+        // QI-3: `UserContext` has no key naming idempotency.
+        "tests/user-context-holds-no-idempotency-field.test.ts"
+    ],
+    "exclude": [
+        "node_modules",
+        "dist"
+    ]
+}
