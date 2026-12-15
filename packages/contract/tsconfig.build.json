@@ -1,12 +1,11 @@
 {
-    // The program tsup bundles from: the engine's own packages are read as SOURCE, so the declaration bundle inlines their types
+    // The program tsup and the declaration bundler (`dts-bundle-generator.config.cjs`) build from: the engine's own packages are read as SOURCE, so the declaration bundle inlines their types
     // (a symlinked package's `dist` resolves outside `node_modules` and the declaration bundler leaves it as an import).
     "extends": "./tsconfig.json",
     "compilerOptions": {
         "module": "ESNext",
         "moduleResolution": "Bundler",
         "noEmit": false,
-        "baseUrl": ".",
         "paths": {
             "@zarel-ai/contract-model/authoring": ["../contract-model/src/authoring/index.ts"],
             "@zarel-ai/contract-model/authoring/schemas": ["../contract-model/src/authoring/schemas/index.ts"],

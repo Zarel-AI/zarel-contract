@@ -17,7 +17,7 @@ const rule = (effect: Record<string, unknown> = EFFECT, on = 'record.created'): 
 const CONTRACT: MessageEffectShape = {
     entities: [{ name: 'contactos', fields: [{ name: 'monto' }, { name: 'vencimiento' }] }],
     roles: [{ name: 'cobranza_bot', assumable: true }, { name: 'agente' }],
-    channels: [{ name: 'telegram', transport: 'telegram-bot', templates: [{ id: 'recordatorio', variables: [{ name: 'monto' }, { name: 'vence' }] }] }],
+    channels: [{ name: 'telegram', transport: 'telegram-bot', templates: [{ id: 'recordatorio', version: 1, variables: [{ name: 'monto' }, { name: 'vence' }] }] }],
     authorization: [{ role: 'cobranza_bot', grants: [{ on: 'channels/telegram', actions: [{ use: {} }] }] }],
     events: rule(),
 };
@@ -55,6 +55,18 @@ describe('the message effect schema', () => {
 describe('messageEffectViolations', () => {
     it('admits the contract the issue describes', () => {
         expect(judged({}, () => false)).toEqual([]);
+    });
+
+    it('judges the highest live version of a template, the one the sender sends', () => {
+        const templates = [
+            { id: 'recordatorio', version: 1, variables: [{ name: 'monto' }] },
+            { id: 'recordatorio', version: 2, variables: [{ name: 'monto' }, { name: 'vence' }] },
+        ];
+        const channels = [{ name: 'telegram', transport: 'telegram-bot', templates }];
+        expect(judged({ channels }, () => false)).toEqual([]);
+        expect(judged({ channels, events: rule({ ...EFFECT, variables: [EFFECT.variables[0]] }) }, () => false).join('\n')).toMatch(/needs 'vence'/);
+        // the order of the stored list is not the definition of "latest"
+        expect(judged({ channels: [{ ...channels[0]!, templates: [...templates].reverse() }] }, () => false)).toEqual([]);
     });
 
     it('refuses an unknown channel', () => {

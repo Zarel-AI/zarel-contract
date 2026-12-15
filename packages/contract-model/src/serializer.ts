@@ -12,6 +12,8 @@ import type { IdentityConfig } from './parser/identity-schema.js';
 import type { McpServerAuth } from './parser/mcp-server-schemas.js';
 import { TRANSITION_ARROW } from './parser/transition-ref-schema.js';
 import { OPERATION_OUTCOME_ROLE, withoutDerived } from './parser/derive-operation-edges.js';
+import { FieldBindingSchema, type EntityProperty, type FieldProperty } from './parser/entity-schemas.js';
+import type { FieldBinding } from './domain/types/binding.js';
 import { SystemContract, ContractParser, LLMProviderConfigSchema, EmbeddingsConfigSchema, PaymentsConfigSchema, MergeableTreatmentSchema, ProfileSchema, RailsSchema, requiresPersonalClassification, type ValidateContractOptions } from './parser/index.js';
 import { extractRolesFromPolicies } from './serializer-roles.js';
 import {
@@ -23,6 +25,16 @@ import {
 } from './serializer-extractors.js';
 import { diffSchemas } from './serializer-diff.js';
 import { convertContractEntitiesFromYAML } from './serializer-yaml-import.js';
+
+/** A field binding as the contract writes it: the block names its kind. The inverse of {@link FieldBindingSchema}'s transform. */
+export function bindingAsWritten(binding: FieldBinding): z.input<typeof FieldBindingSchema> {
+    if ('bind' in binding) return { kind: 'bind', from: binding.bind };
+    if ('assert' in binding) return { kind: 'assert', rule: binding.assert };
+    if ('immutable_after_set' in binding) return { kind: 'immutable' };
+    // A kind `FieldBinding` gains and this does not write is a compile error here, not a binding exported as another.
+    const unwritten: never = binding;
+    return unwritten;
+}
 
 /** A check as a contract writes it: a window limit or an exclusion names its `kind`, which a guard (the default) leaves out. */
 function checkAsWritten(check: Check): Record<string, unknown> {
@@ -239,95 +251,66 @@ export class EntitySerializer {
         // content (label, description, enum value labels, state labels) is
         // emitted to a sibling `<name>.i18n.<locale>.yaml` file by the export
         // pipeline. This method emits the structural slice only.
-        const entity: Record<string, unknown> = {
-            name: schema.name,
-        };
-
-        // Entity primary label field
-        if (schema.display_field) {
-            entity.display_field = schema.display_field;
-        }
-        if (schema.semantic_triggers?.length) {
-            entity.semantic_triggers = schema.semantic_triggers;
-        }
-        if (schema.tool_hints) {
-            entity.tool_hints = schema.tool_hints;
-        }
-        if (schema.checks?.length) {
-            entity.checks = schema.checks.map(checkAsWritten); // Entity-level write-time cross-field/cross-record verdicts, each naming its kind
-        }
-        // Emitted, or a download-and-republish writes it back as NULL.
-        if (schema.default_sort?.length) {
-            entity.default_sort = schema.default_sort;
-        }
-        // ADR-0153 D2. Emitted for the reason `default_sort` is.
-        if (schema.data_subject) {
-            entity.data_subject = true;
-        }
-        if (schema.subject_field) {
-            entity.subject_field = schema.subject_field;
-        }
-        if (schema.sync) {
-            entity.sync = schema.sync;
-        }
-        if (schema.seed_owned) {
-            entity.seed_owned = true;
-        }
-
-        entity.fields = schema.fields
+        // Typed over EVERY property an entity declaration accepts, as its fields are: one the schema gains
+        // and this writes nowhere does not compile. An absent or empty one is left out.
+        const fields = schema.fields
             .sort((a, b) => a.position - b.position)
-            .map(field => {
-                const f: Record<string, unknown> = {
-                    name: field.name,
-                    type: field.field_type,
-                    required: field.is_required,
-                    options: field.options,
-                    default: field.default_value,
-                };
-                // Include config if present
-                if (field.config && Object.keys(field.config).length > 0) {
-                    f.config = field.config;
-                }
-                // Include references for reference/reference[] fields
-                if (field.references) {
-                    f.references = field.references;
-                }
-                // Include per-reference display override
-                if (field.display_field) {
-                    f.display_field = field.display_field;
-                }
-                // Include constraints if present (`unique` lives here now)
-                if (field.constraints && Object.keys(field.constraints).length > 0) {
-                    f.constraints = field.constraints;
-                }
-                // Include compute block if present
-                if (field.compute) {
-                    f.compute = field.compute;
-                }
-                // Include field-level transitions
-                // The transitions an `opens` derives are not authored: a republish derives them again.
-                const authoredTransitions = withoutDerived(field);
-                if (authoredTransitions.length) {
-                    // `payment_kind` is what the publish resolved, never what the author wrote:
-                    // the transition schema is strict, so an export carrying it would refuse its own republish.
-                    // A transition is authored as its `name`; the two states the parser derived from it are not keys.
-                    f.transitions = authoredTransitions.map(({ payment_kind: _resolved, from, to, ...authored }) => ({ ...authored, name: `${from}${TRANSITION_ARROW}${to}` }));
-                }
-                // ADR-0153 D1: a download-and-republish that dropped it would store the value in `data`.
-                if (field.is_personal) {
-                    f.personal = true;
-                } else if (requiresPersonalClassification(schema.name, { name: field.name, type: field.field_type, constraints: field.constraints })) {
-                    // Storage holds one boolean, so a stored `false` is the author's written classification of a business value.
-                    f.personal = false;
-                }
-                // A republish that dropped it would show the model what the author kept from it.
-                if (field.model_visibility) {
-                    f.model = field.model_visibility;
-                }
-                return f;
-            });
-
+            .map(field => EntitySerializer.convertToYamlField(schema, field));
+        const entity: Record<EntityProperty, unknown> = {
+            name: schema.name,
+            display_field: schema.display_field || undefined, // Entity primary label field
+            semantic_triggers: schema.semantic_triggers?.length ? schema.semantic_triggers : undefined,
+            tool_hints: schema.tool_hints || undefined,
+            // Entity-level write-time cross-field/cross-record verdicts, each naming its kind
+            checks: schema.checks?.length ? schema.checks.map(checkAsWritten) : undefined,
+            // Emitted, or a download-and-republish writes it back as NULL.
+            default_sort: schema.default_sort?.length ? schema.default_sort : undefined,
+            // ADR-0153 D2. Emitted for the reason `default_sort` is.
+            data_subject: schema.data_subject ? true : undefined,
+            subject_field: schema.subject_field || undefined,
+            sync: schema.sync || undefined,
+            seed_owned: schema.seed_owned ? true : undefined,
+            // Last, as an exported entity has always read: its fields follow what describes it.
+            fields,
+        };
         return entity as SystemContract['entities'][number];
+    }
+
+    private static convertToYamlField(schema: EntityWithDetails, field: EntityWithDetails['fields'][number]): Record<FieldProperty, unknown> {
+        // Typed over EVERY property a field declaration accepts: a property added to the schema and
+        // written nowhere here does not compile. `options_from` is consumed at publish into
+        // `options`, so it is never written.
+        const authoredTransitions = withoutDerived(field);
+        const f: Record<FieldProperty, unknown> = {
+            name: field.name,
+            type: field.field_type,
+            required: field.is_required,
+            options: field.options,
+            options_from: undefined,
+            default: field.default_value,
+            references: field.references || undefined,
+            display_field: field.display_field || undefined,
+            config: field.config && Object.keys(field.config).length > 0 ? field.config : undefined,
+            constraints: field.constraints && Object.keys(field.constraints).length > 0 ? field.constraints : undefined,
+            compute: field.compute || undefined,
+            // The transitions an `opens` derives are not authored: a republish derives them again.
+            // `payment_kind` is what the publish resolved, never what the author wrote:
+            // the transition schema is strict, so an export carrying it would refuse its own republish.
+            // A transition is authored as its `name`; the two states the parser derived from it are not keys.
+            transitions: authoredTransitions.length
+                ? authoredTransitions.map(({ payment_kind: _resolved, from, to, ...authored }) => ({ ...authored, name: `${from}${TRANSITION_ARROW}${to}` }))
+                : undefined,
+            // Without it a republished field enforces none of its binding.
+            binding: field.binding ? bindingAsWritten(field.binding) : undefined,
+            // ADR-0153 D1: a download-and-republish that dropped it would store the value in `data`.
+            // Storage holds one boolean, so a stored `false` is the author's written classification of a business value.
+            personal: field.is_personal
+                ? true
+                : requiresPersonalClassification(schema.name, { name: field.name, type: field.field_type, constraints: field.constraints }) ? false : undefined,
+            // A republish that dropped it would show the model what the author kept from it.
+            model: field.model_visibility || undefined,
+        };
+        return f;
     }
 
     /**

@@ -79,6 +79,7 @@ export function convertContractEntitiesFromYAML(
                     ? { expression: field.compute.expression, strategy: field.compute.strategy, cache: field.compute.cache }
                     : undefined,
                 transitions: field.transitions, // Field-level state transitions
+                ...(field.binding ? { binding: field.binding } : {}),
                 ...(field.personal ? { is_personal: true } : {}),
                 ...(declaredVisibility(field.model) ? { model_visibility: declaredVisibility(field.model) } : {}),
                 position: fieldIndex,

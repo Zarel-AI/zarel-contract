@@ -26,8 +26,8 @@ a contributed entity or role is refused, as publish refuses it.
 
 ## Status
 
-Published to GitHub Packages with the engine's other packages. It exists to power the
-`zarel-contract-design` skill, which `@zarel-ai/contract-design` publishes at the same version. `npm run build` (and so `build:all`) esbuilds `src/cli.ts` into a single self-contained file, `dist/skill/validate.mjs`, with its
+Published to npm with the engine's other packages. It exists to power the
+`zarel-contract-design` skill, which `@zarel-ai/contract-design` publishes. `npm run build` (and so `build:all`) esbuilds `src/cli.ts` into a single self-contained file, `dist/skill/validate.mjs`, with its
 third-party notices beside it; it is gitignored and outside `dist`, so this package's tarball does not carry it. `@zarel-ai/contract-design`'s build lays both into the skill
 it publishes, next to `references/schema.json` (the schema `@zarel-ai/contract` publishes). The bundle inlines all dependencies, so it
 runs with only Node.
@@ -35,7 +35,7 @@ runs with only Node.
 ## Drift: nothing tracked
 
 Neither the bundle nor the schema is tracked: each is a build output of the one package that states it, so a stale copy
-cannot merge because none exists. `SKILL.md` is the only tracked file of the skill; its generated blocks are held to the schema by
+cannot merge because none exists. `skill/SKILL.template.md` is the only tracked file of the skill; its generated blocks are held to the schema by
 `contract-design/tests/skill-shapes.test.ts` (`npm run generate-skill-shapes` rewrites them), and its prose is hand-curated and
 **not** mechanically checkable against the schema: review it when the schema changes, leaning on `references/schema.json` as the authoritative shape.
 

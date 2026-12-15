@@ -9,7 +9,7 @@
  * - the role it sends as is declared, `assumable`, and holds `use` on the channel;
  * - the channel is declared, and its transport carries a directive an adapter sends (a built-in surface answers
  *   in the response and has nowhere to send one);
- * - the template is one the channel declares, and `variables` names exactly the template's, each a field of the
+ * - the template is one the channel declares (its highest version, the one the sender sends), and `variables` names exactly the template's, each a field of the
  *   rule's entity (or its `id`);
  * - `to` resolves: `owner`, a role the contract declares, or `<reference>.<field>` — a reference of the rule's entity to an
  *   entity whose field is `personal` and whose `format` is one the channel's transport can reach with no prior contact
@@ -22,6 +22,7 @@
  */
 import { iterateGrants, type AuthorizationConfig } from '../domain/types/authorization.js';
 import type { EventMessageEffect } from '../domain/types/flow.js';
+import { latestTemplateVersion } from '../domain/types/channel-template-version.js';
 import { RECORD_ID_TEMPLATE_FIELD } from '../domain/types/flow-effect-templates.js';
 
 /** What the pass reads of a contract, in a document and in a stored contract. */
@@ -41,7 +42,7 @@ export interface MessageEffectShape {
     readonly channels?: ReadonlyArray<{
         readonly name: string;
         readonly transport?: string | undefined;
-        readonly templates?: ReadonlyArray<{ readonly id: string; readonly variables?: ReadonlyArray<{ readonly name: string }> | undefined }> | undefined;
+        readonly templates?: ReadonlyArray<{ readonly id: string; readonly version: number; readonly variables?: ReadonlyArray<{ readonly name: string }> | undefined }> | undefined;
     }> | undefined;
     readonly authorization?: AuthorizationConfig | undefined;
     readonly events?: {
@@ -104,9 +105,9 @@ export function messageEffectViolations(
                 if (role !== undefined && role.assumable === true && !used.has(`${effect.as_role}\u0000${effect.channel}`)) {
                     refuse('as_role', `'${effect.as_role}' holds no \`use\` on channels/${effect.channel}, so it may not send on it`);
                 }
-                const template = (channel.templates ?? []).find((t) => t.id === effect.template);
+                const template = latestTemplateVersion(channel.templates ?? [], (t) => t.id === effect.template);
                 if (template === undefined) {
-                    refuse('template', `channel '${effect.channel}' declares no template '${effect.template}' (declared: ${(channel.templates ?? []).map((t) => t.id).join(', ') || 'none'})`);
+                    refuse('template', `channel '${effect.channel}' declares no template '${effect.template}' (declared: ${[...new Set((channel.templates ?? []).map((t) => t.id))].join(', ') || 'none'})`);
                 } else {
                     const needed = (template.variables ?? []).map((v) => v.name);
                     const given = (effect.variables ?? []).map((v) => v.name);
