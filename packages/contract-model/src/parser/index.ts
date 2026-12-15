@@ -17,7 +17,7 @@ export type { PseudoRoleName, UserRoles } from './reserved-roles.js';
 export { TransitionEndpointsSchema, TRANSITION_ARROW, TransitionRefSchema, TRANSITION_FIELD_SEPARATOR, transitionRefOf, parseTransitionRef, grantOpensTransition, grantDecidesTransition } from './transition-ref-schema.js';
 export type { TransitionEndpoints, TransitionRef } from './transition-ref-schema.js';
 
-export { FieldSchema, StateTransitionSchema, StateTransitionObjectSchema, ToolHintsSchema, EntitySchema, RoleSchema, assertSupportedConstraints, ENTITY_FIELD_TYPES } from './entity-schemas.js';
+export { type EntityProperty, type FieldProperty, FieldSchema, StateTransitionSchema, StateTransitionObjectSchema, ToolHintsSchema, EntitySchema, RoleSchema, assertSupportedConstraints, ENTITY_FIELD_TYPES } from './entity-schemas.js';
 
 export { AuthorizationSchema, grantStatementsSchema } from './authorization-schemas.js';
 

@@ -22,7 +22,7 @@ import {
     injectBlocks,
 } from './skill-shapes';
 
-const skillPath = path.resolve(__dirname, '..', 'skill', 'SKILL.md');
+const skillPath = path.resolve(__dirname, '..', 'skill', 'SKILL.template.md');
 
 const shapes = extractShapes(publishedContractSchema());
 const blocks = renderBlocks(shapes);

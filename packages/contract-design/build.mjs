@@ -1,22 +1,25 @@
 // SPDX-License-Identifier: MIT
 // Copyright 2026 Nicolas Moreno
 /**
- * Build `@zarel-ai/contract-design`: the `zarel-contract-design` skill, laid out in `dist/` the way a skill
- * directory is read (`SKILL.md`, `references/`, `scripts/`).
+ * Build `@zarel-ai/contract-design`: the `zarel-contract-design` skill, laid out in `dist/skills/zarel-contract-design/`
+ * the way a skill directory is read (`SKILL.md`, `references/`, `scripts/`). That is a place `npx skills sync` finds in an
+ * installed package (`dist/skills/<name>/SKILL.md`), which is how a repository installs the skill for any agent, at the
+ * version of the package it pins. `dist/SKILL.md` is not found by it.
  *
- * The skill's source (`skill/`) holds only `SKILL.md`, the one file written by hand. Everything else is a build
+ * The skill's source (`skill/`) holds only `SKILL.template.md`, the one file written by hand, and not named `SKILL.md` so
+ * that no installer reading this repository's git tree finds an incomplete skill here. Everything else is a build
  * output that is never tracked, each from the one package that states it:
  *   - `references/schema.json`: the schema `@zarel-ai/contract` publishes (`@zarel-ai/contract/schema.json`);
  *   - `scripts/validate.mjs` and `scripts/THIRD-PARTY-NOTICES.txt`: `contract-validate`'s own `build`
  *     (`esbuild.mjs`, into its `dist/skill/`), which `build:functional` runs before this package;
- *   - the shape blocks of `SKILL.md`, rewritten in place by `generators/generate-skill-shapes.ts`: they sit
+ *   - the shape blocks of `SKILL.template.md`, rewritten in place by `generators/generate-skill-shapes.ts`: they sit
  *     inside the hand-written prose, so the file must be readable before any build, and
  *     `tests/skill-shapes.test.ts` holds them to the generator.
  * So a consumer's skill is the one this commit's engine emits.
  *
  * Usage: node build.mjs [--out <dir>] [--no-generate]
- *   --out          where to lay the skill out (default `dist`).
- *   --no-generate  do not rewrite `SKILL.md`'s shape blocks (the test's staging).
+ *   --out          the build output root (default `dist`); the skill is `<dir>/skills/zarel-contract-design/`.
+ *   --no-generate  do not rewrite the template's shape blocks (the test's staging).
  */
 import { execFileSync } from 'node:child_process';
 import { cpSync, mkdirSync, rmSync } from 'node:fs';
@@ -32,15 +35,16 @@ const VALIDATOR_DIR = resolve(dirname(require.resolve('@zarel-ai/contract-valida
 
 const args = process.argv.slice(2);
 const outIndex = args.indexOf('--out');
-const out = resolve(here, outIndex >= 0 ? args[outIndex + 1] : 'dist');
+const root = resolve(here, outIndex >= 0 ? args[outIndex + 1] : 'dist');
+const out = resolve(root, 'skills', 'zarel-contract-design');
 
 if (!args.includes('--no-generate')) {
     execFileSync('npx', ['tsx', resolve(here, 'generators', 'generate-skill-shapes.ts')], { cwd: here, stdio: 'inherit' });
 }
 
-rmSync(out, { recursive: true, force: true });
+rmSync(root, { recursive: true, force: true });
 mkdirSync(out, { recursive: true });
-cpSync(resolve(SKILL_DIR, 'SKILL.md'), resolve(out, 'SKILL.md'));
+cpSync(resolve(SKILL_DIR, 'SKILL.template.md'), resolve(out, 'SKILL.md'));
 mkdirSync(resolve(out, 'references'));
 cpSync(require.resolve('@zarel-ai/contract/schema.json'), resolve(out, 'references', 'schema.json'));
 mkdirSync(resolve(out, 'scripts'));

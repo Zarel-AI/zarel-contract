@@ -1,6 +1,6 @@
 {
     "name": "@zarel-ai/contract",
-    "version": "0.1.0",
+    "version": "0.2.0",
     "description": "The Zarel contract language as a client uses it: the parser, the authorization grammar, the field-constraint checker, the locale helpers and the language's JSON Schema. One declared entry, bundled.",
     "license": "MIT",
     "author": {
@@ -58,7 +58,7 @@
     },
     "scripts": {
         "prepack": "npm run build",
-        "build": "tsc --noEmit && tsup && node copy-schema.cjs",
+        "build": "tsc --noEmit && tsup && dts-bundle-generator --config dts-bundle-generator.config.cjs && node copy-schema.cjs",
         "typecheck": "tsc --noEmit",
         "pretest": "node ../../scripts/ensure-built.mjs --self",
         "test": "jest"
@@ -75,6 +75,7 @@
         "@zarel-ai/core": "*",
         "@zarel-ai/expression-core": "*",
         "@zarel-ai/expression-engine": "*",
+        "dts-bundle-generator": "9.5.1",
         "jest": "^30.2.0",
         "ts-jest": "^29.4.6",
         "tsup": "9.0.0",

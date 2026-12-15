@@ -38,7 +38,7 @@ export const ComputeBlockSchema = z.object({
 // persistence seam by `assertSupportedBinding` (the belt).
 // The block NAMES its kind (`kind: bind | assert | immutable`); the parsed form stays the
 // stored one (`{ bind }` / `{ assert }` / `{ immutable_after_set }`), which `binding-evaluator` and the
-// `binding` columns read, so the schema transforms to it and `bindingAsWritten` writes it back.
+// `binding` columns read, so the schema transforms to it and the serializer's `bindingAsWritten` writes it back.
 export const BindKindSchema = z.object({ kind: z.literal('bind'), from: z.enum(SUPPORTED_BINDING_SOURCES) }).strict();
 export const AssertKindSchema = z.object({ kind: z.literal('assert'), rule: z.string().min(1) }).strict();
 export const FieldBindingSchema = z.discriminatedUnion('kind', [
@@ -160,6 +160,9 @@ const FIELD_SHAPE = {
     // reason: `derived` is the default and is written as such (`modelVisibilityOf`).
     model: z.enum(MODEL_DECLARATIONS).default('derived'),
 };
+
+/** Every property a field declaration accepts: the export must answer for each (`EntitySerializer`'s field writer is typed over this). */
+export type FieldProperty = keyof typeof FIELD_SHAPE;
 
 type FieldOutput = Omit<z.output<z.ZodObject<typeof FIELD_SHAPE>>, 'model' | 'transitions'> & { model?: z.output<typeof FIELD_SHAPE.model> | undefined; transitions?: z.output<typeof FIELD_SHAPE.transitions> | undefined };
 
@@ -713,6 +716,9 @@ export const EntitySchema = z.object({
         });
     }
 });
+
+/** Every property an entity declaration accepts: the export must answer for each (`EntitySerializer`'s entity writer is typed over this). */
+export type EntityProperty = keyof z.input<typeof EntitySchema>;
 
 export const RoleSchema = z.object({
     // The DEFINING side of the role-name vocabulary. Named rather than spelled

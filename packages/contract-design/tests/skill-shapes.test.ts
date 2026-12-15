@@ -25,7 +25,7 @@ import {
 
 const SKILL_MD = resolve(
     __dirname,
-    '../skill/SKILL.md',
+    '../skill/SKILL.template.md',
 );
 
 describe('SKILL.md generated blocks are in sync with the contract schema', () => {

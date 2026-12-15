@@ -17,7 +17,6 @@ const INLINED = inlinedAtBuild.map((name) => new RegExp(`^${name}(/|$)`));
 export default defineConfig({
     entry: ['src/index.ts'],
     format: ['cjs', 'esm'],
-    dts: { resolve: INLINED },
     noExternal: INLINED,
     tsconfig: 'tsconfig.build.json',
     clean: true,
