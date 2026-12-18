@@ -123,8 +123,8 @@ export const RECORD_APPROVAL_ACTION = 'approve' as const satisfies RecordAuthori
  */
 export const RECORD_AVAILABILITY_ACTION = 'availability' as const satisfies RecordAuthorizationAction;
 /**
- * The record actions that write a row through a door of its own: what no role may hold on an entity
- * one door owns — a synced one (the sync door) or a seed-owned one (the restore of its file).
+ * The record actions the governed path writes a row through: what no role may hold on an entity another writer
+ * writes (`records.writer` other than `grants`: a restore of the data file, the sync door, its capability).
  */
 export const RECORD_WRITE_ACTIONS: ReadonlySet<string> = new Set(['create', 'update', 'delete'] satisfies RecordAuthorizationAction[]);
 export type RecordAuthorizationAction = typeof RECORD_AUTHORIZATION_ACTIONS[number];
@@ -195,8 +195,12 @@ export type McpAuthorizationAction = typeof MCP_AUTHORIZATION_ACTIONS[number];
  *
  * - `view_traces`, `manage_credentials` — enforced.
  * - `view_flows` — enforced: grants FULL-scope visibility of runtime flow
- *   instances. Without it a caller is owner-scoped (sees only instances whose
- *   `actor` is the caller). Parallel to `view_traces`.
+ *   instances, events and callbacks. Without it a caller is owner-scoped (sees only
+ *   instances whose `actor` is the caller). Parallel to `view_traces`. It reads; it
+ *   answers no callback.
+ * - `answer_flow_callbacks` — baseline, enforced: admits answering a flow callback of a
+ *   run the caller did not start (`PATCH /runtime/flows/callbacks/{id}`), judged by the
+ *   one system-action judge, and nothing else. Seeded unconditionally to the owner.
  * - `manage_role_assignments` — baseline, enforced: gates every way a tenant
  *   actor grants or revokes a role — HTTP `runtime/roles/assignments`, the MCP
  *   assign_role/revoke_role tools and a snapshot import's role assignments, all
@@ -311,6 +315,16 @@ export const RUNTIME_SYSTEM_ACTIONS = [
     // (`POST /contract/spec/copy-source`). It admits the ASK only: the publication that follows is an
     // ordinary `update` of each section, decided by the target's roles and held for its approvers.
     'promote_contract',
+    // The authority to answer a flow callback of a run the caller did not start
+    // (`PATCH /runtime/flows/callbacks/{id}`), and nothing else: it reads no callback and no run.
+    //
+    // An `event_request` step tells an external system of the callback and the address the answer goes
+    // to, and the system answers with a tenant key. Answering was admitted by `view_flows`, which also
+    // reads every run's callbacks and state, so the key handed out to answer could read far more than
+    // the one callback it was told of. The run's starter answers their own run without it. Never a
+    // pseudo-role's: held by every visitor, it would let an anonymous session resume anyone's run on a
+    // payload of its choosing.
+    'answer_flow_callbacks',
 ] as const;
 export type RuntimeSystemAction = typeof RUNTIME_SYSTEM_ACTIONS[number];
 

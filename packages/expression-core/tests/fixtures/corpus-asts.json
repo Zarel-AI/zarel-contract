@@ -6611,5 +6611,189 @@
         "value": "picked_up"
       }
     }
+  },
+  "account.current_limit != null and account.credit_score != null and credit_policy.approval_ratio != null and credit_policy.minimum_score != null and requested_amount <= account.current_limit * credit_policy.approval_ratio and account.credit_score >= credit_policy.minimum_score": {
+    "type": "Binary",
+    "operator": "and",
+    "left": {
+      "type": "Binary",
+      "operator": "and",
+      "left": {
+        "type": "Binary",
+        "operator": "and",
+        "left": {
+          "type": "Binary",
+          "operator": "and",
+          "left": {
+            "type": "Binary",
+            "operator": "and",
+            "left": {
+              "type": "Binary",
+              "operator": "!=",
+              "left": {
+                "type": "Member",
+                "object": {
+                  "type": "Identifier",
+                  "name": "account"
+                },
+                "property": "current_limit"
+              },
+              "right": {
+                "type": "Literal",
+                "value": null
+              }
+            },
+            "right": {
+              "type": "Binary",
+              "operator": "!=",
+              "left": {
+                "type": "Member",
+                "object": {
+                  "type": "Identifier",
+                  "name": "account"
+                },
+                "property": "credit_score"
+              },
+              "right": {
+                "type": "Literal",
+                "value": null
+              }
+            }
+          },
+          "right": {
+            "type": "Binary",
+            "operator": "!=",
+            "left": {
+              "type": "Member",
+              "object": {
+                "type": "Identifier",
+                "name": "credit_policy"
+              },
+              "property": "approval_ratio"
+            },
+            "right": {
+              "type": "Literal",
+              "value": null
+            }
+          }
+        },
+        "right": {
+          "type": "Binary",
+          "operator": "!=",
+          "left": {
+            "type": "Member",
+            "object": {
+              "type": "Identifier",
+              "name": "credit_policy"
+            },
+            "property": "minimum_score"
+          },
+          "right": {
+            "type": "Literal",
+            "value": null
+          }
+        }
+      },
+      "right": {
+        "type": "Binary",
+        "operator": "<=",
+        "left": {
+          "type": "Identifier",
+          "name": "requested_amount"
+        },
+        "right": {
+          "type": "Binary",
+          "operator": "*",
+          "left": {
+            "type": "Member",
+            "object": {
+              "type": "Identifier",
+              "name": "account"
+            },
+            "property": "current_limit"
+          },
+          "right": {
+            "type": "Member",
+            "object": {
+              "type": "Identifier",
+              "name": "credit_policy"
+            },
+            "property": "approval_ratio"
+          }
+        }
+      }
+    },
+    "right": {
+      "type": "Binary",
+      "operator": ">=",
+      "left": {
+        "type": "Member",
+        "object": {
+          "type": "Identifier",
+          "name": "account"
+        },
+        "property": "credit_score"
+      },
+      "right": {
+        "type": "Member",
+        "object": {
+          "type": "Identifier",
+          "name": "credit_policy"
+        },
+        "property": "minimum_score"
+      }
+    }
+  },
+  "claims_policy.adjuster_approval_limit == null or approved_amount == null or approved_amount > claims_policy.adjuster_approval_limit": {
+    "type": "Binary",
+    "operator": "or",
+    "left": {
+      "type": "Binary",
+      "operator": "or",
+      "left": {
+        "type": "Binary",
+        "operator": "==",
+        "left": {
+          "type": "Member",
+          "object": {
+            "type": "Identifier",
+            "name": "claims_policy"
+          },
+          "property": "adjuster_approval_limit"
+        },
+        "right": {
+          "type": "Literal",
+          "value": null
+        }
+      },
+      "right": {
+        "type": "Binary",
+        "operator": "==",
+        "left": {
+          "type": "Identifier",
+          "name": "approved_amount"
+        },
+        "right": {
+          "type": "Literal",
+          "value": null
+        }
+      }
+    },
+    "right": {
+      "type": "Binary",
+      "operator": ">",
+      "left": {
+        "type": "Identifier",
+        "name": "approved_amount"
+      },
+      "right": {
+        "type": "Member",
+        "object": {
+          "type": "Identifier",
+          "name": "claims_policy"
+        },
+        "property": "adjuster_approval_limit"
+      }
+    }
   }
 }

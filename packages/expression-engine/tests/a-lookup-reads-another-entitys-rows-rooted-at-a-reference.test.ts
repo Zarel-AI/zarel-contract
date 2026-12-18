@@ -98,7 +98,7 @@ describe('a lookup lowers to one SQL aggregate, or is refused at publish', () =>
         expect(plan.kind).toBe('push');
         if (plan.kind !== 'push') return;
         expect(plan.valueType).toBe('time');
-        expect(plan.plan.rows).toEqual({ kind: 'reverse', backRef: 'professional', pointsAt: 'professionals' });
+        expect(plan.plan.rows).toEqual({ kind: 'reverse', links: [{ source: 'working_hours', field: 'professional', pointsAt: 'professionals' }] });
         expect(plan.plan.aggregate).toEqual(expect.objectContaining({
             fn: 'max', resultType: 'number',
             value: { op: 'clock', name: 'closes_at', reading: 'double' },

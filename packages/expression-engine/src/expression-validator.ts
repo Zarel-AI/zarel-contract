@@ -14,7 +14,7 @@
 
 import { iterateGrants, recordConditionOf } from '@zarel-ai/contract-model/authoring/schemas';
 import { ValidationError, failureTextOf } from '@zarel-ai/core';
-import { membersOf, uniqueWhereOf } from '@zarel-ai/contract-model/field-types';
+import { membersOf, recordReachOf, uniqueWhereOf } from '@zarel-ai/contract-model/field-types';
 import { checkVerbsOf } from '@zarel-ai/contract-model/authoring/schemas';
 import { MCP_TOOL_OPAQUE_INPUT_TYPE } from '@zarel-ai/contract-model/parser/mcp-server-schemas.js';
 import { parseExclusiveEnd, parseLimitAggregate } from '@zarel-ai/contract-model/parser/entity-schemas.js';
@@ -23,6 +23,7 @@ import type { ExpressionAST, ExpressionSite, IdentifierNode, MemberNode, ScopePr
 import {
     parseExpression, extractDependencies, ExpressionParseError, OWN_FIELDS, PERSISTED_BASE, ACTOR_BASE, CHECK_ACTOR_MEMBERS, assertExpressionScope,
     datetimeLiteralText, datetimeLiteralsOf, profileFor, profileForCheckedRows,
+    rootOf, closedRootOf, admitsMemberRoot, admitsAnyMemberRoot, ambiguousRootClause, describeMemberBases, entityReachedBy,
 } from '@zarel-ai/expression-core';
 import type { FieldDependency } from '@zarel-ai/expression-core';
 import { readsActor } from './reads-actor.js';
@@ -31,7 +32,7 @@ import {
     analyzeTemporalExpression, bareLiteralPromotesTo, inferExpressionType, fieldTypeToExpressionType, REFERENCE_LIST, STRUCTURED, type TypeScope, type ExpressionType,
 } from './type-inference.js';
 import { buildTypeScope } from './type-scope.js';
-import { collectionFieldOf, resolveAggregationTarget } from './aggregation-target.js';
+import { collectionFieldOf, resolveAggregationTarget, resolveBackChain, type BackLink } from './aggregation-target.js';
 import { decideAggregationPush, explainAggregationPushRefusal } from './aggregation-push.js';
 import { lowerLookup, lookupsOf } from './lookup-lowering.js';
 import { buildDependencyGraph } from './schema-analyzer.js';
@@ -80,6 +81,40 @@ export interface ValidatableField {
 export interface ValidatableEntity {
     readonly name: string;
     readonly fields: ReadonlyArray<ValidatableField>;
+    /** `entities[].records`, as far as an expression reads it: a `single` entity is read by its name (FR-010). */
+    readonly records?: { readonly single?: boolean } | undefined;
+}
+
+/** What this package reads of an entity as a contract DOCUMENT declares it (`type`, `personal`), before it is stored. */
+export interface DocumentEntityDeclaration {
+    readonly name: string;
+    readonly fields: ReadonlyArray<{
+        readonly name: string;
+        readonly type: string;
+        readonly references?: string | undefined;
+        readonly compute?: { readonly expression: string; readonly strategy: 'write' | 'read'; readonly cache?: boolean | undefined } | null | undefined;
+        readonly personal?: boolean | undefined;
+    }>;
+    readonly records?: { readonly single?: boolean | undefined } | null | undefined;
+}
+
+/**
+ * An entity of a contract document as the expression engine reads it: the one mapper the publish and the offline
+ * validator judge a document's expressions over, so both resolve the same names (a single-record entity read by its
+ * name included).
+ */
+export function documentEntityToValidatable(e: DocumentEntityDeclaration): ValidatableEntity {
+    return {
+        name: e.name,
+        fields: e.fields.map((f) => ({
+            name: f.name,
+            type: f.type,
+            references: f.references,
+            compute: f.compute ? { expression: f.compute.expression, strategy: f.compute.strategy, cache: f.compute.cache } : undefined,
+            personal: f.personal === true,
+        })),
+        ...(e.records?.single === true ? { records: { single: true } } : {}),
+    };
 }
 
 /**
@@ -350,19 +385,29 @@ function resolveTypeScopeDependencies(
             if (!targetEntity) {
                 clauses.push(`reverse aggregation target entity '${dep.entity}' not found`);
             } else {
-                const back = targetEntity.fields.find(f => f.name === dep.backRef);
-                // The back-ref must be a SCALAR `reference`: SQL finds the rows that point
-                // back by the single references records store (`runtime."records/references"`,
-                // a later change), and a reverse aggregation models a one-owner relationship, so a
-                // `reference[]` back-ref is rejected — as the push authority refuses it too.
-                if (!back || back.type !== 'reference') {
-                    clauses.push(
-                        `reverse aggregation back-reference '${dep.entity}@${dep.backRef}' must be a scalar 'reference' field on '${dep.entity}'`,
-                    );
-                } else if (back.references && back.references !== owning) {
-                    clauses.push(
-                        `reverse aggregation back-reference '${dep.entity}@${dep.backRef}' points to '${back.references}', not '${owning}'`,
-                    );
+                // Every link must be a SCALAR `reference`: SQL finds the rows that point back by the
+                // single references records store (`runtime."records/references"`), and a reverse
+                // aggregation models a one-owner relationship, so a `reference[]` link is rejected — as
+                // the push authority refuses it too. The last link must reference the owner.
+                const chain = resolveBackChain(targetEntity, dep.backRef, allEntities);
+                const path = `${dep.entity}@${dep.backRef}`;
+                if (chain.kind === 'refused') {
+                    if (chain.reason === 'not-a-reference') {
+                        clauses.push(chain.source === targetEntity && !dep.backRef.includes('.')
+                            ? `reverse aggregation back-reference '${path}' must be a scalar 'reference' field on '${dep.entity}'`
+                            : `reverse aggregation back-reference '${path}': '${chain.field}' must be a scalar 'reference' field on '${chain.source.name}', `
+                                + 'and every link of the path a stored one');
+                    } else if (chain.reason === 'unknown-entity') {
+                        clauses.push(`reverse aggregation back-reference '${path}': '${chain.source.name}.${chain.field}' references an entity the contract does not declare`);
+                    }
+                } else {
+                    const last = chain.links[chain.links.length - 1] as BackLink;
+                    if (last.pointsAt !== owning) {
+                        clauses.push(chain.links.length === 1
+                            ? `reverse aggregation back-reference '${path}' points to '${last.pointsAt}', not '${owning}'`
+                            : `reverse aggregation back-reference '${path}' ends at '${last.pointsAt}' ('${last.source.name}.${last.field.name}'), not at '${owning}': `
+                                + 'the last link of the path must reference the entity that holds the aggregation');
+                    }
                 }
             }
         } else if (dep.backRef !== undefined) {
@@ -387,31 +432,35 @@ function resolveTypeScopeDependencies(
                 clauses.push(notACollectionClause(dep.entity, entity));
             }
         } else {
-            // Navigation: `dep.entity` names a single `reference` field of the owning entity, the one
-            // thing the evaluator loads a record for. Any other root reads `null` on every record.
-            const refField = fieldMap.get(dep.entity);
-            if (refField?.type === 'reference[]') {
+            // Navigation: `dep.entity` names a single `reference` field of the owning entity, or a single-record entity
+            // by its name (FR-010): the two things the evaluator loads a record for. Any other root reads `null` on
+            // every record. What the base IS is `rootOf`'s, the one resolver.
+            const root = rootOf({ entity, catalog: allEntities, reachOf: recordReachOf }, dep.entity);
+            if (root.kind === 'ambiguous') {
+                clauses.push(ambiguousRootClause(dep.entity, entity.name));
+                continue;
+            }
+            if (root.kind === 'link' && root.field.type === 'reference[]') {
                 clauses.push(`'${dep.entity}.${dep.field}' reads a member of '${dep.entity}', a list of records: aggregate it (\`${dep.entity}.max(${dep.field})\`)`);
                 continue;
             }
-            if (refField?.type !== 'reference') {
-                clauses.push(refField
-                    ? `'${dep.entity}.${dep.field}' reads a member of '${dep.entity}', a field of this record, and only a reference field starts a chain`
-                    : `navigation target '${dep.entity}' is not reachable via a reference field`);
+            if (root.kind === 'own') {
+                clauses.push(`'${dep.entity}.${dep.field}' reads a member of '${dep.entity}', a field of this record, and only a reference field starts a chain`);
                 continue;
             }
-
-            const targetEntityName = refField.references;
-            if (targetEntityName) {
-                const targetEntity = allEntities.find(e => e.name === targetEntityName);
-                if (targetEntity) {
-                    const reached = targetEntity.fields.find(f => f.name === dep.field);
-                    if (!reached) {
-                        clauses.push(`target entity '${targetEntityName}' has no field '${dep.field}'`);
-                    } else if (dep.beyond !== undefined) {
-                        const clause = memberChainRefusal(dep.entity, reached, dep.beyond, targetEntityName);
-                        if (clause) clauses.push(clause);
-                    }
+            if (root.kind !== 'link' && root.kind !== 'single') {
+                clauses.push(`navigation target '${dep.entity}' is not reachable via a reference field, and names no single-record entity`);
+                continue;
+            }
+            // A reference whose target the catalog lacks is the reference pass's to refuse.
+            const targetEntity = entityReachedBy(root);
+            if (targetEntity) {
+                const reached = targetEntity.fields.find(f => f.name === dep.field);
+                if (!reached) {
+                    clauses.push(`target entity '${targetEntity.name}' has no field '${dep.field}'`);
+                } else if (dep.beyond !== undefined) {
+                    const clause = memberChainRefusal(dep.entity, reached, dep.beyond, targetEntity.name);
+                    if (clause) clauses.push(clause);
                 }
             }
         }
@@ -460,40 +509,16 @@ function memberChainRefusal(
 }
 
 /**
- * The entity a closed profile's member chain reads, from its base: the entity of that name, or the
- * entity a single `reference` field of the owning entity points at. `undefined` when the base names
- * neither.
- */
-function memberBaseTarget(
-    base: string,
-    owningEntity: ValidatableEntity | undefined,
-    allEntities: ReadonlyArray<ValidatableEntity>,
-): ValidatableEntity | undefined {
-    const field = owningEntity?.fields.find(f => f.name === base);
-    if (field?.type !== 'reference' || field.references === undefined) return undefined;
-    return allEntities.find(e => e.name === field.references);
-}
-
-/** Whether `base` is a single reference field of the owning entity whose target the catalog lacks. */
-function referencesAnUncataloguedEntity(
-    base: string,
-    owningEntity: ValidatableEntity | undefined,
-    allEntities: ReadonlyArray<ValidatableEntity>,
-): boolean {
-    const field = owningEntity?.fields.find(f => f.name === base);
-    return field?.type === 'reference' && field.references !== undefined && !allEntities.some(e => e.name === field.references);
-}
-
-/**
  * Resolve every dependency against a CLOSED root profile — the site-aware classification for
  * `binding.assert`, `events.rule` and `transition`, whose roots are an explicit vocabulary rather
  * than the entity type scope:
  *
  *   1. a declared root (an explicit `bare` member such as `value`, or a `namedBases` prefix such as
  *      `persisted`) resolves by its own rule and is NOT looked up as a field of the owning entity;
- *   2. a member chain on the profile's `memberBase` must name its target — a single
- *      `reference` field of the owning entity (`<reference>.<field>`, the record it points at) —
- *      and the field must exist on it;
+ *   2. a member chain on one of the profile's `memberBases` must name its target — a single
+ *      `reference` field of the owning entity (`<reference>.<field>`, the record it points at), or
+ *      a single-record entity by its name — and the field must exist on it. What the base is, is
+ *      `rootOf`'s; a name with two meanings is refused, never resolved by precedence;
  *   3. a bare identifier under `OWN_FIELDS` must be a declared field of the owning entity;
  *   4. otherwise the reference is unresolved.
  *
@@ -517,6 +542,16 @@ function resolveClosedDependencies(
             continue;
         }
         const base = dep.entity;
+        const root = closedRootOf(roots, { entity: owningEntity, catalog: allEntities, reachOf: recordReachOf }, base);
+        if (roots.namedBases.has(base) && root.kind === 'single') {
+            // A site's own root (`state` of a flow) and a single-record entity of the same name: never a precedence.
+            clauses.push(`references '${base}.${dep.field}': '${base}' names both a root of this site and the single-record entity '${base}': rename the entity`);
+            continue;
+        }
+        if (root.kind === 'ambiguous') {
+            clauses.push(`references '${base}.${dep.field}': ${ambiguousRootClause(base, owningEntity?.name ?? base)}`);
+            continue;
+        }
         const fixed = roots.fixedBases.get(base);
         if (fixed !== undefined) {
             // A root with a fixed vocabulary (`actor`): its members are the vocabulary, never fields.
@@ -536,15 +571,16 @@ function resolveClosedDependencies(
             }
             continue;
         }
-        if (roots.memberBase !== null) {
-            const target = memberBaseTarget(base, owningEntity, allEntities);
+        if (admitsAnyMemberRoot(roots)) {
             // A reference whose TARGET the catalog does not hold is the reference pass's to refuse
             // (`validateReferenceTargets`, `mcpToolInputReferenceViolations`), which a publish of a
             // fragment defers to the contract as stored, where the catalog is whole. One complaint
             // per mistake, and none for a target only storage declares.
-            if (!target && referencesAnUncataloguedEntity(base, owningEntity, allEntities)) continue;
+            const admitted = admitsMemberRoot(roots, root);
+            if (admitted && root.kind === 'link' && root.target === undefined) continue;
+            const target = admitted ? entityReachedBy(root) : undefined;
             if (!target) {
-                clauses.push(`references '${base}.${dep.field}', but '${base}' is not a single reference field of this entity`);
+                clauses.push(`references '${base}.${dep.field}', but '${base}' is not ${describeMemberBases(roots)}`);
             } else if (!target.fields.some(f => f.name === dep.field)) {
                 clauses.push(`references unknown field '${base}.${dep.field}'`);
             }
@@ -670,7 +706,8 @@ export function validateExpressionReferences(
  * A closed profile names its own roots, so this resolves the way the REFERENCE pass already does
  * (see {@link resolveClosedDependencies}, whose rules it mirrors clause for clause): bare
  * identifiers are the owning entity's fields when the profile says so, a named base is the same
- * record before the write, and a member base is one hop: an entity in the catalog, or the target of a reference field.
+ * record before the write, and a member base is one hop: the target of a reference field, or a single-record entity
+ * read by its name (`rootOf`).
  *
  * THE `value` ROOT IS TYPED, and it is the one explicit-vocabulary root with a field behind it.
  * `binding.assert`'s `value` is the proposed value for the field carrying the binding, so its type
@@ -720,8 +757,8 @@ function buildClosedTypeScope(
             // A fixed-vocabulary root's members are strings: `actor.<member>` is an identity.
             if (roots.fixedBases.has(base)) return roots.fixedBases.get(base)?.has(node.property) === true ? 'string' : 'unknown';
             if (roots.namedBases.has(base)) return namedBaseFieldType(node.property);
-            if (roots.memberBase === null) return 'unknown';
-            const target = memberBaseTarget(base, owningEntity, allEntities);
+            const root = closedRootOf(roots, { entity: owningEntity, catalog: allEntities, reachOf: recordReachOf }, base);
+            const target = admitsMemberRoot(roots, root) ? entityReachedBy(root) : undefined;
             const field = target?.fields.find(f => f.name === node.property);
             return field ? fieldTypeToExpressionType(field.type) : 'unknown';
         },

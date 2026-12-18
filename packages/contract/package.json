@@ -1,6 +1,6 @@
 {
     "name": "@zarel-ai/contract",
-    "version": "0.2.0",
+    "version": "0.3.0",
     "description": "The Zarel contract language as a client uses it: the parser, the authorization grammar, the field-constraint checker, the locale helpers and the language's JSON Schema. One declared entry, bundled.",
     "license": "MIT",
     "author": {

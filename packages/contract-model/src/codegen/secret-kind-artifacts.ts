@@ -79,6 +79,11 @@ interface RenderedOwner {
     readonly nameValue: string;
     /** The existence arm's comparison of the owner row's key with `NEW.name`. */
     readonly keyMatch: string;
+    /**
+     * What the existence arm reads as the owner's producer: the row's own `producer` column, where its table holds one
+     * (the catalog's `producers`), and `'tenant'` where every row is the tenant's (a runtime row's, too).
+     */
+    readonly producer: string;
 }
 
 function renderedOwners(owners: SecretOwners): RenderedOwner[] {
@@ -89,6 +94,7 @@ function renderedOwners(owners: SecretOwners): RenderedOwner[] {
                 kind: k.kind, table: k.table, keyColumn: key,
                 column: `${k.kind}_name`, columnType: 'VARCHAR(64)', nameValue: 'name',
                 keyMatch: `d.${key} = NEW.name`,
+                producer: k.producers === undefined ? '\'tenant\'::text' : 'd.producer::text',
             };
         }),
         ...owners.runtimeRows.map((r): RenderedOwner => ({
@@ -97,6 +103,7 @@ function renderedOwners(owners: SecretOwners): RenderedOwner[] {
             // Compared as TEXT, so a name that is not an integer is simply not found rather than a
             // cast error in the check that is meant to explain the refusal.
             keyMatch: `d.${r.idColumn}::text = NEW.name`,
+            producer: '\'tenant\'::text',
         })),
     ].sort((a, b) => a.kind.localeCompare(b.kind));
 }
@@ -156,6 +163,20 @@ export const SECRET_KIND_SQL_GUARDS_END = '-- @gen:secret-owning-kinds:guards:en
  * only); existence is guarded on the SECRET, at write time — the shape
  * `za_require_assignment_user_exists` already uses for the same reason, on a table whose
  * key was also dropped.
+ *
+ * **And the secret follows its declaration's producer** (spec 20261216-200929-contract-provenance,
+ * FR-007, R6; the T068 security review). The arm reads the owner's producer in the write's own
+ * statement and admits only the one its writer's door produced: under the parent's door
+ * (`zarel.producer_door = 'parent'`, `withProducerDoor`), the parent's; without it, the tenant's.
+ * Refused `ZA017`, the producer guard's code. A check the route makes on a read of its own cannot
+ * hold this: the declaration it read may be removed, and one of the same name lent, before the
+ * write commits.
+ *
+ * Both sides take one transaction lock per (tenant, kind, name) before they read: this arm, and
+ * the removal guard's secret branch. A removal racing an uncommitted secret waits for it and then
+ * counts it; a secret racing a removal waits for it and then finds no declaration. Without the
+ * lock each judged the other's world before the other committed, so a secret could outlive its
+ * declaration, or land under the one lent in its place.
  */
 export const SECRET_KIND_SQL_EXISTENCE_BEGIN = '-- @gen:secret-owning-kinds:existence:begin';
 export const SECRET_KIND_SQL_EXISTENCE_END = '-- @gen:secret-owning-kinds:existence:end';
@@ -170,6 +191,17 @@ function quoteQualified(table: string): string {
     const dot = table.indexOf('.');
     if (dot === -1) throw new Error(`Catalog table '${table}' is not schema-qualified.`);
     return `${table.slice(0, dot)}."${table.slice(dot + 1)}"`;
+}
+
+/**
+ * The key of the transaction lock a secret's write and its declaration's removal both take, spelled over SQL
+ * expressions for the tenant, the declaration's kind and its name. The existence arm spells it over the secret
+ * (`NEW.tenant_name`, `NEW.kind`, `NEW.name`); the removal guard (`contract.za_refuse_delete_with_live_dependents`,
+ * hand-written) over the declaration it removes (`OLD.tenant_name`, `TG_ARGV[0]`, `v_name`), and
+ * `secret-kind-codegen-consistency` holds the DDL to both.
+ */
+export function secretDeclarationLockKey(tenant: string, kind: string, name: string): string {
+    return `'runtime.secrets:' || ${tenant} || '/' || ${kind} || '/' || ${name}`;
 }
 
 /** The rendered artifacts, one per site the marker claims to own. */
@@ -244,20 +276,35 @@ export function renderSecretKindArtifacts(owners: SecretOwners): SecretKindArtif
             `    EXECUTE FUNCTION contract.za_refuse_delete_with_live_dependents('${k.kind}', '${k.keyColumn}');`,
         ]),
         sqlExistenceBlock: [
+            // The refusal of a credential written through another door than its declaration's producer's: its own
+            // function, because a function raises one code (`db-error-codes.mjs`) and this one is the producer guard's.
+            'CREATE OR REPLACE FUNCTION runtime.za_refuse_credential_produced_elsewhere(p_kind TEXT, p_name TEXT, p_producer TEXT)',
+            'RETURNS void AS $$',
+            'BEGIN',
+            '    RAISE EXCEPTION USING',
+            '        ERRCODE = \'ZA017\',',
+            '        DETAIL = json_build_object(\'table\', \'runtime.secrets\', \'producer\', p_producer, \'name\', p_name)::text,',
+            '        MESSAGE = \'produced_elsewhere: the credential of \' || p_kind || \' \' || p_name || \' is the \' || p_producer || \'\'\'s, written only through its door\';',
+            'END;',
+            '$$ LANGUAGE plpgsql;',
+            '',
             'CREATE OR REPLACE FUNCTION runtime.za_require_secret_declaration()',
             'RETURNS TRIGGER AS $$',
             'DECLARE',
-            '    v_exists BOOLEAN;',
+            '    v_producer TEXT;',
+            '    v_door TEXT;',
             'BEGIN',
             '    -- A tombstoned secret names history; only a LIVE one must resolve.',
             '    IF NEW.deleted_at IS NOT NULL THEN RETURN NEW; END IF;',
+            '    -- The removal guard takes the same lock before it counts this secret.',
+            `    PERFORM pg_advisory_xact_lock(hashtextextended(${secretDeclarationLockKey('NEW.tenant_name', 'NEW.kind', 'NEW.name')}, 0));`,
             '    CASE NEW.kind',
             ...kinds.flatMap((k) => [
                 `        WHEN '${k.kind}' THEN`,
-                `            SELECT EXISTS(SELECT 1 FROM ${quoteQualified(k.table)} d`,
-                '                           WHERE d.tenant_name = NEW.tenant_name',
-                `                             AND ${k.keyMatch}`,
-                '                             AND d.deleted_at IS NULL) INTO v_exists;',
+                `            SELECT ${k.producer} INTO v_producer FROM ${quoteQualified(k.table)} d`,
+                '             WHERE d.tenant_name = NEW.tenant_name',
+                `               AND ${k.keyMatch}`,
+                '               AND d.deleted_at IS NULL;',
             ]),
             '        ELSE',
             '            -- Unreachable while `chk_secret_kind` and this CASE are generated',
@@ -265,12 +312,17 @@ export function renderSecretKindArtifacts(owners: SecretOwners): SecretKindArtif
             '            RAISE EXCEPTION \'secret_declaration_not_found: za_require_secret_declaration: unmapped secret kind %\', NEW.kind',
             '                USING ERRCODE = \'ZA006\', DETAIL = json_build_object(\'kind\', NEW.kind)::text;',
             '    END CASE;',
-            '    IF NOT v_exists THEN',
+            '    IF v_producer IS NULL THEN',
             '        RAISE EXCEPTION',
             '            \'secret_declaration_not_found: no live % named "%" in tenant "%"\',',
             '            NEW.kind, NEW.name, NEW.tenant_name',
             '            USING ERRCODE = \'ZA006\',',
             '                  DETAIL = json_build_object(\'kind\', NEW.kind, \'name\', NEW.name, \'tenant\', NEW.tenant_name)::text;',
+            '    END IF;',
+            '    -- The door the write came through: the parent\'s marks its transaction, every other write is the tenant\'s own.',
+            '    v_door := CASE WHEN current_setting(\'zarel.producer_door\', true) = \'parent\' THEN \'parent\' ELSE \'tenant\' END;',
+            '    IF v_producer IS DISTINCT FROM v_door THEN',
+            '        PERFORM runtime.za_refuse_credential_produced_elsewhere(NEW.kind, NEW.name, v_producer);',
             '    END IF;',
             '    RETURN NEW;',
             'END;',

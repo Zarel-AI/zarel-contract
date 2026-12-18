@@ -5,7 +5,7 @@
  * (`SystemContractSchema`, read from the package's own build). Published as `@zarel-ai/contract/schema.json` (that package copies this file), so whoever
  * authors against a pinned engine version reads that version's language from the one package, never from a copy.
  *
- * Options, which `tests/fitness/published-schema-is-current.test.ts` repeats so the comparison asserts something:
+ * Options, which `tests/contract-schema-structural-keys.test.ts` repeats so its gate judges the schema this file writes:
  *   - `unrepresentable: 'any'`: a `.transform()` or refinement has no JSON Schema form and degrades to `{}`;
  *   - `io: 'input'`: the AUTHORING shape, what a contract YAML may contain before transforms and defaults.
  */

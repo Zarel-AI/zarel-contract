@@ -45,6 +45,9 @@
 export * from '../../domain/types/index.js';
 export { resolveFlowSchemas, declarationOfField } from '../../domain/flow-schema.js';
 
+// Who produced a declaration, and the one rule each producer follows (QI-001): the only reader of a producer.
+export * from '../../domain/provenance/producer-rule.js';
+
 // The channel declaration SHAPE. It lives under `schemas/` beside its zod
 // validator rather than in `domain/types/`, so the wildcard above does not reach it — but
 // it is a declaration shape like every other name here, and `CapabilityBundle` (exported

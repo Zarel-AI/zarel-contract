@@ -61,7 +61,7 @@ export interface TopicScopeDeclaration {
  */
 export interface EmbeddingServiceDeclaration {
     readonly name: string;
-    readonly provider: 'anthropic' | 'bedrock' | 'gemini' | 'local' | 'openai'; // @gen:embedding-providers
+    readonly provider: string;
     readonly model: string;
 }
 

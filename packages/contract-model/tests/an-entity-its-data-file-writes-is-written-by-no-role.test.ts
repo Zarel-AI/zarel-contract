@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: MIT
 // Copyright 2026 Nicolas Moreno
 /**
- * An entity that declares `seed_owned` belongs to the tenant's data file, whose restore writes
+ * An entity of `records.writer: data_file` belongs to the tenant's data file, whose restore writes
  * each of its rows, so publish refuses every role a grant that writes one, and what a restore could
  * not move honestly. Judged through `ContractParser.parse`, the door every publish goes through, and
  * over the stored shape.
  */
 import { stringify } from 'yaml';
 import { ContractParser } from '../src/parser/contract-parser';
-import { seedOwnedEntityViolations } from '../src/parser/contract-validator-seed-owned';
+import { recordWriterViolations } from '../src/parser/contract-validator-record-writer';
 import { storedContractShapeOf, type StoredContractSource } from '../src/parser/contract-validator-stored';
 
 interface Overrides {
@@ -23,7 +23,7 @@ const document = (overrides: Overrides = {}): string => stringify({
     roles: [{ name: 'staff' }],
     entities: [{
         name: 'tiers',
-        seed_owned: true,
+        records: { writer: 'data_file' },
         fields: [
             { name: 'code', type: 'string', constraints: { unique: true } },
             { name: 'cap', type: 'number' },
@@ -45,15 +45,15 @@ const refusalOf = (overrides: Overrides): string => {
     throw new Error('it published');
 };
 
-describe('a seed-owned entity is written by no role', () => {
-    it('CONTROL: a seed-owned entity anyone may read publishes, and keeps its declaration', () => {
+describe('an entity its data file writes is written by no role', () => {
+    it('CONTROL: an entity its data file writes, which anyone may read, publishes, and keeps its declaration', () => {
         const parsed = ContractParser.parse(document());
-        expect(parsed.entities.find((e) => e.name === 'tiers')?.seed_owned).toBe(true);
+        expect(parsed.entities.find((e) => e.name === 'tiers')?.records).toEqual({ writer: 'data_file' });
     });
 
     it.each(['create', 'update', 'delete'])('refuses `%s` on it, to a role and to the owner', (action) => {
         expect(refusalOf({ authorization: [{ role: 'staff', grants: [{ on: 'records/tiers', actions: [{ [action]: action === 'delete' ? { fields: { kind: 'all' } } : { fields: { kind: 'all' } } }] }] }] }))
-            .toContain(`Role 'staff' holds '${action}' on 'records/tiers', a seed-owned entity`);
+            .toContain(`Role 'staff' holds '${action}' on 'records/tiers', whose records only a restore of the tenant's data file writes`);
         expect(refusalOf({ authorization: [{ role: 'owner', grants: [{ on: 'records/tiers', actions: [{ [action]: action === 'delete' ? { fields: { kind: 'all' } } : { fields: { kind: 'all' } } }] }] }] }))
             .toContain(`Role 'owner' holds '${action}' on 'records/tiers'`);
     });
@@ -63,9 +63,9 @@ describe('a seed-owned entity is written by no role', () => {
             .toContain('holds \'update\' on \'records/tiers\'');
     });
 
-    it('CONTROL: the same `update` on an entity that is not seed-owned publishes', () => {
+    it('CONTROL: the same `update` on an entity its grants write publishes', () => {
         expect(() => ContractParser.parse(document({
-            entity: { seed_owned: false },
+            entity: { records: { writer: 'grants' } },
             authorization: [{ role: 'staff', grants: [{ on: 'records/tiers', actions: [{ update: { fields: { kind: 'all' } } }] }] }],
         }))).not.toThrow();
     });
@@ -93,12 +93,14 @@ describe('a seed-owned entity is written by no role', () => {
             .not.toThrow();
     });
 
-    it('refuses it beside `sync`, and on `users`', () => {
-        const refusals = seedOwnedEntityViolations({
-            entities: [{ name: 'users', seed_owned: true, sync: { key: 'code', source: 'https://x.example/' }, fields: [] }],
+    it('refuses it beside `records.sync`, and on `users`', () => {
+        const refusals = recordWriterViolations({
+            entities: [{ name: 'users', records: { writer: 'data_file', sync: { key: 'code', source: 'https://x.example/' } }, fields: [] }],
         });
         expect(refusals.join()).toContain('\'users\' holds the people who sign in');
-        expect(refusals.join()).toContain('declares seed_owned and sync');
+        expect(refusals.join()).toContain('states records.sync, which only an entity of records.writer: sync states');
+        expect(refusalOf({ entity: { records: { writer: 'data_file', sync: { key: 'code', source: 'https://x.example/' } } } }))
+            .toContain('states records.sync, which only an entity of records.writer: sync states');
     });
 
     it('a stored contract is refused exactly as the same document is', () => {
@@ -109,7 +111,7 @@ describe('a seed-owned entity is written by no role', () => {
             ...parsed,
             entities: parsed.entities.map((entity) => ({ ...entity, fields: entity.fields.map((field) => ({ ...field, field_type: field.type })) })),
         } as unknown as StoredContractSource;
-        expect(seedOwnedEntityViolations(storedContractShapeOf(stored)))
-            .toEqual([expect.stringContaining('holds \'update\' on \'records/tiers\', a seed-owned entity')]);
+        expect(recordWriterViolations(storedContractShapeOf(stored)))
+            .toEqual([expect.stringContaining('holds \'update\' on \'records/tiers\', whose records only a restore of the tenant\'s data file writes')]);
     });
 });

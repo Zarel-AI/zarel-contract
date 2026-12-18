@@ -11,7 +11,7 @@
  */
 import { DomainError, InfrastructureError, NotFoundError, ValidationError, type DomainErrorContext } from '../src/domain-error';
 import { composeErrorText, declared, rowValue } from '../src/error-context';
-import { errorTextOf, failureNameOf, failureTextOf, loggableErrorOf } from '../src/loggable-error';
+import { errorTextOf, failureNameOf, failureTextOf, loggableErrorOf, MAX_LOGGED_CAUSES, stackFramesOf } from '../src/loggable-error';
 import { Logger, LogLevel, type LogEntry } from '../src/logger';
 
 /** `DomainError`'s mark as core's other build declares it: its own `Symbol.for`, the same key. */
@@ -81,7 +81,7 @@ describe('an error is logged by its type', () => {
         const record = written(entries[0]!);
         expect(record).not.toContain(ROW_VALUE);
         expect(entries[0]!.raw.error).toMatchObject({
-            name: 'InfrastructureError', message: 'the database operation failed', domainContext: { operation: 'records.update', failure: 'Error 23505' }, causeClass: 'Error', causeCode: '23505',
+            name: 'InfrastructureError', message: 'the database operation failed', domainContext: { operation: 'records.update', failure: 'Error 23505' }, causes: [{ name: 'Error', code: '23505' }],
         });
     });
 
@@ -111,6 +111,29 @@ describe('an error is logged by its type', () => {
         const inner = driverError();
         const outer = Object.assign(new Error('outer'), { cause: Object.assign(new Error(ROW_VALUE), { cause: inner }) });
         expect(JSON.stringify(loggableErrorOf(outer))).not.toContain(ROW_VALUE);
+    });
+
+    it('writes the frames of each cause, where it was thrown, and never its message', () => {
+        // A `TypeError` the operation that met it wrapped: the wrapper's frames say where it was wrapped, the cause's where it threw.
+        const thrown = new TypeError(ROW_VALUE, { cause: Object.assign(new Error(ROW_VALUE), { code: 'ECONNREFUSED' }) });
+        const wrapper = new InfrastructureError('the operation failed', { operation: declared('contract publish failed') }, thrown);
+        const record = loggableErrorOf(wrapper);
+        expect(record.causes).toEqual([
+            { name: 'TypeError', stack: stackFramesOf(thrown) },
+            { name: 'Error', code: 'ECONNREFUSED', stack: expect.any(Array) },
+        ]);
+        expect(record.causes?.[0]?.stack.length).toBeGreaterThan(0);
+        expect(JSON.stringify(record)).not.toContain(ROW_VALUE);
+    });
+
+    it('ends a cause chain that loops, and at its depth', () => {
+        const a = new Error('a');
+        const b = Object.assign(new Error('b'), { cause: a });
+        Object.assign(a, { cause: b });
+        expect(loggableErrorOf(a).causes?.map((c) => c.name)).toEqual(['Error']);
+        let deep: Error = new Error('0');
+        for (let i = 1; i < 10; i += 1) deep = new Error(String(i), { cause: deep });
+        expect(loggableErrorOf(deep).causes).toHaveLength(MAX_LOGGED_CAUSES);
     });
 
     it('names a failure by its class and code alone', () => {

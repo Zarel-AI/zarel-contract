@@ -3,32 +3,19 @@
 /**
  * gen:capability-grants — the generator half of the `@gen:capability-writable` marker.
  *
- * **The DDL answered two different questions with one loop, and one answer was wrong.**
- * The `is_system` loop ranges over every `contract` table carrying the
- * discriminator column and, for each, creates the triggers, creates the three
- * RESTRICTIVE policies, AND grants `zarel_capability` full CRUD. The first two are
- * correct over that set: any discriminated table needs its writer's identity stamped
- * and needs the tenant plane fenced off its system rows.
+ * **Which tables the capability writer may write is its own question.** The `@gen:producer` block
+ * (`producer-ddl-artifacts.ts`) renders what guards each producer's rows on every table that holds a
+ * producer, `contract.roles` included, where the platform's owner row lives beside a capability's
+ * contributions. Whether THIS layer writes a table at all is a narrower fact: the kinds whose rows a
+ * capability may produce (`contributableKinds()`). An earlier loop answered both with one set and handed
+ * `zarel_capability` full CRUD on `contract.roles` while no bundle could contribute a role, authority
+ * never exercised over the one table whose removal leaves a tenant with no owner. A bundle contributes
+ * roles now, so the grant is generated again, as authorship; the DDL keeps the writer off the owner's
+ * row and off the tenant's (T1 and the RESTRICTIVE `capability_own_rows` policy).
  *
- * The grant is not. Carrying the discriminator says *"rows here may belong to a system
- * layer"*; it does not say *"THIS system layer writes here"*. `contract.roles` joined
- * the discriminated set because `zarel_platform` marks the owner envelope,
- * which is defined as always exactly the plan ceiling — while no bundle could
- * contribute a role. Measured on a live schema before this module existed:
- * `zarel_capability` held DELETE, INSERT, SELECT and UPDATE on `contract.roles` and had
- * never written a row there, because `CONTRIBUTABLE_KINDS` was `['channel','entity']`.
- * Authority never exercised, over the one table whose deletion leaves a tenant with no
- * owner — the very lockout that must be refused. A bundle contributes roles,
- * so the grant is generated again, as authorship; the DDL keeps the writer off the
- * owner's row and off the tenant's (T1 and the RESTRICTIVE `capability_own_rows` policy).
- *
- * **Why a generator rather than a second loop.** The writable set cannot be read out of
- * `information_schema`: it is a fact about which layer AUTHORS a kind, which lives in
- * the catalog (`systemLayer === 'capability'`) and has no shadow in the schema. Writing
- * the tables into the `DO $$` by hand would be exactly the forbidden hand-maintained list,
- * so the census is rendered from the catalog into a marked block — the mechanism this
- * repo already uses for `@gen:secret-owning-kinds`, `@gen:llm-providers`,
- * `@gen:embedding-providers` and `@gen:authorization-reference`.
+ * **Why a generator.** The writable set is a catalog fact with no shadow in `information_schema`, so it
+ * is rendered from the catalog into a marked block — the mechanism this repo uses for
+ * `@gen:secret-owning-kinds` and `@gen:authorization-reference`.
  *
  * Pure string rendering, no imports of the real catalog: the consistency test injects a
  * phantom kind to falsify the gate, which a module reaching for the catalog internally

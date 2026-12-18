@@ -3,12 +3,10 @@
 import { z } from 'zod';
 import { ChannelsSectionSchema } from '../schemas/channels.js';
 import { uniqueNames } from '../schemas/unique-names.js';
-import { SlugSchema } from './common.js';
 import { EntitySchema, RoleSchema } from './entity-schemas.js';
 import { ActionDefinitionSchema } from './actions-and-process-model-schemas.js';
 import { actionNamesOf } from './transition-actions.js';
 import { SchemaDeclarationSchema, FlowCapabilityDefinitionSchema, FlowDefinitionSchema, FlowConstraintSchema } from './flow-schemas.js';
-import { deriveOperationEdges } from './derive-operation-edges.js';
 import { AuthorizationSchema } from './authorization-schemas.js';
 import { EventsSectionSchema } from './event-schemas.js';
 import { ScheduleSchema } from './schedule-schemas.js';
@@ -26,8 +24,11 @@ import { McpServerDeclarationSchema } from './mcp-server-schemas.js';
 import { eventRuleReferenceIssues } from './contract-validator-flow.js';
 import { validateMcpServersContract } from './mcp-server-validators.js';
 
+/** The grammar version this parser reads, and the one an export writes. */
+export const SPEC_VERSION = '1.0';
+
 export const SystemContractSchema = z.object({
-    spec_version: z.string().regex(/^\d+\.\d+$/, 'Must be major.minor (e.g., 1.0)').default('1.0'),
+    spec_version: z.string().regex(/^\d+\.\d+$/, 'Must be major.minor (e.g., 1.0)').default(SPEC_VERSION),
     // metadata + entities are defaulted so overlay/fragment YAMLs (e.g. the
     // owner-bootstrap fragment imported during tenant provisioning) can omit
     // them. The tenant identity falls back to the JWT's `userContext.tenant_name`
@@ -43,7 +44,7 @@ export const SystemContractSchema = z.object({
     //
     // `[]` is the parsed form of "no roles", and an absent key parses to it. What an absence MEANS is never decided by the
     // document: the request's `replaces` says whether `roles` is replaced (an absent key then empties it, the owner envelope
-    // being `is_system` and kept) or kept as stored (change 13), and the importer reads the document as written to
+    // being the platform's and kept) or kept as stored (change 13), and the importer reads the document as written to
     // refuse one that carries `roles` the request does not name.
     roles: uniqueNames(z.array(RoleSchema), 'role', 'per tenant').optional().default([]),
     entities: uniqueNames(z.array(EntitySchema), 'entity', 'per tenant').optional().default([]),
@@ -329,38 +330,3 @@ export type SystemContract = z.output<typeof SystemContractSchema>;
  * `UPSERT_DECLARES_ROOT` both refuse to fail open on a root nobody thought about.
  */
 export type ContractRootName = keyof SystemContract;
-
-/**
- * Normalize a parsed SystemContract: every root is at the top level, so nothing is lifted or relocated, and what a transition's
- * `opens` derives — the transitions out of its waiting state and the grants that take them — is materialized.
- */
-export function normalizeContract(contract: SystemContract): SystemContract {
-    return deriveOperationEdges(contract);
-}
-
-// ============================================================================
-// SYSTEM LAYER SPEC
-// ============================================================================
-
-const SystemFieldConstraintSchema = z.object({
-    field: SlugSchema,
-    rule: z.string(),
-    message: z.string().optional(),
-});
-
-export const SystemEntitySchema = z.object({
-    name: SlugSchema,
-    invariants: z.array(z.string()).optional().default([]),
-    constraints: z.array(SystemFieldConstraintSchema).optional().default([]),
-});
-
-export const SystemSpecSchema = z.object({
-    entities: z.array(SystemEntitySchema),
-});
-
-export type SystemSpec = z.infer<typeof SystemSpecSchema>;
-
-export interface MergedContract {
-    contract: SystemContract;
-    systemSpec: SystemSpec | null;
-}

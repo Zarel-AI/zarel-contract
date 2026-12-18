@@ -32,7 +32,7 @@ import { rolesDecidingApproval, type ApprovalSubject, type AuthorizationConfig }
 import type { CheckTrigger } from '../domain/types/schema.js';
 import { asksAHuman } from './approval-schemas.js';
 import type { FlowShape } from './contract-validator-flow.js';
-import { listsLeftToTheDefault } from './removal-consent.js';
+import { listGuardedBy, listsLeftToTheDefault } from './removal-consent.js';
 
 type Entity = FlowShape['entities'][number];
 
@@ -80,7 +80,8 @@ function targetOfRef(ref: string): { readonly field: string; readonly to: string
 function stepFindings(entity: Entity, authorization: AuthorizationConfig | undefined, verb: string, input: Readonly<Record<string, unknown>>): string[] {
     const found: string[] = [];
     for (const check of entity.checks ?? []) {
-        if (!asksAHuman(check)) continue;
+        // A removal consent the loader derived is judged below, as the list it guards (`listsLeftToTheDefault`).
+        if (!asksAHuman(check) || listGuardedBy(check) !== undefined) continue;
         const { verbs } = triggersOf(check);
         if (!verbs.includes(verb)) continue;
         if (undecidable(check, authorization, entity.name, { check: check.name })) {

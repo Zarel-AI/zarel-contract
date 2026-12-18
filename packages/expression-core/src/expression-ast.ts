@@ -130,6 +130,28 @@ export interface UnaryNode {
     readonly operand: ExpressionAST;
 }
 
+/**
+ * The most links a reverse aggregation's back-reference path may have. Each link is one more
+ * probe of the references table nested in the aggregate (and, over rows as they stood at a past
+ * instant, one more read of an entity's history); three covers a record reaching its owner
+ * through two parents (`withdrawals@account.cash_account`, `lines@order.account.cash_account`),
+ * and a path longer than a handful of hops is a data model that wants its own computed field.
+ */
+export const MAX_BACK_REF_LINKS = 3;
+
+/** The separator of a back-reference path in {@link AggregationNode.backRef}; no field name holds it. */
+const BACK_REF_SEPARATOR = '.';
+
+/** The path `links` spells, as {@link AggregationNode.backRef} carries it: a single link is that field's name alone. */
+export function backRefOf(links: readonly string[]): string {
+    return links.join(BACK_REF_SEPARATOR);
+}
+
+/** The fields of a back-reference path, in order: the first is a field of the aggregated entity, the last references the owner. */
+export function backRefLinks(backRef: string): readonly string[] {
+    return backRef.split(BACK_REF_SEPARATOR);
+}
+
 export type AggregationFunction = 'sum' | 'avg' | 'min' | 'max' | 'count';
 
 export interface AggregationNode {
@@ -141,10 +163,16 @@ export interface AggregationNode {
     /**
      * Reverse aggregation back-reference. When set,
      * `collection` is an ENTITY name (not a local `reference[]` field), and
-     * `backRef` is the name of a `reference`/`reference[]` field on THAT entity
+     * `backRef` is the name of a `reference` field on THAT entity
      * pointing back to the owning record — the aggregation counts/sums the rows
      * of `collection` whose `backRef` equals the current record's `id`.
      * Syntax: `apps@client.count()`.
+     *
+     * It is a PATH of at most {@link MAX_BACK_REF_LINKS} fields joined by `.` when the rows reach
+     * the owner through other records: `withdrawals@account.cash_account.sum(amount)` reads the
+     * `withdrawals` whose `account` is a record whose `cash_account` is the owner. The first link
+     * is a field of `collection`, each next one a field of the entity the one before references,
+     * and the last references the owner. Read it with {@link backRefLinks}, never by splitting.
      */
     readonly backRef?: string;
     /**
@@ -152,7 +180,7 @@ export interface AggregationNode {
      * `professional.working_hours@professional.max(closes_at, weekday == weekday(written.starts_at))`.
      * The rows read are those of `collection` whose `backRef` points at the record that reference
      * names — the existing reverse-aggregation keying, on an id the write's payload already holds.
-     * Set only together with `backRef`; one hop, never a chain.
+     * Set only together with `backRef`; one hop from the written record, however long the path after it.
      */
     readonly via?: string;
 }

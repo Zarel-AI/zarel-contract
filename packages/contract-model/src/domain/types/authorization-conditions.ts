@@ -281,6 +281,20 @@ function normalizeConditions(
     return value as Readonly<Record<string, unknown>>;
 }
 
+/**
+ * The provider names a stored provider allow-list (`llm_providers`, `embedding_providers`) holds: `null` when the
+ * conditions carry no such key (no bound), `undefined` when the value there is not a list of names (malformed: a
+ * bound nothing satisfies). Read by a judge naming the list, never by a verdict, which asks
+ * {@link evaluatePolicyConditions}.
+ */
+export function providerListOf(conditions: unknown, key: (typeof PROVIDER_LIST_CONDITION_KEYS)[number]): ReadonlyArray<string> | null | undefined {
+    const normalized = normalizeConditions(conditions);
+    if (normalized === undefined) return undefined;
+    if (normalized === null || !Object.prototype.hasOwnProperty.call(normalized, key)) return null;
+    const list = ownValue(normalized, key);
+    return Array.isArray(list) && list.every((entry) => typeof entry === 'string') ? list as ReadonlyArray<string> : undefined;
+}
+
 export function evaluatePolicyConditions(
     conditions: unknown,
     ctx: ConditionEvaluationContext,

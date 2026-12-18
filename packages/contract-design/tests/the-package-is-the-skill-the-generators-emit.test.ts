@@ -6,7 +6,7 @@
  * Zarel-AI/zarel-cloud cannot copy the skill (a copy goes stale with the first change to the language), so the
  * skill is a package of its own, at its own version, which `npx skills sync` links into a project from
  * `dist/skills/zarel-contract-design/`. This holds, for the laid-out package:
- *   1. it holds exactly `SKILL.md`, `references/schema.json`, `scripts/validate.mjs` and `scripts/THIRD-PARTY-NOTICES.txt`, in that directory;
+ *   1. it holds exactly `SKILL.md`, `references/schema.json`, `references/vocabularies.md`, `scripts/validate.mjs` and `scripts/THIRD-PARTY-NOTICES.txt`, in that directory;
  *   2. `references/schema.json` is the schema `@zarel-ai/contract` publishes (`@zarel-ai/contract/schema.json`);
  *   3. `scripts/validate.mjs` and its notices are the ones `contract-validate`'s build bundles (`dist/skill/`), which nothing tracks;
  *   4. `SKILL.md` is the tracked `skill/SKILL.template.md`, whose shape blocks this package's `skill-shapes.test.ts` holds to the
@@ -17,6 +17,7 @@ import { spawnSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
+import { extractVocabularies, renderVocabularies } from '../generators/skill-shapes';
 
 const PACKAGE = resolve(__dirname, '..');
 const SKILL_DIR = resolve(PACKAGE, 'skill');
@@ -45,10 +46,11 @@ describe('the published skill is what the generators emit', () => {
     }, 120_000);
     afterAll(() => rmSync(staged, { recursive: true, force: true }));
 
-    it('holds the skill\'s four files, in the one directory an installer reads, and nothing else', () => {
+    it('holds the skill\'s five files, in the one directory an installer reads, and nothing else', () => {
         expect(filesUnder(staged)).toEqual([
             join(INSTALLED_AS, 'SKILL.md'),
             join(INSTALLED_AS, 'references/schema.json'),
+            join(INSTALLED_AS, 'references/vocabularies.md'),
             join(INSTALLED_AS, 'scripts/THIRD-PARTY-NOTICES.txt'),
             join(INSTALLED_AS, 'scripts/validate.mjs'),
         ]);
@@ -57,6 +59,11 @@ describe('the published skill is what the generators emit', () => {
     it('holds the schema the contract package publishes', () => {
         const published = readFileSync(require.resolve('@zarel-ai/contract/schema.json'), 'utf8');
         expect(readFileSync(join(skill, 'references/schema.json'), 'utf8')).toBe(published);
+    });
+
+    it('holds the vocabularies the generator renders from that schema', () => {
+        const published = JSON.parse(readFileSync(require.resolve('@zarel-ai/contract/schema.json'), 'utf8')) as Parameters<typeof extractVocabularies>[0];
+        expect(readFileSync(join(skill, 'references/vocabularies.md'), 'utf8')).toBe(renderVocabularies(extractVocabularies(published)));
     });
 
     it('holds the validator and notices contract-validate builds, and the tracked SKILL.md', () => {

@@ -5,7 +5,8 @@
  * declared, never implied (maintainer ruling 2026-10-22).
  *
  * A computed field is evaluated over the contract's whole scope, whoever reads it: a navigation
- * (`plan.max_seats`), a forward aggregation over a `reference[]` and a reverse aggregation
+ * (`plan.max_seats`), a single-record entity read by its name (`credit_policy.approval_ratio`, read
+ * as a reference's target is), a forward aggregation over a `reference[]` and a reverse aggregation
  * (`users@client.count()`) read every row of the tenant they reach, and the holder entity's own
  * `read`/`list` grant decides who sees the value. So a reader of the holder that may NOT read a
  * reached entity whole — it has no `read` on it, only `owner`'s, or only under a non-empty `when` — sees a
@@ -37,7 +38,8 @@
  */
 
 import { ValidationError } from '@zarel-ai/core';
-import { extractDependencies, parseExpression, type FieldDependency } from '@zarel-ai/expression-core';
+import { extractDependencies, parseExpression, rootOf, type FieldDependency } from '@zarel-ai/expression-core';
+import { recordReachOf } from '../field-types/index.js';
 import { iterateGrants, isGrantOfKind, type AuthorizationConfig, type AuthorizationGrant } from '../domain/types/authorization.js';
 import { TRANSITION_CONDITIONS_KEY } from '../domain/types/authorization-conditions.js';
 import type { PseudoRoleName } from './reserved-roles.js';
@@ -56,7 +58,12 @@ export interface DisclosureField {
  * `storedContractShapeOf`.
  */
 export interface DisclosureShape {
-    readonly entities: ReadonlyArray<{ readonly name: string; readonly fields: ReadonlyArray<DisclosureField> }>;
+    readonly entities: ReadonlyArray<{
+        readonly name: string;
+        readonly fields: ReadonlyArray<DisclosureField>;
+        /** A `single` entity is read by its name, and a computed field reading it reaches it (FR-010). */
+        readonly records?: { readonly single?: boolean | undefined } | null | undefined;
+    }>;
     readonly authorization?: AuthorizationConfig | undefined;
 }
 
@@ -79,19 +86,18 @@ function isReadComputed(field: Field | undefined): field is Field & { readonly c
     return field?.compute?.strategy === 'read';
 }
 
-function isReference(field: Field | undefined): boolean {
-    return field?.type === 'reference' || field?.type === 'reference[]';
-}
-
 /**
  * The entity a dependency reads: a reverse aggregation names its entity; anything else names a
- * reference field of the holder. The expression validator refuses a path rooted at any other name.
+ * reference field of the holder, or a single-record entity by its name (FR-010), which is read as a
+ * reference's target is, so the same disclosure is owed for it. The expression validator refuses a
+ * path rooted at any other name.
  */
-function targetOf(dep: FieldDependency, holder: Entity): string | undefined {
+function targetOf(dep: FieldDependency, holder: Entity, catalog: ReadonlyArray<Entity>): string | undefined {
     if (dep.entity === undefined) return undefined;
     if (dep.backRef !== undefined) return dep.entity;
-    const named = holder.fields.find((f) => f.name === dep.entity);
-    return isReference(named) ? named?.references : undefined;
+    const root = rootOf({ entity: holder, catalog, reachOf: recordReachOf }, dep.entity);
+    if (root.kind === 'link') return root.field.references;
+    return root.kind === 'single' ? root.entity.name : undefined;
 }
 
 /** Every entity a read-strategy field reaches, transitively, keyed by entity name. */
@@ -102,6 +108,7 @@ function reachedEntities(
 ): ReadonlySet<string> {
     const reached = new Set<string>();
     const visited = new Set<string>();
+    const catalog = [...entities.values()];
     const visit = (entity: Entity, current: Field): void => {
         const key = `${entity.name}.${current.name}`;
         if (visited.has(key) || !isReadComputed(current)) return;
@@ -118,7 +125,7 @@ function reachedEntities(
                 if (sibling) visit(entity, sibling);
                 continue;
             }
-            const targetName = targetOf(dep, entity);
+            const targetName = targetOf(dep, entity, catalog);
             const target = targetName === undefined ? undefined : entities.get(targetName);
             if (!target) continue;
             reached.add(target.name);

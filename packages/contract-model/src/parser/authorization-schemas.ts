@@ -252,8 +252,9 @@ function refineStatement(
  * held by every record owner and every visitor, so an action that reaches past the caller's own rows
  * granted to either is granted to everyone: the two forms of the authority to create a record owned
  * by someone else, the authority to import a tenant snapshot — whose `clean` mode deletes every
- * record of the tenant first — and the authority to issue a credential code, which sets another
- * person's password.
+ * record of the tenant first — the authority to issue a credential code, which sets another
+ * person's password, and the authority to answer a flow callback, which resumes a run someone else
+ * started on the payload it sends.
  *
  * And one refusal of `owner` alone: an external tool call names no row, so "your own rows" grants
  * nothing there, and a grant that grants nothing must not be stored as if it did. `public` holds an
@@ -270,6 +271,7 @@ export function pseudoRoleRefusal(kind: OnPathKind, action: string | undefined, 
     if (kind === 'system' && action === 'import_tenant_data') return 'empties or restores the whole tenant';
     if (kind === 'system' && action === 'issue_credential_codes') return 'sets another person\'s password';
     if (kind === 'system' && action === 'erase_subject') return 'destroys a data subject\'s key, which nothing undoes';
+    if (kind === 'system' && action === 'answer_flow_callbacks') return 'resumes a run someone else started';
     return undefined;
 }
 

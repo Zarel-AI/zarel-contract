@@ -252,7 +252,7 @@ describe('what SQL would answer differently from the engine', () => {
 describe('which rows the aggregate reads', () => {
     it('a reverse aggregation reads the target rows pointing back through its back-reference', () => {
         const decision = decide('order_items@order.sum(qty)');
-        expect(decision).toMatchObject({ kind: 'push', rows: { kind: 'reverse', backRef: 'order', pointsAt: 'orders' } });
+        expect(decision).toMatchObject({ kind: 'push', rows: { kind: 'reverse', links: [{ source: 'order_items', field: 'order', pointsAt: 'orders' }] } });
         expect(decision.kind === 'push' && decision.target.name).toBe('order_items');
     });
 
@@ -269,7 +269,7 @@ describe('which rows the aggregate reads', () => {
         ['a number field', 'order_items@qty.count()', 'qty'],
         ['a field the entity does not declare', 'order_items@ghost.count()', 'ghost'],
     ])('refuses a back reference that is %s', (_case, expression, backRef) => {
-        expect(decideUntyped(expression)).toEqual({ kind: 'refused', refusal: { kind: 'no-back-reference', backRef, reason: 'not-a-reference' } });
+        expect(decideUntyped(expression)).toEqual({ kind: 'refused', refusal: { kind: 'no-back-reference', backRef, entity: 'order_items', reason: 'not-a-reference' } });
     });
 
     it.each([
@@ -278,7 +278,7 @@ describe('which rows the aggregate reads', () => {
         ['not-stored', /read-strategy computed field of 'order_items'.*never stored/],
         ['sealed', /personal field of 'order_items'/],
     ] as const)('explains a back reference that is %s in the author\'s words', (reason, message) => {
-        expect(explainAggregationPushRefusal({ kind: 'no-back-reference', backRef: 'order', reason }, 'order_items')).toMatch(message);
+        expect(explainAggregationPushRefusal({ kind: 'no-back-reference', backRef: 'order', entity: 'order_items', reason }, 'order_items')).toMatch(message);
     });
 
     it('refuses a back reference to no declared entity, a read-strategy one, and a personal one, whose value is sealed outside `data`', () => {
@@ -286,14 +286,14 @@ describe('which rows the aggregate reads', () => {
             orders, { ...orderItems, fields: [...orderItems.fields.filter(f => f.name !== 'order'), back] }, menuItems,
         ];
         expect(decideUntyped('order_items@order.count()', withBack({ name: 'order', type: 'reference' })))
-            .toEqual({ kind: 'refused', refusal: { kind: 'no-back-reference', backRef: 'order', reason: 'names-no-entity' } });
+            .toEqual({ kind: 'refused', refusal: { kind: 'no-back-reference', backRef: 'order', entity: 'order_items', reason: 'names-no-entity' } });
         expect(decideUntyped('order_items@order.count()', withBack({ name: 'order', type: 'reference', references: 'orders', compute: { expression: 'menu_item', strategy: 'read' } })))
-            .toEqual({ kind: 'refused', refusal: { kind: 'no-back-reference', backRef: 'order', reason: 'not-stored' } });
+            .toEqual({ kind: 'refused', refusal: { kind: 'no-back-reference', backRef: 'order', entity: 'order_items', reason: 'not-stored' } });
         // Computed and stored, it is a reference the record holds, and the index holds it.
         expect(decideUntyped('order_items@order.count()', withBack({ name: 'order', type: 'reference', references: 'orders', compute: { expression: 'menu_item', strategy: 'write' } })))
-            .toMatchObject({ kind: 'push', rows: { kind: 'reverse', backRef: 'order', pointsAt: 'orders' } });
+            .toMatchObject({ kind: 'push', rows: { kind: 'reverse', links: [{ source: 'order_items', field: 'order', pointsAt: 'orders' }] } });
         expect(decideUntyped('order_items@order.count()', withBack({ name: 'order', type: 'reference', references: 'orders', personal: true })))
-            .toEqual({ kind: 'refused', refusal: { kind: 'no-back-reference', backRef: 'order', reason: 'sealed' } });
+            .toEqual({ kind: 'refused', refusal: { kind: 'no-back-reference', backRef: 'order', entity: 'order_items', reason: 'sealed' } });
     });
 
     it('a forward aggregation reads the owner field it NAMED', () => {

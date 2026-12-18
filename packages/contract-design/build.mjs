@@ -10,6 +10,8 @@
  * that no installer reading this repository's git tree finds an incomplete skill here. Everything else is a build
  * output that is never tracked, each from the one package that states it:
  *   - `references/schema.json`: the schema `@zarel-ai/contract` publishes (`@zarel-ai/contract/schema.json`);
+ *   - `references/vocabularies.md`: every closed vocabulary of that schema with all its values, written by
+ *     `generators/generate-vocabularies.ts`, so the next value the language gains is in the skill with no edit of its prose;
  *   - `scripts/validate.mjs` and `scripts/THIRD-PARTY-NOTICES.txt`: `contract-validate`'s own `build`
  *     (`esbuild.mjs`, into its `dist/skill/`), which `build:functional` runs before this package;
  *   - the shape blocks of `SKILL.template.md`, rewritten in place by `generators/generate-skill-shapes.ts`: they sit
@@ -19,7 +21,8 @@
  *
  * Usage: node build.mjs [--out <dir>] [--no-generate]
  *   --out          the build output root (default `dist`); the skill is `<dir>/skills/zarel-contract-design/`.
- *   --no-generate  do not rewrite the template's shape blocks (the test's staging).
+ *   --no-generate  do not rewrite the template's shape blocks (the test's staging). The vocabularies file is written either way:
+ *                  nothing tracks it.
  */
 import { execFileSync } from 'node:child_process';
 import { cpSync, mkdirSync, rmSync } from 'node:fs';
@@ -47,6 +50,7 @@ mkdirSync(out, { recursive: true });
 cpSync(resolve(SKILL_DIR, 'SKILL.template.md'), resolve(out, 'SKILL.md'));
 mkdirSync(resolve(out, 'references'));
 cpSync(require.resolve('@zarel-ai/contract/schema.json'), resolve(out, 'references', 'schema.json'));
+execFileSync('npx', ['tsx', resolve(here, 'generators', 'generate-vocabularies.ts'), resolve(out, 'references', 'vocabularies.md')], { cwd: here, stdio: 'inherit' });
 mkdirSync(resolve(out, 'scripts'));
 cpSync(resolve(VALIDATOR_DIR, 'validate.mjs'), resolve(out, 'scripts', 'validate.mjs'));
 cpSync(resolve(VALIDATOR_DIR, 'THIRD-PARTY-NOTICES.txt'), resolve(out, 'scripts', 'THIRD-PARTY-NOTICES.txt'));

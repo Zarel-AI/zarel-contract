@@ -337,10 +337,10 @@ const WITNESSES: Record<string, { base: string; dup: string }> = {
     },
     '.identity.upstreams[].name': {
         base: 'identity:\n  upstreams:\n'
-            + '    - { name: corp, kind: oidc, issuer: https://id.example.test, client_id: c1, label: { es: Corp, en: Corp } }\n',
+            + '    - { name: corp, kind: oidc, issuer: https://id.example.test }\n',
         dup: 'identity:\n  upstreams:\n'
-            + '    - { name: corp, kind: oidc, issuer: https://id.example.test, client_id: c1, label: { es: Corp, en: Corp } }\n'
-            + '    - { name: corp, kind: google, client_id: c2, label: { es: Google, en: Google } }\n',
+            + '    - { name: corp, kind: oidc, issuer: https://id.example.test }\n'
+            + '    - { name: corp, kind: google }\n',
     },
     '.roles[].name': {
         base: 'roles:\n  - name: agent\n',

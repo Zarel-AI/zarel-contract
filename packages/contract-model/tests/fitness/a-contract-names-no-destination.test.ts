@@ -26,10 +26,16 @@
  * admitted only where its schema is the state slug, which can hold no address, URL or host.
  *
  * Out of the rule's subject, stated rather than discovered: a contract declares two URLs, and
- * neither is an outbound effect, so this gate walks neither. `mcp_servers[].url` is a tool source
- * the tenant integrates; `identity.upstreams[].issuer` is an identity source the tenant's
- * people sign in through, an OpenID Connect issuer. Both are reached through the egress proxy
- * (`http-surface.md`), and both are judged at publish by `validateOutboundUrl`.
+ * neither is an outbound effect, so the destination ledger walks neither. `mcp_servers[].url` is a
+ * tool source the tenant integrates; `identity.upstreams[].issuer` is an identity source the
+ * tenant's people sign in through, an OpenID Connect issuer. Both are reached through the egress
+ * proxy (`http-surface.md`), and both are judged at publish by `validateOutboundUrl`.
+ *
+ * Those two declarations are walked for something else (QI-004, FR-012): a contract holds no
+ * REGISTRATION. The client a tenant registered at a third party, its id and its secret, is one
+ * credential of the tenant's (`runtime.secrets`), stored for the declaration it names, so a copy of
+ * the contract into another environment carries none. Every key under `identity` and `mcp_servers`
+ * spelled like a registration's part is refused.
  */
 
 import { z } from 'zod';
@@ -204,6 +210,17 @@ export function judge(
     return problems;
 }
 
+/** The parts of a third-party registration (FR-012): what a tenant's credential holds, never its contract. */
+const REGISTRATION_WORDS = /^(client_id|client_secret)$/;
+
+/** Every key spelled like a part of a registration under the declarations a registration names. */
+export function registrationKeysOf(roots: ReadonlyArray<{ readonly root: unknown; readonly path: string }>): string[] {
+    return roots
+        .flatMap(({ root, path }) => pathsOf(root, path))
+        .filter(({ path, map }) => !map && REGISTRATION_WORDS.test(path.replace(/.*[.]/, '').replace(/[<].*$/, '')))
+        .map(({ path }) => `${path}: a registration's part, which is the tenant's credential and never its contract`);
+}
+
 const toJsonSchema = z.toJSONSchema as unknown as (s: unknown, o?: unknown) => Node;
 const rendered = toJsonSchema(SystemContractSchema, { unrepresentable: 'any', io: 'input' });
 const properties = rendered.properties as Node;
@@ -216,6 +233,11 @@ const transition = ((transitionProperties.transitions as Node).items as Node).pr
 const payments = [
     { root: properties.payments, path: 'payments' },
     { root: transition.opens, path: 'transitions[].opens' },
+];
+/** The declarations a registration is stored for: an identity upstream, and an MCP server. */
+const registrationRoots = [
+    { root: properties.identity, path: 'identity' },
+    { root: properties.mcp_servers, path: 'mcp_servers' },
 ];
 
 describe('a contract names no destination', () => {
@@ -286,5 +308,29 @@ describe('a contract names no destination', () => {
         it('passes the clean twin', () => {
             expect(judge([webhook()], cleanChannel, ledger)).toEqual([]);
         });
+    });
+});
+
+describe('a contract holds no registration (QI-004)', () => {
+    it('NON-VACUITY: it walks an upstream\'s and a server\'s declaration', () => {
+        const walked = registrationRoots.flatMap(({ root, path }) => pathsOf(root, path)).map((f) => f.path);
+        expect(walked).toEqual(expect.arrayContaining(['identity.upstreams[].name', 'identity.upstreams[].issuer', 'mcp_servers[].namespace', 'mcp_servers[].url']));
+    });
+
+    it('no key under `identity` or `mcp_servers` is a part of a registration', () => {
+        expect(registrationKeysOf(registrationRoots)).toEqual([]);
+    });
+
+    it('control: a planted client id or secret is refused, and its clean twin passes', () => {
+        const upstream = (extra: Node = {}): Node => ({
+            type: 'object',
+            properties: { upstreams: { type: 'array', items: { type: 'object', properties: { name: { type: 'string' }, ...extra }, additionalProperties: false } } },
+            additionalProperties: false,
+        });
+        expect(registrationKeysOf([{ root: upstream({ client_id: { type: 'string' } }), path: 'identity' }]))
+            .toEqual(['identity.upstreams[].client_id: a registration\'s part, which is the tenant\'s credential and never its contract']);
+        expect(registrationKeysOf([{ root: upstream({ client_secret: { type: 'string' } }), path: 'mcp_servers' }]).join('\n'))
+            .toMatch(/mcp_servers\.upstreams\[\]\.client_secret/);
+        expect(registrationKeysOf([{ root: upstream(), path: 'identity' }])).toEqual([]);
     });
 });

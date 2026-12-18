@@ -98,10 +98,7 @@ describe('llm.services importer rejections (FR-A02 / FR-A03)', () => {
         expect(() => ContractParser.parse(yaml)).toThrow();
     });
 
-    it('rejects unknown provider', () => {
-        // NOTE: `openai` is a valid provider today (the `@gen:llm-providers`
-        // enum is anthropic/bedrock/gemini/openai). Use a genuinely-unknown
-        // provider so this keeps exercising the rejection path.
+    it('rejects a provider that is no slug; which slugs exist is the installed registry\'s, judged at publish', () => {
         const yaml = yamlForLlm([
             'services:',
             '  - name: x',
@@ -110,5 +107,16 @@ describe('llm.services importer rejections (FR-A02 / FR-A03)', () => {
             '    priority: 10',
         ].join('\n'));
         expect(() => ContractParser.parse(yaml)).toThrow();
+    });
+
+    it('admits any provider slug: the language names no vendor', () => {
+        const yaml = yamlForLlm([
+            'services:',
+            '  - name: x',
+            '    provider: some-provider',
+            '    model: m',
+            '    priority: 10',
+        ].join('\n'));
+        expect(() => ContractParser.parse(yaml)).not.toThrow();
     });
 });

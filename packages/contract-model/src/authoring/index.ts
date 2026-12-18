@@ -34,6 +34,9 @@
 // import, interaction, llm-service, trace, spec-diff, bundle, dry-run, trust-keys)
 export * from '../domain/types/index.js';
 
+// Who produced a declaration, and the one rule each producer follows (QI-001): the only reader of a producer.
+export * from '../domain/provenance/producer-rule.js';
+
 // Compilation & entity authoring shapes (CompilationContext, EntityDefinition,
 // StateMachineDefinition, etc. — type-modules/compilation.ts)
 //
@@ -48,6 +51,7 @@ export * from '../parser/index.js';
 export * from '../codegen/secret-kind-artifacts.js';
 export * from '../codegen/secret-owners.js';
 export * from '../codegen/capability-grant-artifacts.js';
+export * from '../codegen/producer-ddl-artifacts.js';
 
 // Serializer suite
 //
@@ -74,7 +78,6 @@ export { ActorTypeSchema, ChannelNameSchema, IntentStatusSchema, ActorContextSch
 export {
     ChannelDeclarationSchema,
     ChannelTemplateSchema,
-    CHANNEL_TEMPLATE_CATEGORIES,
     ChannelTemplateVariableSchema,
     ChannelsSectionSchema,
 } from '../schemas/channels.js';

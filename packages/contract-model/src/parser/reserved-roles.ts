@@ -36,9 +36,11 @@ export type PseudoRoleName = (typeof PSEUDO_ROLE_NAMES)[number];
  * a row of `contract.roles`. `platform_source_reader` is the one the platform's source principal
  * holds in every tenant (`SOURCE_READER_ROLE` in `@zarel-ai/auth-contracts`, which a test holds to this
  * list — `contract` sits below it and cannot import it). Declared by a tenant, it would hand every
- * person who holds it the source principal's full contract and record read.
+ * person who holds it the source principal's full contract and record read. `platform_parent_lender` is
+ * the one the parent principal holds in every tenant another created (`PARENT_LENDER_ROLE`, FR-007);
+ * declared by a tenant and granted, it would hand its holders what the tenant's parent may do there.
  */
-export const BUILT_IN_ROLE_NAMES = ['platform_source_reader'] as const;
+export const BUILT_IN_ROLE_NAMES = ['platform_source_reader', 'platform_parent_lender'] as const;
 
 /** `true` when `role` is a reserved pseudo-role (`owner` | `public`). */
 export function isPseudoRole(role: string): role is PseudoRoleName {

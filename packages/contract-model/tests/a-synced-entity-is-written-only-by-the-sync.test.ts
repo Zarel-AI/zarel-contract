@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: MIT
 // Copyright 2026 Nicolas Moreno
 /**
- * ADR-0152 D6, QI-9: an entity that declares `sync` mirrors an external system, so publish refuses
+ * ADR-0152 D6, QI-9: an entity of `records.writer: sync` mirrors an external system, so publish refuses
  * whatever would make the mirror diverge from its source, and every grant that writes it another way.
  * Judged through `ContractParser.parse`, the door every publish goes through, and over the stored shape.
  */
 import { stringify } from 'yaml';
 import { ContractParser } from '../src/parser/contract-parser';
-import { syncedEntityViolations } from '../src/parser/contract-validator-synced';
+import { recordWriterViolations } from '../src/parser/contract-validator-record-writer';
 import { storedContractShapeOf, type StoredContractSource } from '../src/parser/contract-validator-stored';
 
 const SYNC = { key: 'account_number', source: 'https://core.bank.example/limits' };
@@ -27,7 +27,7 @@ const document = (overrides: Overrides = {}): string => stringify({
         { name: 'customers', fields: [{ name: 'title', type: 'string' }] },
         {
             name: 'credit_limits',
-            sync: overrides.sync === undefined ? SYNC : overrides.sync,
+            records: { writer: 'sync', sync: overrides.sync === undefined ? SYNC : overrides.sync },
             fields: [
                 { name: 'account_number', type: 'string', constraints: { unique: true } },
                 { name: 'approved_amount', type: 'number' },
@@ -53,12 +53,12 @@ const refusalOf = (overrides: Overrides): string => {
 describe('a synced entity is written only by the sync (ADR-0152 D6)', () => {
     it('CONTROL: a synced entity with its verb publishes, and round-trips', () => {
         const parsed = ContractParser.parse(document());
-        expect(parsed.entities.find((e) => e.name === 'credit_limits')?.sync).toEqual(SYNC);
+        expect(parsed.entities.find((e) => e.name === 'credit_limits')?.records).toEqual({ writer: 'sync', sync: SYNC });
     });
 
     it('refuses `sync` on `users`, whose people no external event may write', () => {
-        const refusals = syncedEntityViolations({
-            entities: [{ name: 'users', sync: SYNC, fields: [{ name: 'account_number', type: 'string', constraints: { unique: true } }] }],
+        const refusals = recordWriterViolations({
+            entities: [{ name: 'users', records: { writer: 'sync', sync: SYNC }, fields: [{ name: 'account_number', type: 'string', constraints: { unique: true } }] }],
         } as never);
         expect(refusals.join()).toContain('\'users\' holds the people who sign in');
     });
@@ -99,6 +99,15 @@ describe('a synced entity is written only by the sync (ADR-0152 D6)', () => {
             expect(() => ContractParser.parse(document({ sync }))).toThrow();
         });
 
+        it('refuses `writer: sync` with no `records.sync`, and `records.sync` beside another writer', () => {
+            expect(refusalOf({ entity: { records: { writer: 'sync' } } })).toContain('declares records.writer: sync and states no records.sync: {key, source}');
+            expect(refusalOf({ entity: { records: { sync: SYNC } } })).toContain('states records.sync, which only an entity of records.writer: sync states');
+        });
+
+        it('refuses `writer: capability` in a tenant\'s contract: only a capability\'s bundle states it', () => {
+            expect(refusalOf({ entity: { records: { writer: 'capability' } } })).toContain('records.writer: capability is stated only by the capability');
+        });
+
         it('CONTROL: a read-strategy computed field reads the mirror\'s own values', () => {
             expect(() => ContractParser.parse(document({
                 fields: [{ name: 'doubled', type: 'number', compute: { expression: 'approved_amount * 2', strategy: 'read' } }],
@@ -109,7 +118,7 @@ describe('a synced entity is written only by the sync (ADR-0152 D6)', () => {
     describe('the grants', () => {
         it.each(['create', 'update', 'delete'])('refuses a `%s` grant on it', (verb) => {
             expect(refusalOf({ authorization: [{ role: 'staff', grants: [{ on: 'records/credit_limits', actions: [{ [verb]: { fields: { kind: 'all' } } }] }] }] }))
-                .toContain(`holds '${verb}' on 'records/credit_limits', a synced entity`);
+                .toContain(`holds '${verb}' on 'records/credit_limits', whose records only the sync door writes`);
         });
 
         // A pseudo-role is refused `assign_owner` on every entity already, so the case is a role's.
@@ -135,7 +144,7 @@ describe('a synced entity is written only by the sync (ADR-0152 D6)', () => {
 
         it('refuses `sync` on an entity that is not synced', () => {
             expect(refusalOf({ authorization: [{ role: 'core_sync', grants: [{ on: 'records/customers', actions: [{ sync: {} }] }] }] }))
-                .toContain('does not declare sync');
+                .toContain('that entity\'s records are not written by sync');
         });
 
         it.each(['public', 'owner'])('refuses `sync` granted to `%s`', (role) => {
@@ -170,9 +179,9 @@ describe('a synced entity is written only by the sync (ADR-0152 D6)', () => {
                 ],
             })),
         } as unknown as StoredContractSource;
-        const refusals = syncedEntityViolations(storedContractShapeOf(stored));
+        const refusals = recordWriterViolations(storedContractShapeOf(stored));
         expect(refusals).toEqual(expect.arrayContaining([
-            expect.stringContaining('a synced entity'),
+            expect.stringContaining('whose records only the sync door writes'),
             expect.stringContaining('Role \'staff\' holds \'assign_owner\' on \'records/credit_limits\''),
             expect.stringContaining('\'list\' on \'records/credit_limits\' cannot be granted to \'owner\''),
             expect.stringContaining('\'bound\' declares a binding'),

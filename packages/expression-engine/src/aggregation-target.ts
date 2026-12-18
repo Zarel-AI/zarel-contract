@@ -13,9 +13,10 @@
  *    that: the evaluator keys a record's collections by the field's name, so any other name reads
  *    `null`. Target = that field's `references` entity.
  *  - back-ref (`apps@client.count()`): `backRef` is set; `collection` is the target
- *    ENTITY name directly.
+ *    ENTITY name directly. `backRef` is a path of links (`lines@order.account.count()`), resolved
+ *    by {@link resolveBackChain}.
  */
-import type { AggregationNode } from '@zarel-ai/expression-core';
+import { backRefLinks, type AggregationNode } from '@zarel-ai/expression-core';
 import type { ValidatableEntity, ValidatableField } from './expression-validator.js';
 
 export type AggregationSource =
@@ -47,4 +48,48 @@ export function resolveAggregationTarget(
     allEntities: ReadonlyArray<ValidatableEntity>,
 ): ValidatableEntity | null {
     return resolveAggregationSource(agg, owner, allEntities)?.target ?? null;
+}
+
+/** One link of a reverse aggregation's path: `field` of the entity `source`, a stored reference to `pointsAt`. */
+export interface BackLink {
+    readonly source: ValidatableEntity;
+    readonly field: ValidatableField;
+    readonly pointsAt: string;
+}
+
+/** Why a link cannot be found by the references records store. */
+export type BackLinkRefusal = 'not-a-reference' | 'names-no-entity' | 'unknown-entity' | 'not-stored' | 'sealed';
+
+export type BackChain =
+    | { readonly kind: 'chain'; readonly links: readonly [BackLink, ...BackLink[]] }
+    /** The first link that is none: `field` of `source`, named as the author wrote it (it may not exist). */
+    | { readonly kind: 'refused'; readonly source: ValidatableEntity; readonly field: string; readonly reason: BackLinkRefusal };
+
+/**
+ * The links a reverse aggregation's `backRef` path follows from its rows' entity `target`: each one
+ * a STORED, SCALAR `reference` — SQL finds the rows pointing back by the references records store,
+ * so a field that is no reference (or a `reference[]`), one computed when a record is read, one
+ * sealed outside `data` or one naming no entity would find none. The last link's `pointsAt` is the
+ * entity the path ends at; whether that is the owner is the caller's to judge.
+ */
+export function resolveBackChain(target: ValidatableEntity, backRef: string, allEntities: ReadonlyArray<ValidatableEntity>): BackChain {
+    const links: BackLink[] = [];
+    let source = target;
+    const names = backRefLinks(backRef);
+    for (const [i, name] of names.entries()) {
+        const field = source.fields.find(f => f.name === name);
+        const refused = (reason: BackLinkRefusal): BackChain => ({ kind: 'refused', source, field: name, reason });
+        if (field === undefined || field.type !== 'reference') return refused('not-a-reference');
+        if (field.references === undefined) return refused('names-no-entity');
+        if (field.compute?.strategy === 'read') return refused('not-stored');
+        if (field.personal === true) return refused('sealed');
+        links.push({ source, field, pointsAt: field.references });
+        // Only a link another follows needs its entity: the last one's is the owner, which the caller judges.
+        if (i < names.length - 1) {
+            const next = allEntities.find(e => e.name === field.references);
+            if (next === undefined) return refused('unknown-entity');
+            source = next;
+        }
+    }
+    return { kind: 'chain', links: links as [BackLink, ...BackLink[]] };
 }

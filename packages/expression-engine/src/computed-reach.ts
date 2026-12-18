@@ -10,12 +10,18 @@
  * owns the expression.
  */
 
-import { flattenReference, PERSISTED_BASE, parseExpression, type ExpressionAST } from '@zarel-ai/expression-core';
+import { flattenReference, parseExpression, rootOf, type ExpressionAST } from '@zarel-ai/expression-core';
+import { recordReachOf } from '@zarel-ai/contract-model/field-types';
 import { resolveAggregationSource } from './aggregation-target.js';
 import type { ValidatableEntity, ValidatableField } from './expression-validator.js';
 
-/** A reference field of the record, the entity it points at, and the fields read of those rows. */
+/**
+ * Another record an expression reads, and the fields read of it: the rows a reference field of the record points at,
+ * or the one record of a single-record entity read by its name (FR-010).
+ */
 export interface ReachedTarget {
+    /** `reference`: keyed by the reference field. `single`: keyed by the entity's name, which `entity` repeats. */
+    readonly kind: 'reference' | 'single';
     readonly entity: string;
     readonly fields: ReadonlySet<string>;
 }
@@ -23,13 +29,14 @@ export interface ReachedTarget {
 export interface ComputedReach {
     /** The fields of the expression's own record it reads. */
     readonly local: ReadonlySet<string>;
-    /** Per reference field of its own record, what it reads through that field. Holds no reverse aggregation: SQL reads those rows. */
+    /**
+     * Per base the expression reads another record through, what it reads there: a reference field of its own record,
+     * or a single-record entity's name. Holds no reverse aggregation: SQL reads those rows.
+     */
     readonly targets: ReadonlyMap<string, ReachedTarget>;
     /** The first thing it reads of another record, as the author wrote it. */
     readonly crossing: string | undefined;
 }
-
-const isReference = (field: ValidatableField): boolean => field.type === 'reference' || field.type === 'reference[]';
 
 export function computedReachOf(
     ast: ExpressionAST,
@@ -37,18 +44,19 @@ export function computedReachOf(
     allEntities: ReadonlyArray<ValidatableEntity>,
 ): ComputedReach {
     const local = new Set<string>();
-    const targets = new Map<string, { entity: string; fields: Set<string> }>();
+    const targets = new Map<string, { kind: ReachedTarget['kind']; entity: string; fields: Set<string> }>();
     let crossing: string | undefined;
     const crosses = (what: string): void => {
         crossing ??= what;
     };
-    const reached = (field: ValidatableField): Set<string> => {
-        const existing = targets.get(field.name);
+    const reachedThrough = (base: string, kind: ReachedTarget['kind'], entity: string): Set<string> => {
+        const existing = targets.get(base);
         if (existing) return existing.fields;
         const fields = new Set<string>();
-        targets.set(field.name, { entity: field.references ?? '', fields });
+        targets.set(base, { kind, entity, fields });
         return fields;
     };
+    const reached = (field: ValidatableField): Set<string> => reachedThrough(field.name, 'reference', field.references ?? '');
 
     const walk = (node: ExpressionAST, rows: Set<string>): void => {
         switch (node.type) {
@@ -61,15 +69,19 @@ export function computedReachOf(
                 walk(node.object, rows);
                 return;
             }
-            const [base, member] = path;
-            if (base === PERSISTED_BASE) {
+            const [base, member] = path as [string, string];
+            const root = rootOf({ entity: owner, catalog: allEntities, reachOf: recordReachOf }, base);
+            if (root.kind === 'prior') {
                 local.add(member);
                 return;
             }
-            const field = owner.fields.find(f => f.name === base);
-            if (field && isReference(field)) {
+            if (root.kind === 'link') {
                 crosses(path.join('.'));
-                reached(field).add(member);
+                reached(root.field).add(member);
+            } else if (root.kind === 'single') {
+                // Another record, read by its entity's name: a stored copy of it would go stale at its next write.
+                crosses(path.join('.'));
+                reachedThrough(base, 'single', root.entity.name).add(member);
             } else {
                 // Refused by the reference pass of the same publish; counted as local so it is one complaint.
                 local.add(base);

@@ -14,12 +14,13 @@
 import type { ActionDefinitionRuntime } from '../type-modules/actions-and-process-model-runtime.js';
 import type { ChannelDeclaration } from '../../schemas/channels.js';
 import type { McpServerDeclarationRuntime } from '../type-modules/mcp-server.js';
+import type { Producer } from '../provenance/producer-rule.js';
 import type { AuthorizationConfig } from './authorization.js';
 import type { FlowDefinition, FlowCapabilityDefinition, SchemaDeclaration, FlowConstraintDefinition, EventRule } from './flow.js';
 import type { ToolHints } from './actions-and-process-model.js';
 import type { Treatment, Profile, Rails } from './treatment.js';
 import type { RoleRecord, PolicyAction } from './permission.js';
-import type { FieldRecord, PolicyRecord, Check } from './schema.js';
+import type { FieldRecord, PolicyRecord, Check, EntityRecords } from './schema.js';
 import type { SortSpec } from './record.js';
 import type { EmbeddingsConfig, TopicSignature } from './topic.js';
 import type { PaymentsConfig } from './payments.js';
@@ -68,7 +69,7 @@ export interface ContractLLMConfig {
  * physics against the descriptor registry and stores them, so the turn can read them
  * without the runtime plane ever holding a descriptor.
  *
- * The distinction is the same one `ContractEntity.is_system` documents beside it, and its
+ * The distinction is the same one `ContractEntity.producer` documents beside it, and its
  * ABSENCE was the defect: channels reused the authoring type as their loaded type, so
  * there was nowhere to put a resolved fact — which is why `enforce_email_envelope` had
  * nothing to key on and `ChannelFacts.deliveryClass` was pinned absent. Widening the
@@ -87,6 +88,8 @@ export interface ContractChannel extends ChannelDeclaration {
      * real — `contributed-physics-match-the-descriptor` and the loader's own gate.
      */
     readonly delivery_class?: 'none' | 'windowed_template' | 'deliverability';
+    /** Who produced this declaration, as `ContractEntity.producer` documents. */
+    readonly producer: Producer;
 }
 
 /**
@@ -95,22 +98,17 @@ export interface ContractChannel extends ChannelDeclaration {
 export interface ContractEntity {
     readonly name: string;
     /**
-     * Whose declaration this is. `true` for a capability
-     * contribution, `false` for the tenant's own.
+     * Who produced this declaration (`domain/provenance/producer-rule.ts`): what it may be written by, exported,
+     * shown to the model or kept by a REPLACE is that producer's rule, and nothing else.
      *
-     * On the loaded side it is the row's column, and the loader already selects only
-     * `is_system: false`, so it is a constant there by construction rather than by
-     * assertion. On the contributed side the capability BUNDLE carries it, which is
-     * what keeps composition a pass-by-REFERENCE union: stamping provenance during
-     * the merge would construct a new declaration object and turn that union's gate red —
-     * and truthfully, since object construction is the signature of the per-field
-     * resolution an override needs and this model has no override.
+     * On the loaded side it is the row's column; on the contributed side composition stamps `capability`, so a
+     * bundle cannot state it, and cannot omit it either.
      *
      * NOT authorable. This is the LOADED shape (`created_at`/`updated_at` live here
      * too); the tenant's YAML is parsed into the authoring zod schemas and reaches
      * storage through `ContractEntityImporter`, so no document can set it.
      */
-    readonly is_system: boolean;
+    readonly producer: Producer;
     // i18n replaces label/description
     readonly i18n: LocalizedContent;
     readonly display_field?: string; // entity primary label field (defaults to first `unique` field)
@@ -139,10 +137,8 @@ export interface ContractEntity {
     readonly data_subject?: boolean;
     /** ADR-0153 D2: the required reference binding a record of this entity to its data subject. */
     readonly subject_field?: string;
-    /** ADR-0152 D6: this entity mirrors an external system, and only the sync door writes it. */
-    readonly sync?: { readonly key: string; readonly source: string };
-    /** The tenant's data file owns this entity's rows, and a restore writes them to it. */
-    readonly seed_owned?: boolean;
+    /** Who writes this entity's records, whether it holds one, and what a mirror mirrors (FR-008, FR-009, ADR-0152 D6). */
+    readonly records?: EntityRecords;
 }
 
 /**

@@ -30,13 +30,11 @@ import type { ConfirmGuardShape } from './contract-validator-confirm-guards.js';
 import type { ExternalToolShape } from './contract-validator-external-tool.js';
 import type { AuthorizationRolesShape, EntityReferenceShape, RootReferenceShape } from './contract-validator.js';
 import type { PersonalDataShape } from './contract-validator-personal.js';
-import type { SyncedEntityShape } from './contract-validator-synced.js';
+import type { RecordWriterShape } from './contract-validator-record-writer.js';
 import type { AvailabilityShape } from './contract-validator-availability.js';
-import type { SeedOwnedEntityShape } from './contract-validator-seed-owned.js';
 import type { PaymentTransitionShape } from './payment-transition-validators.js';
 import type { MessageEffectShape } from './message-effect-validators.js';
 import type { ChannelTemplateShape } from './channel-template-validators.js';
-import type { ReservedWriteShape } from './contract-validator-reserved-writes.js';
 import type { RecordConditionShape } from './contract-validator-record-condition.js';
 
 /** What {@link storedContractShapeOf} reads of a loaded contract, and nothing more of it. */
@@ -48,23 +46,21 @@ export type StoredContractSource = Pick<
 
 /** Every family's shape at once: what a stored contract becomes, and what each family reads of it. */
 export type StoredContractShape =
-    & EntityReferenceShape & EventRuleShape & DisclosureShape & FlowShape & RootReferenceShape & SyncedEntityShape & AvailabilityShape & SeedOwnedEntityShape & PersonalDataShape
-    & AuthorizationRolesShape & ConfirmGuardShape & ExternalToolShape & PaymentTransitionShape & MessageEffectShape & ChannelTemplateShape & ReservedWriteShape & RecordConditionShape;
+    & EntityReferenceShape & EventRuleShape & DisclosureShape & FlowShape & RootReferenceShape & RecordWriterShape & AvailabilityShape & PersonalDataShape
+    & AuthorizationRolesShape & ConfirmGuardShape & ExternalToolShape & PaymentTransitionShape & MessageEffectShape & ChannelTemplateShape & RecordConditionShape;
 
 /** The contract a tenant holds, in the shape every cross-declaration pass reads. */
 export function storedContractShapeOf(contract: StoredContractSource): StoredContractShape {
     return {
         entities: contract.entities.map((entity) => ({
             name: entity.name,
-            // Whose declaration it is, and the grants a contributed one carries: what reserves its writes.
-            is_system: entity.is_system,
-            policies: entity.policies,
+            // Whose declaration it is: only a capability's states the `capability` writer.
+            producer: entity.producer,
             display_field: entity.display_field,
             default_sort: entity.default_sort,
             data_subject: entity.data_subject,
             subject_field: entity.subject_field,
-            sync: entity.sync,
-            seed_owned: entity.seed_owned,
+            records: entity.records,
             checks: entity.checks,
             fields: entity.fields.map((field) => ({
                 name: field.name,

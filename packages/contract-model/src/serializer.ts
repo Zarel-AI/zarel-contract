@@ -11,10 +11,10 @@ import type { ScheduleDeclaration } from './parser/schedule-schemas.js';
 import type { IdentityConfig } from './parser/identity-schema.js';
 import type { McpServerAuth } from './parser/mcp-server-schemas.js';
 import { TRANSITION_ARROW } from './parser/transition-ref-schema.js';
-import { OPERATION_OUTCOME_ROLE, withoutDerived } from './parser/derive-operation-edges.js';
+import { withoutDerived } from './domain/provenance/producer-rule.js';
 import { FieldBindingSchema, type EntityProperty, type FieldProperty } from './parser/entity-schemas.js';
 import type { FieldBinding } from './domain/types/binding.js';
-import { SystemContract, ContractParser, LLMProviderConfigSchema, EmbeddingsConfigSchema, PaymentsConfigSchema, MergeableTreatmentSchema, ProfileSchema, RailsSchema, requiresPersonalClassification, type ValidateContractOptions } from './parser/index.js';
+import { SystemContract, ContractParser, SPEC_VERSION, LLMProviderConfigSchema, EmbeddingsConfigSchema, PaymentsConfigSchema, MergeableTreatmentSchema, ProfileSchema, RailsSchema, requiresPersonalClassification, type ValidateContractOptions } from './parser/index.js';
 import { extractRolesFromPolicies } from './serializer-roles.js';
 import {
     parseContract,
@@ -113,7 +113,7 @@ export interface AgentSurfaceConfig {
     // from contract."channels" + contract."channels/templates". Only the AUTHORABLE
     // fields — `delivery_class` and `transport_default_audience` are resolved by the
     // write seam, and `ChannelsSectionSchema` is `.strict()`, so emitting them would
-    // make the exported document fail its own re-publish. Contributed (`is_system`)
+    // make the exported document fail its own re-publish. Contributed (`producer: capability`)
     // rows are excluded by the loader: they belong to the capability layer.
     channels?: Array<{
         name: string;
@@ -125,7 +125,7 @@ export interface AgentSurfaceConfig {
             version: number;
             body: string;
             variables?: Array<{ name: string; example?: string }>;
-            category?: 'utility' | 'marketing' | 'authentication';
+            category?: string;
         }>;
     }>;
     // The `quotas` root as exported from contract."quotas". Typed by `QuotaEntry` itself: a
@@ -156,7 +156,7 @@ export class EntitySerializer {
         schema: EntityWithDetails,
         // Metadata block round-trips `domain` + `branding` (UI-only
         // tenant identity) when supplied — the whole object is written below.
-        appMetadata?: { name: string; version?: string; domain?: string; branding?: TenantBranding },
+        appMetadata?: { name: string; domain?: string; branding?: TenantBranding },
         _assistant?: unknown,
         agentSurface?: AgentSurfaceConfig,
         actions?: ActionDefinition[],
@@ -167,10 +167,10 @@ export class EntitySerializer {
         const resolvedAuthorization = EntitySerializer.buildAuthorization([schema], flowSections, authorization, roles);
         // Convert database schema to SystemContract format
         const systemContract = {
-            spec_version: appMetadata?.version || '1.0',
+            spec_version: SPEC_VERSION,
             // Tenant `label` is semantic — lives in the
             // sibling `*.i18n.<locale>.yaml` file under `metadata`. Structural
-            // metadata block carries identifier/version/domain only.
+            // metadata block carries the identifier, domain and branding only.
             metadata: appMetadata || {
                 name: schema.tenant_name,
             },
@@ -195,7 +195,7 @@ export class EntitySerializer {
      */
     static toYAMLMultiple(
         schemas: EntityWithDetails[],
-        appMetadata: { name: string; version?: string; domain?: string; branding?: TenantBranding },
+        appMetadata: { name: string; domain?: string; branding?: TenantBranding },
         _assistant?: unknown,
         agentSurface?: AgentSurfaceConfig,
         actions?: ActionDefinition[],
@@ -209,7 +209,7 @@ export class EntitySerializer {
         const resolvedAuthorization = EntitySerializer.buildAuthorization(schemas, flowSections, authorization, resolvedRoles);
 
         const systemContract = {
-            spec_version: appMetadata.version || '1.0',
+            spec_version: SPEC_VERSION,
             metadata: appMetadata,
             roles: resolvedRoles,
             entities: schemas.map(s => this.convertToYamlEntity(s)),
@@ -268,8 +268,8 @@ export class EntitySerializer {
             // ADR-0153 D2. Emitted for the reason `default_sort` is.
             data_subject: schema.data_subject ? true : undefined,
             subject_field: schema.subject_field || undefined,
-            sync: schema.sync || undefined,
-            seed_owned: schema.seed_owned ? true : undefined,
+            // Who writes its records (FR-008). A capability's entity is never exported, so its writer is never written here.
+            records: schema.records || undefined,
             // Last, as an exported entity has always read: its fields follow what describes it.
             fields,
         };
@@ -280,7 +280,7 @@ export class EntitySerializer {
         // Typed over EVERY property a field declaration accepts: a property added to the schema and
         // written nowhere here does not compile. `options_from` is consumed at publish into
         // `options`, so it is never written.
-        const authoredTransitions = withoutDerived(field);
+        const authoredTransitions = withoutDerived(field.transitions ?? []);
         const f: Record<FieldProperty, unknown> = {
             name: field.name,
             type: field.field_type,
@@ -293,12 +293,12 @@ export class EntitySerializer {
             config: field.config && Object.keys(field.config).length > 0 ? field.config : undefined,
             constraints: field.constraints && Object.keys(field.constraints).length > 0 ? field.constraints : undefined,
             compute: field.compute || undefined,
-            // The transitions an `opens` derives are not authored: a republish derives them again.
-            // `payment_kind` is what the publish resolved, never what the author wrote:
-            // the transition schema is strict, so an export carrying it would refuse its own republish.
-            // A transition is authored as its `name`; the two states the parser derived from it are not keys.
+            // What the loader derives is never authored (FR-006): a served model carries the transitions an `opens` derives and
+            // the `payment_kind` it resolves, and a document written from it must hold neither, or its own republish is refused
+            // (the transition schema is strict). A transition is authored as its `name`; the two states the parser derived from
+            // it are not keys.
             transitions: authoredTransitions.length
-                ? authoredTransitions.map(({ payment_kind: _resolved, from, to, ...authored }) => ({ ...authored, name: `${from}${TRANSITION_ARROW}${to}` }))
+                ? authoredTransitions.map(({ payment_kind: _derived, from, to, ...authored }) => ({ ...authored, name: `${from}${TRANSITION_ARROW}${to}` }))
                 : undefined,
             // Without it a republished field enforces none of its binding.
             binding: field.binding ? bindingAsWritten(field.binding) : undefined,
@@ -416,8 +416,8 @@ export class EntitySerializer {
 
     // `authorization` is the role-centric block. Re-emit it canonically
     // (roles by declared order, on-paths by canonical order, per-root action order,
-    // default-elision) via the shared engine, dropping grants that target entities
-    // or flows absent from this contract (a `flows` filter is a no-op when the
+    // default-elision) via the shared engine, dropping grants that target flows
+    // absent from this contract (a `flows` filter is a no-op when the
     // contract declares no flows). The return type is the YAML-structural shape.
     private static buildAuthorization(
         schemas: EntityWithDetails[],
@@ -426,12 +426,11 @@ export class EntitySerializer {
         roles?: SystemContract['roles'],
     ): AuthorizationConfig | undefined {
         if (!authorization) return undefined;
-        const entityNames = new Set(schemas.map((schema) => schema.name));
         const flowNames = new Set((flowSections?.flows ?? []).map((flow) => flow.name));
         const grants = [...iterateGrants(authorization)].filter((g) => {
-            // The outcome role's grants are derived from the transitions that open an operation, never authored.
-            if (g.role === OPERATION_OUTCOME_ROLE) return false;
-            if (g.kind === 'records') return entityNames.has(g.name);
+            // A record grant is kept whatever entity it names: the caller hands in the grants the document carries,
+            // and a tenant's grant on an entity a capability contributes is the tenant's, which the document never
+            // declares and a republish must not lose (research R1 defect 2).
             if (g.kind === 'flows') return flowNames.size === 0 || flowNames.has(g.name);
             return true;
         });

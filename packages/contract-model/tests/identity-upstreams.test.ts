@@ -16,23 +16,17 @@ const DIRECTORY = '3f1c2d4e-0000-4000-8000-123456789abc';
 const GOOGLE = [
     '    - name: google',
     '      kind: google',
-    '      client_id: 1234.apps.googleusercontent.com',
-    '      label: { es: Google, en: Google }',
     '      link_by_verified_email: email',
 ].join('\n');
 const MICROSOFT = [
     '    - name: corp',
     '      kind: microsoft',
     `      directory: ${DIRECTORY}`,
-    '      client_id: abc',
-    '      label: { es: Cuenta de Contoso, en: Contoso account }',
 ].join('\n');
 const OIDC = [
     '    - name: partner',
     '      kind: oidc',
     '      issuer: https://login.partner.example',
-    '      client_id: zarel',
-    '      label: { es: Partner, en: Partner }',
 ].join('\n');
 
 function upstreams(...entries: string[]): string {
@@ -58,9 +52,9 @@ describe('identity.upstreams: what publishes', () => {
         const result = parse(upstreams(GOOGLE, MICROSOFT, OIDC));
         if (!result.ok) throw new Error(result.message);
         expect(result.value.identity?.upstreams).toEqual([
-            { name: 'google', kind: 'google', client_id: '1234.apps.googleusercontent.com', label: { es: 'Google', en: 'Google' }, link_by_verified_email: 'email' },
-            { name: 'corp', kind: 'microsoft', directory: DIRECTORY, client_id: 'abc', label: { es: 'Cuenta de Contoso', en: 'Contoso account' } },
-            { name: 'partner', kind: 'oidc', issuer: 'https://login.partner.example', client_id: 'zarel', label: { es: 'Partner', en: 'Partner' } },
+            { name: 'google', kind: 'google', link_by_verified_email: 'email' },
+            { name: 'corp', kind: 'microsoft', directory: DIRECTORY },
+            { name: 'partner', kind: 'oidc', issuer: 'https://login.partner.example' },
         ]);
     });
 
@@ -105,7 +99,7 @@ describe('identity.upstreams: what is refused', () => {
         for (const directory of ['contoso.onmicrosoft.com', '3F1C2D4E-0000-4000-8000-123456789ABC', '3f1c2d4e00004000800012345678']) {
             expect(parse(upstreams(MICROSOFT.replace(DIRECTORY, directory))).ok).toBe(false);
         }
-        expect(parse(upstreams(MICROSOFT.replace(`      directory: ${DIRECTORY}\n`, ''))).ok).toBe(false);
+        expect(parse(upstreams(MICROSOFT.replace(`\n      directory: ${DIRECTORY}`, ''))).ok).toBe(false);
     });
 
     it('refuses a key the kind does not declare', () => {
@@ -114,13 +108,15 @@ describe('identity.upstreams: what is refused', () => {
         expect(parse(upstreams(`${GOOGLE}\n      issuer: https://accounts.google.com`)).ok).toBe(false);
         expect(parse(upstreams(`${MICROSOFT}\n      issuer: https://login.microsoftonline.com/${DIRECTORY}/v2.0`)).ok).toBe(false);
         expect(parse(upstreams(`${OIDC}\n      directory: ${DIRECTORY}`)).ok).toBe(false);
-        // The secret is stored through the credential route, never written in a contract.
+        // The registration, the client's id and its secret, is the tenant's credential, stored through the
+        // credential route and never written in a contract (FR-012).
+        expect(parse(upstreams(`${OIDC}\n      client_id: zarel`)).ok).toBe(false);
         expect(parse(upstreams(`${OIDC}\n      client_secret: hunter2`)).ok).toBe(false);
         expect(parse(upstreams(OIDC.replace('kind: oidc', 'kind: saml'))).ok).toBe(false);
     });
 
     it('refuses an `oidc` upstream without an issuer', () => {
-        expect(parse(upstreams(OIDC.replace('      issuer: https://login.partner.example\n', ''))).ok).toBe(false);
+        expect(parse(upstreams(OIDC.replace('\n      issuer: https://login.partner.example', ''))).ok).toBe(false);
     });
 
     it('refuses an issuer that is not an https URL an issuer can be', () => {
@@ -136,11 +132,9 @@ describe('identity.upstreams: what is refused', () => {
         }
     });
 
-    it('refuses a label missing a language, or naming one the platform does not speak', () => {
-        expect(parse(upstreams(OIDC.replace('{ es: Partner, en: Partner }', '{ es: Partner }'))).ok).toBe(false);
-        expect(parse(upstreams(OIDC.replace('{ es: Partner, en: Partner }', '{ en: Partner }'))).ok).toBe(false);
-        expect(parse(upstreams(OIDC.replace('{ es: Partner, en: Partner }', '{ es: Partner, en: Partner, fr: Partenaire }'))).ok).toBe(false);
-        expect(parse(upstreams(OIDC.replace('{ es: Partner, en: Partner }', '{ es: "", en: Partner }'))).ok).toBe(false);
+    it('refuses a label: the name a button shows is the semantic plane\'s, in each locale\'s sidecar', () => {
+        expect(refusal(upstreams(`${OIDC}\n      label: { es: Partner, en: Partner }`))).toMatch(/label/);
+        expect(refusal(upstreams(`${OIDC}\n      label: Partner`))).toMatch(/label/);
     });
 
     it('refuses a link field that cannot name a field', () => {

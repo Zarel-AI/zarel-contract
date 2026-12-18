@@ -9,6 +9,7 @@
 import { isPersonIdentity } from '@zarel-ai/core';
 
 import type { Locale } from '../../parser/locale.js';
+import type { Producer } from '../provenance/producer-rule.js';
 import type { LocalizedContent } from './localized-content.js';
 import type { RecordPredicate } from './authorization-conditions.js';
 
@@ -523,22 +524,11 @@ export interface RoleRecord {
     readonly tenant_name: string;
     readonly name: string;
     /**
-     * Whose declaration this is — `true` for a row the product owns, such as
-     * the plan-seeded owner role, `false` for the tenant's own.
-     *
-     * The column was always on `contract.roles`; what was missing is that no READ
-     * carried it, so the admin surface could not tell a tenant operator which roles
-     * are theirs to edit. It found out the way the database says it — by attempting a
-     * write and having it silently affect nothing. Mirrors `ContractEntity.is_system`,
-     * and is likewise NOT authorable: the writer's identity sets it.
+     * Who produced this role (`domain/provenance/producer-rule.ts`): the tenant's own, a capability's contribution
+     * (`payments`), or the platform's (the owner's role, the plan-seeded envelope). NOT authorable: the database
+     * sets it from the writer's identity.
      */
-    readonly is_system: boolean;
-    /**
-     * Whether this is the tenant's OWNER role — the plan-seeded envelope. Always `false`
-     * unless `is_system`: a role a capability contributes is the product's too, and is not the
-     * owner's. Set only by the platform's own writer, never authorable.
-     */
-    readonly is_owner: boolean;
+    readonly producer: Producer;
     // i18n replaces label/description
     readonly i18n: LocalizedContent;
     readonly auto_assign: boolean;

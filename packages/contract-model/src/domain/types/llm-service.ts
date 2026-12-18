@@ -16,6 +16,7 @@
  * only through `SecretRepository`.
  */
 
+import type { Producer } from '../provenance/producer-rule.js';
 
 /**
  * Stable, snake/dash-cased identifier for an LLM service. Matches DB CHECK
@@ -23,13 +24,8 @@
  */
 export type LlmServiceName = string;
 
-/**
- * LLM provider families. GENERATED from the `ProviderRegistry` keys by
- * `npm run gen:llm-providers` — do not hand-edit the line
- * below; add a provider to the registry and regenerate. Guarded by the
- * codegen consistency test.
- */
-export type LlmProviderFamily = 'anthropic' | 'bedrock' | 'gemini' | 'openai'; // @gen:llm-providers
+/** An LLM provider's id: a slug the contract names and a publish judges against the installed registry. */
+export type LlmProviderFamily = string;
 
 /**
  * Closed action enum for `authorization.{contract|runtime}.llm_services[]`
@@ -62,8 +58,8 @@ export interface LlmServiceCap {
 }
 
 /**
- * One row in `contract."llm/services"` (and one item in `llm.services[]` after YAML round-trip). Every service is
- * the tenant's own: it names a provider and a model, and its credential is the tenant's.
+ * One row in `contract."llm/services"` (and one item in `llm.services[]` after YAML round-trip). It names a provider and
+ * a model, and its credential is its producer's: the tenant's, or the parent's for a service the parent lends.
  */
 export interface LlmService {
     readonly name: LlmServiceName;
@@ -84,4 +80,9 @@ export interface LlmService {
     readonly caps?: readonly LlmServiceCap[];
     /** YAML declaration order, used as tie-breaker on equal `priority`. */
     readonly position?: number;
+    /**
+     * Who produced the service, stated by the loader from its row and never by a document: the tenant's own, or one
+     * its parent lends (`parent`). The producer rule decides what follows from it (spec 20261216-200929-contract-provenance).
+     */
+    readonly producer?: Producer;
 }

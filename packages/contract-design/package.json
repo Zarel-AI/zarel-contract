@@ -1,6 +1,6 @@
 {
     "name": "@zarel-ai/contract-design",
-    "version": "0.2.0",
+    "version": "0.3.0",
     "description": "The zarel-contract-design skill (SKILL.md, references, validator), generated from the engine's source and published at the engine's version, so a repository that pins an engine version reads that version's language.",
     "license": "MIT",
     "author": {
@@ -39,8 +39,8 @@
     "devDependencies": {
         "@types/jest": "^30.0.0",
         "@types/node": "^24.19.4",
-        "@zarel-ai/contract": "^0.2.0",
-        "@zarel-ai/contract-validate": "^0.1.1",
+        "@zarel-ai/contract": "^0.3.0",
+        "@zarel-ai/contract-validate": "^0.2.0",
         "jest": "^30.2.0",
         "ts-jest": "^29.4.9",
         "tsx": "^4.22.3",

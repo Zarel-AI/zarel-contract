@@ -176,3 +176,15 @@ export function assemble<T>(pick: (module: FieldTypeModule) => T): Record<FieldT
 
 export { FIELD_TYPE_NAMES, meta };
 export type { FieldTypeName, FieldTypeModule };
+
+/**
+ * How many records a field of `type` reaches: a `referential` type stores one record's id (`one`) or a list of them
+ * (`many`, a JSON backing); any other type, or an unknown one, reaches none. What the expression kernel's `rootOf` is
+ * handed (`RecordReachOf`), so it learns which bases navigate from the field types and names none itself.
+ */
+export function recordReachOf(type: string): 'one' | 'many' | undefined {
+    if (!has(type)) return undefined;
+    const declared = meta(type);
+    if (!declared.referential) return undefined;
+    return declared.backing === 'json' ? 'many' : 'one';
+}

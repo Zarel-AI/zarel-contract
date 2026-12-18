@@ -56,15 +56,13 @@ export const ChannelTemplateVariableSchema = z
     .strict();
 export type ChannelTemplateVariable = z.infer<typeof ChannelTemplateVariableSchema>;
 
-/** What a provider files a template under, which it prices and approves by. Closed, and declared once. */
-export const CHANNEL_TEMPLATE_CATEGORIES = ['utility', 'marketing', 'authentication'] as const;
-
 export const ChannelTemplateSchema = z
     .object({
         id: KebabSlugSchema,
         version: z.number().int().min(1),
         body: z.string().min(1),
-        category: z.enum(CHANNEL_TEMPLATE_CATEGORIES).optional(),
+        /** What a provider files a template under. A slug: which values a channel's transport accepts is its descriptor's (`template_fields`), judged at publish. */
+        category: KebabSlugSchema.optional(),
         variables: uniqueNames<ChannelTemplateVariable>(z.array(ChannelTemplateVariableSchema), 'template variable', 'within a template').optional().default([]),
     })
     .strict();

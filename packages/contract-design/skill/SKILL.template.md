@@ -61,7 +61,6 @@ A contract has **21 top-level keys** (none required):
 spec_version: "1.0"          # major.minor, default "1.0"
 metadata:
   name: my-app               # the tenant's name (`-`, never `_`). Falls back to the JWT tenant when omitted.
-  version: "1.0"             # optional
   domain: "domain_name"      # optional, max 50 chars
 roles:                       # write the key on a `replace` publish, and for any role you grant to
   - name: user
@@ -75,6 +74,15 @@ Human-readable `label` / `description` text is **not** in the structural contrac
 sibling `<name>.i18n.<locale>.yaml` file (metadata, roles, entities, fields, actions,
 flows, events, and topic-refusal copy). The structural schemas are strict and **reject** inline
 `label` / `description` keys — omit them here and put display text in the i18n sibling.
+
+**A sidecar names only what the contract declares, in every locale.** What a contract carries and the
+engine would not use is refused, never ignored: a key for an entity, field, transition, check, flow, step,
+`on_completion` / `on_error` entry, identity upstream, channel template or `topic_refusals` key (only `_hard_fallback` and a
+declared hard-refusal category) the contract does not declare (a typo, or a resource renamed in the contract
+and not in the sidecar; "the contract" is the one the publish leaves in force, so a fragment may label what the tenant already stores), a sidecar that is of an unsupported locale or does not parse, and a body for a
+channel template in the canonical locale (that body is the template's own `body`), all refuse the publish,
+and `node scripts/validate.mjs <contract.yaml>` refuses them first, reading the `<name>.i18n.<locale>.yaml`
+files beside the contract and printing which locales it judged (a library call judges sidecars only when it is handed them). The tenant's owner role is the platform's, and so are its labels: a sidecar that labels it is refused, and `--owner-role <name>` makes the refusal say so. Rename a resource in its sidecars in the same change.
 
 **What people call an entity, besides its label, is its `aliases`**, in the same sibling, one list
 per locale — never in the structural contract, so no language leaks into it:
@@ -158,7 +166,14 @@ Field `type` is one of:
 - Computed fields: `compute: { expression, strategy: write|read, cache: true|false }`. A computed
   field must not be `required`, and computed expressions must not form cycles across entities. A
   `strategy: write` field reads only its own record: to read another record, declare it `read`. A
-  webhook's `payload.include` cannot name a `read` field. **A computed field must yield the type it
+  **policy the rules read** (a ratio, a limit, a score floor) is not a literal in an expression but a
+  field of a **single-record entity** (`records: { single: true }`), read by the entity's name in a
+  computed field, a check or a `rule_engine` condition: `requested_amount <= account.current_limit *
+  credit_policy.approval_ratio`. It is read as a referenced record is, `null` when the entity holds
+  none (guard it with `!= null`), and a change of it is a record write that changes the next verdict
+  with no publication. Its name must not also be a field of the declaring entity, and a `strategy:
+  write` field may not read it. A reader of a `read` field over it that may not read the entity
+  whole needs the field named in its grant's `fields`, as for a reference. A webhook's `payload.include` cannot name a `read` field. **A computed field must yield the type it
   declares**, or publish refuses it: `quantity * unit_price` over two `number`s is a `number`, so
   a `total` declared `currency` needs a `currency` operand (`money · number` is `money`), and
   `items.max(due_date)` over a `date` is a `date`. Nothing is compared when the declared type is
@@ -230,6 +245,17 @@ fields with literals, arithmetic and comparisons — no navigation, function cal
 compared only with `==`/`!=`, every condition a boolean (`units != 0`, not `units`); `sum`/`avg` only
 of a number or duration, `min`/`max` also of a date. `count` reads no value: its condition is the
 filter, the second argument (`apps@client.count(1, status == "active")`).
+
+A reverse aggregation may follow a **chain of stored references** after the `@`, when its rows reach
+the owner through their parents: `cash_accounts.withdrawn: withdrawal_requests@account.cash_account.sum(amount, status != 'rejected')`
+reads the withdrawals whose `account` is a payout account whose `cash_account` is this record, so
+a withdrawal carries no copy of its parent's `cash_account` and no check holds the copy to its parent.
+The first link is a field of the aggregated entity, each next one a field of the entity the link
+before references, and the last references the entity that holds the aggregation. Every link is a stored
+scalar `reference` (never computed, never `reference[]`, never `personal`), and there are at most **3**
+links; publish refuses a longer path, naming the limit. It is still one SQL aggregate, the same
+placement rules apply (a read-computed field, never a check), and the filter and a lookup's
+`<reference>.` root work as with one link.
 
 **TRIGGER POLARITY — the single most important thing to get right.** A check's `expression`
 describes the situation you are guarding AGAINST, and the `effect` fires when it is **TRUE**. Write
@@ -369,7 +395,10 @@ Use declared tenant roles only on config on-paths — no pseudo-roles.
   of any entity owned by someone else — what restoring or seeding needs),
   `import_tenant_data` (import a tenant snapshot at all), `read_checkpoints` (the
   chains' signed heads, never an event) and `read_coverage` (how many recorded
-  writes a chain attests). `assign_record_owner` and `import_tenant_data` are
+  writes a chain attests), and `answer_flow_callbacks` (answer a flow callback
+  of a run the caller did not start — the grant of the API key an external system
+  answers an `event_request` with; it reads nothing, which `view_flows` does).
+  `assign_record_owner`, `import_tenant_data` and `answer_flow_callbacks` are
   never a pseudo-role's; granting `read_checkpoints` or `read_coverage` to
   `public` is how a tenant publishes evidence a third party checks with no account.
 
@@ -468,7 +497,7 @@ that writes no field has nothing to guard.
 
 `llm` is the LLM **ENGINE** only: `services` is a non-empty array of LLM services (there
 is no scalar `provider`/`model`, and — per ADR-0133 — no nested `assistant`). Each service:
-`{ name, provider (anthropic|bedrock|gemini|openai), model, priority (lower = preferred), temperature?, max_tokens? }` (no root-level `llm.temperature` or `llm.max_tokens`). **API keys are never in the contract** — they come from
+`{ name, provider (a slug naming a provider the deployment installed; the validator cannot know which, so ask for the list), model, priority (lower = preferred), temperature?, max_tokens? }` (no root-level `llm.temperature` or `llm.max_tokens`). **API keys are never in the contract** — they come from
 environment/credentials.
 
 `treatment` is the baseline conversation **TREATMENT** (behavior + presentation), lifted
@@ -556,9 +585,9 @@ quotas:
 
 ### Conversation ceilings
 
-`quotas[]` also caps conversation per role, as a `caps:` list of `{ measure: turns|tokens,
+`quotas[]` also caps conversation per role, as a `caps:` list of `{ measure: turns|tokens|messages,
 scope: user|total, window: session|day|month, max }`. The metered combinations are turns/user/session,
-turns/user/day, turns/total/day, tokens/user/session|day|month and tokens/total/day|month; any other
+turns/user/day, turns/total/day, tokens/user/session|day|month, tokens/total/day|month and messages/total/day|month (the messages a `message` effect sends); any other
 is refused, and so is a duplicate. `scope: user` caps each actor and `scope: total` the whole class.
 The effective cap is the MAX over the actor's roles, and a role with no cap wins it, unless an entry
 says `enforcement: hard`. A hard entry's caps bind every actor holding the role, whatever else that actor
@@ -640,9 +669,9 @@ carry only declared keys. They are referenced by `schema_ref`.
 - `event_request` — `config.event_name`; optional `timeout_seconds`
 - `external_tool` — `config.tool` (`<namespace>.<tool>` of an `mcp_servers[].allowed_tools` entry) and `config.on_unknown` (a **step of the same flow that depends on the tool step**, never the calling step: where the run continues when the call may have left and its outcome is not known — nothing defaults it, and the tool step is never re-run). **Headless flows only**, over a server run `as: tenant`; the tool names `resolve_roles` (who settles an unknown outcome, a role a person can hold); every guard of the tool that asks a human names `approval.roles`; the event rule that starts the flow has an `as_role` holding `execute` on `mcp/<namespace>/<tool>`. The tool declares its answer as `outputs:` (`name`, `type`, `required`, `options` — same types as `inputs` but no `reference`), which a later step reads as `{{state.<output_key>.<name>}}`; the server's advertised `outputSchema` must say exactly that. For the third party's own idempotency, an input of type `string` may `binding: { kind: bind, from: call.idempotency_key }`: the key of one `(run, step)`, stable across retries. Worked example: `docs/plans/payments-examples/headless-external-tool.yaml`
 
-`flows` are deterministic multi-step workflows. `trigger.type` is `conversational`, `event`, or
-`manual`; a `conversational` trigger requires `intent` (a natural-language description of when to
-enter the flow) and may set `confidence_threshold` (0–1) and `entry_instruction`. `steps` form a
+`flows` are deterministic multi-step workflows. `trigger.type` is `conversational` or
+`headless`; a `conversational` trigger requires `intent` (a natural-language description of when to
+enter the flow) and may set `confidence_threshold` (0–1); `entry_instruction` no longer exists and is refused. `steps` form a
 DAG via `depends_on` (no cycles), each step names exactly one of a `capability` and an `action`, provides `input` (string→string
 map, templated), and optionally an `output_key`. Templates: `{{state.key}}`, `{{trigger.user_message}}`,
 `{{context.tenant_name}}`. Each `on_completion` entry requires a unique `name`. Its reply is not structural: it is the
@@ -711,7 +740,7 @@ trigger. Every rule needs a **unique** `name` (a dotted-slug identifier, `^[a-z]
 and a non-empty `do` list. `condition` (optional) is a rules-DSL boolean over the record's fields,
 evaluated fail-closed at the sink — when it does not evaluate true, the rule's effects don't fire.
 
-The triggers (`on` values), each with its own binding fields:
+The triggers (`on` values), each with its own binding fields (`record.due` and `system.event` are under *The rest of the language*):
 
 - `record.created` — `{ entity, actor_is? }`
 - `record.updated` — `{ entity, fields?, actor_is? }` (`fields: [...]` restricts firing to when one
@@ -747,7 +776,8 @@ Reference rules: `entity` / `field` / `flow` must name declared entities/fields/
 
 ### Effects (`do:`)
 
-`do` is an **ordered** list of typed effects — a discriminated union on `type`, with two forms:
+`do` is an **ordered** list of typed effects — a discriminated union on `type`, with **three** forms (`webhook`, `flow` and `message`; `message` is
+described under *The rest of the language*):
 
 - `webhook` — `{ type: webhook, emit, payload: { include: [<field>, ...] } }`. An outbound
   notification: `emit` is the event name and must be **unique across all rules**; `payload.include`
@@ -791,6 +821,233 @@ events:
           payload: { ticket_id: "{{record.id}}" }
 ```
 
+## The rest of the language
+
+Each section below is a root of the contract or a part of one that the sections above leave out. Every closed vocabulary
+(a `kind`, a `measure`, a trigger, an action) is listed with ALL its values, generated from the schema, in
+[`references/vocabularies.md`](references/vocabularies.md): look a value up there, and never conclude that a value is
+impossible from a list written in prose. The full reference is `docs/contract-reference/yaml_contract_reference.md` of the engine's
+repository, which a project that pins the engine as a package does not hold: `references/schema.json` and the validator are the
+authority it has.
+
+### Metadata `branding`
+
+`metadata.branding` is what the Desk shell and the sign-in pages show: `logo_url` (`https://` or a site-relative path),
+`accent_color` (`#RRGGBB`), `terms_url` and `privacy_url` (absolute `https://`).
+
+### Channels
+
+`channels[]` declares the surfaces a tenant accepts traffic on and sends messages through. `name` is a hyphen slug
+(`whatsapp`, not `whats_app`). `transport` names an adapter transport; **leave it out for a built-in surface** (`desk`, `cli`,
+`api`), whose transport is inferred. `audience` is `human` or `machine` (who is on the other end) and `modality` is `synchronous` or
+`asynchronous` (whether a reply is awaited). `templates[]` are the messages the tenant sends: `id` (hyphen slug), `version`
+(integer; **a version is immutable**, so a change of text is a new version), `body` (the text in the canonical locale, with
+`{{variable}}` markers), `variables` (a list of `{ name, example? }`, one for each marker) and an optional `category`. The text in another
+locale is a `channel_template` element of the locale sidecar, with the same variables. The fields a template must or may carry beyond these are
+its transport's, and publish refuses a template that omits or adds one; `node scripts/validate.mjs` refuses them first, against the descriptors of the transports the engine installs.
+`channels/credentials` is a separate authorizable section from `channels`: a grant on one confers nothing on the other.
+
+```yaml
+channels:
+  - name: whatsapp
+    transport: whatsapp
+    audience: human
+    modality: asynchronous
+    templates:
+      - id: appointment-reminder
+        version: 1
+        body: "Hi {{name}}, your appointment is at {{starts_at}}."
+        variables: [{ name: name }, { name: starts_at }]
+```
+
+### Schedules and the other events
+
+`schedules[]` are named cadences: `{ name, cron, timezone? }`. `cron` has **five** fields (minute, hour, day-of-month, month,
+day-of-week; each `*`, a number, `a-b`, `a,b` or a step `*/n`), with no seconds, no `@` macros and no names. `timezone` is an IANA zone,
+absent meaning the contract's root `timezone:`; with neither the document is refused. A cron that never fires, or whose slots come
+within five minutes of each other, is refused. A schedule does nothing by itself: a rule reacts to it with
+`on: system.event`, `event: schedule.fired`, `schedule: <name>` (its `{{event.<key>}}` payload keys are `schedule`, `slot`, `slot_local`, `timezone`,
+`missed`).
+
+The triggers (`on:`) the Events section lists as bindings are not all: besides them,
+
+- **`record.due`** — `{ entity, field, offset }` fires once per record at a time relative to one of its fields: `offset` is a **signed**
+  fixed-length ISO-8601 span (`-PT24H` is 24 hours before, `PT1H` or `+P1D` after, `PT0S` none; a month or a year has no fixed length),
+  and `field` a stored `datetime` or `date` (a `date` is due from its UTC midnight), never a `personal` or a read-strategy computed one. A
+  write that moves the field re-arms the rule; a moment already past when it is armed does not fire. A `flow` effect on it must declare
+  `as_role`, since a due moment has no actor.
+- **`system.event`** — `{ event }`, one of the platform's events, whose whole set is `events.rules[].event` in
+  [`references/vocabularies.md`](references/vocabularies.md). `flow.completed` and `flow.failed` also take `flow`, and `schedule.fired` takes
+  `schedule`. A `flow` effect on a `system.event` rule must declare `as_role`, as a slot has no actor.
+
+### The `message` effect
+
+A rule's `do:` has **three** effect types: `webhook`, `flow` and `message`. A `message` sends one message on a channel when a record
+event happens (only `record.*`, `record.due` and `state.transitioned` rules send one):
+
+```yaml
+events:
+  rules:
+    - name: appointment_reminder
+      on: record.due
+      entity: appointments
+      field: starts_at
+      offset: -PT24H
+      condition: "status == 'booked'"
+      do:
+        - type: message
+          as_role: notifier              # a role declared with assumable: true that holds `use` on channels/whatsapp
+          to: client.phone               # owner | role:<name> | <reference field>.<personal field with a phone/email format>
+          channel: whatsapp              # a declared channel on an adapter transport
+          template: appointment-reminder # a template that channel declares
+          variables:                     # one entry per variable the template declares, and no other
+            - { name: name, from: id }   # `from` names `id` or a field of the rule's entity
+            - { name: starts_at, from: starts_at }
+```
+
+`to` names a party or a field, **never an address**. A business requirement on whom to contact (an opt-out, a limit per window, the hours) is a
+`check` on the entity, never part of the message. What a transport allows is the adapter's outcome at send and never undoes the record.
+
+### Entities and fields: the rest of what they declare
+
+- `display_field` (on an entity, and on a `reference` field): the field a reference is labelled by; never a `personal` one.
+- `tool_hints: { when_to_use, when_not_to_use, prerequisites }` — guidance the LLM reads about the entity's tools, each a sentence.
+- `constraints.unique_where: '<condition>'` beside `unique: true` — a record claims its value only while the condition holds for it, so a
+  cancelled booking frees its slot: `constraints: { unique: true, unique_where: 'status != "cancelled"' }`.
+- `options_from: <entity>.fields` — an `enum` / `enum[]` field whose options are the NAMES of an entity's fields, derived at publish, in place of
+  an `options:` list: a field declares exactly one of the two.
+- **Personal data.** A field declared `personal: true` is sealed under the key of its data subject. One entity declares `data_subject: true`
+  (at most one); an entity whose records hold a subject's data names the `required` `reference` field to it as `subject_field`. A
+  `personal` field may only live on the subject entity or on one with a `subject_field`, and never carries `unique`, a `reference`, a state
+  machine, a sort or a `display_field`. Erasing a subject is the system action `erase_subject`.
+
+```yaml
+entities:
+  - name: clients
+    data_subject: true
+    display_field: name
+    fields:
+      - { name: name, type: string, required: true }
+      - { name: phone, type: string, personal: true, constraints: { format: phone } }
+  - name: appointments
+    subject_field: client
+    fields:
+      - { name: client, type: reference, references: clients, required: true }
+```
+
+### Payments
+
+`payments.services[]` are the tenant's own accounts with an installed provider: `{ name, provider, currency, modes, checkout_lifetime_minutes? }`.
+`modes` is a list of `one_time` and `recurring`, `currency` the one ISO 4217 code it charges in, and `checkout_lifetime_minutes` (30–1440,
+default 60) how long a checkout stays payable. A payment is **a state transition that opens an operation**, written as `opens` on the transition
+(`operation`, `with`, `outcomes`):
+
+- `operation: payments.checkout` — `with: { service, amount, payer }` (or `lines`), where `amount` names a `currency` field of the record and `payer`
+  `owner` or a declared role; or **`lines: { from, description, quantity, unit_amount }`**, each naming a field of the line records (`from` a `reference[]` field
+  of the record, or `<entity>@<reference field>`), `quantity` a `number` and `unit_amount` a `currency`. `outcomes` maps `succeeded`, `failed` and `expired` to a state.
+- `operation: payments.refund` — `with: { service, amount }` where `amount` is a block `{ kind: full }`, `{ kind: from, from: <currency field> }` or
+  `{ kind: lines, lines: {…} }`; `outcomes` maps `refunded`, `partially_refunded` and `failed`. It needs a `check` with `approved_by: actor` (or `others`) on its transition.
+
+The transitions out of the waiting state (one per outcome) and the grants of the role `payments` are **derived: write neither**. A checkout also needs a
+confirmed refund transition out of the state it enters. Amounts are always `currency` fields, never literals.
+
+```yaml
+payments:
+  services:
+    - { name: cobros, provider: acme, currency: USD, modes: [one_time], checkout_lifetime_minutes: 90 }
+entities:
+  - name: orders
+    fields:
+      - { name: total, type: currency, config: { default_currency: USD } }
+      - name: status
+        type: enum
+        options: [cart, awaiting_payment, paid, payment_failed, refunding_charge, refunded]
+        default: cart
+        transitions:
+          - name: cart->awaiting_payment
+            opens:
+              operation: payments.checkout
+              with: { service: cobros, amount: total, payer: owner }
+              outcomes: { succeeded: { to: paid }, failed: { to: payment_failed }, expired: { to: payment_failed } }
+          - name: awaiting_payment->refunding_charge
+            opens:
+              operation: payments.refund
+              with: { service: cobros, amount: { kind: full } }
+              outcomes: { refunded: { to: refunded }, failed: { to: awaiting_payment } }
+    checks:
+      - name: confirm_refund
+        on: [{ kind: transition, transition: status.awaiting_payment->refunding_charge }]
+        approved_by: actor
+        message: confirm_refund
+```
+
+### External MCP servers
+
+`mcp_servers[]` (at most 20) declare external Model Context Protocol servers whose tools the LLM may call: `namespace` (prefixes every tool), `transport`
+(`http` or `stdio`), `url` (required for `http`), `auth`, `allowed_tools` (the **closed** set of tools, 1–100; there is no "allow everything"), `trust_level`
+(`trusted`, `advisory` — the default — or `untrusted`: the prompt guidance the LLM gets about the server's output), `timeout_ms` (100–120000, default 30000) and `retry: { max_attempts: 0–5, backoff_ms: 0–10000 }`.
+
+- `auth: { as: tenant, type: bearer }` — the contract never names the credential; the tenant stores the token for the namespace through the runtime.
+  `auth: { as: person, type: authorization_code, registration: metadata_document | pre_registered }` and `{ as: person, type: token_exchange }` act as the
+  signed-in person, each with optional `scopes`.
+- A tool's `inputs[]` are `{ name, type, required?, options?, binding? }`. A `reference` input also names `references` (the entity) and **`send`**,
+  the field of the record that is sent in place of its id; the model never writes an id.
+- Who may call a tool is not a field of the tool: it is the `execute` action on `mcp/<namespace>/<tool>` in `authorization`.
+
+```yaml
+mcp_servers:
+  - namespace: crm
+    transport: http
+    url: https://crm.example.com/mcp
+    auth: { as: tenant, type: bearer }
+    trust_level: advisory
+    timeout_ms: 10000
+    retry: { max_attempts: 2, backoff_ms: 500 }
+    allowed_tools:
+      - name: find_contact
+        inputs:
+          - { name: client, type: reference, references: clients, send: name, required: true }
+```
+
+### Identity
+
+`identity` declares how people sign in and recover access; it is one root, so a publish states both parts whole.
+`recovery.methods` lists the kinds of recovery offered (`email`; each at most once). `upstreams[]` are identity providers a person may sign in
+through: `{ name, kind, … }` with `kind` `google`, `microsoft` (with the lower-case GUID `directory`) or `oidc` (with an https `issuer`), and an optional
+`link_by_verified_email: <field>`, a unique `string` field of `users` whose value is matched to the email the provider reports as verified. The client id and
+secret are never in the contract, and the button's label is a locale sidecar's (`identity.upstreams.<name>.label`).
+
+```yaml
+identity:
+  recovery: { methods: [email] }
+  upstreams:
+    - { name: google, kind: google, link_by_verified_email: email }
+    - { name: partner, kind: oidc, issuer: https://login.partner.example }
+```
+
+### Grants: `conditions`, `locales` and the system actions
+
+On a grant, the qualifier `locales` (`{ kind: all }` or `{ kind: only, only: [es] }`) says which locale sidecars a `labels` `update` may write, and `conditions` is a
+map of keys from a closed vocabulary (today `llm_providers` and `embedding_providers`) that only a `system` grant takes: a records grant refuses it, and so does any key
+the root does not admit. The `system` actions beyond `view_traces`, `view_flows`, `manage_credentials` and `manage_role_assignments` are each a gate on one runtime surface: `erase_subject`
+(destroys a data subject's key, which nothing undoes), `promote_contract` (asks for the attested contract of a tenant that granted this one a copy, to publish it here),
+`issue_credential_codes` (sets another person's password), `retry_payment_outcome` (runs a refused payment outcome again), `answer_flow_callbacks` (answers an
+`event_request`'s callback, and reads none), `view_payment_issues` and
+`view_channel_directives` (read the payment issues and the channel egress outbox). `sync`, unlike them, is an action of a `records/<entity>` grant: the integration that
+writes a synced entity (`records: { writer: sync, … }`) holds it. The full list is `authorization[].grants[].actions[].<key>` in [`references/vocabularies.md`](references/vocabularies.md).
+
+### Conversation: `messages` ceilings, `embedding_service` and `rails`
+
+A `quotas[].caps[]` `measure` is `turns`, `tokens` or `messages` (the messages a reaction's `message` effect sends: only `scope: total`, `window: day | month`).
+`treatment.topic_scope.embedding_service` names the `embeddings.services[]` entry a gate with `strategy: embedding_similarity` embeds with; it is required there.
+`treatment.rails` holds `coercion` (`enforce_machine_format`, `enforce_email_envelope`) and `safety` (`require_structured_for_machine_audience`), booleans that fix the format of
+a reply to a `machine` audience or an email.
+
+### Flows: `context_data`
+
+An `on_completion` entry may carry `context_data`, a free-form map of string keys to string values stored with the entry. Its keys are data, not names of
+contract elements, and the engine documents no reader of it: leave it out unless a template of the engine you are copying carries one.
+
 ## Validating a contract
 
 The skill ships a **local, offline validator** — a self-contained bundle of the same parser +
@@ -823,7 +1080,8 @@ that validates can still be refused for them, one refusal per `contract spec app
 - **The `payments` role, and the entities the payments capability adds (`payment_transactions`, …), are
   contributed by the platform.** Never declare them: the validator refuses a document that does, and
   grants to the `payments` role are written against a role you do not declare.
-- **A `payments.services[].provider` names a provider the deployment has installed.** The validator cannot
+- **A channel template's `category` is a value its channel's transport accepts, and only a transport that takes one accepts one.** The language names no value: a publish refuses a missing required category, a value the transport does not accept (naming the accepted ones) and a category on a transport that takes none. Ask which transport's templates you are writing.
+- **A `payments.services[].provider`, `llm.services[].provider` and `embeddings.services[].provider` name a provider the deployment has installed.** The validator cannot
   know which: a development stack installs `fake`; production installs the real providers its operator lists.
   Ask for the list rather than inventing an id. Each service also states the `currency` it charges, and a
   field it charges holds that currency (`constraints.currency_codes`).

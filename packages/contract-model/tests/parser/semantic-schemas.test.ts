@@ -179,4 +179,12 @@ entities:
         const result = ContractSemanticSchema.safeParse(input);
         expect(result.success).toBe(true);
     });
+
+    it('labels each identity upstream\'s sign-in button under identity.upstreams, and a block without its label is refused', () => {
+        expect(ContractSemanticSchema.safeParse({ identity: { upstreams: { google: { label: 'Google' } } } }).success).toBe(true);
+        expect(ContractSemanticSchema.safeParse({ identity: { upstreams: { google: {} } } }).success).toBe(false);
+        expect(ContractSemanticSchema.safeParse({ identity: { upstreams: { google: { label: '  ' } } } }).success).toBe(false);
+        expect(ContractSemanticSchema.safeParse({ identity: { upstreams: { google: { label: 'Google', description: 'x' } } } }).success).toBe(false);
+        expect(ContractSemanticSchema.safeParse({ identity: { recovery: {} } }).success).toBe(false);
+    });
 });
