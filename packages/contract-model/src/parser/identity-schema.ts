@@ -7,9 +7,10 @@
  * each an OpenID Connect issuer, by its kind — `google` and `microsoft` are presets whose issuer the
  * platform knows (Microsoft's from the one directory the tenant names; its multi-tenant directories are
  * refused, because any account of any organization would then sign in), `oidc` names its issuer. The
- * declaration carries the client id and the display name; the client secret is the tenant's encrypted
- * secret, stored through the credential route and bound to the issuer declared when it was written —
- * never written here. `link_by_verified_email` opts the upstream into linking an identity to the one
+ * declaration names the provider and nothing the tenant registered there: the client, its id and its
+ * secret together, is the tenant's registration, one encrypted credential stored through the credential
+ * route and bound to the issuer declared when it was written — never written here, so a copy of the
+ * contract into another environment carries none (FR-012). `link_by_verified_email` opts the upstream into linking an identity to the one
  * person who holds its verified email in that `users` field, which publish holds to a unique string
  * field. The name `zarel` is the installation's own upstream, configured rather than declared.
  *
@@ -88,20 +89,14 @@ const IssuerSchema = z.string().max(2048).superRefine((issuer, ctx) => {
     if (url.username !== '' || url.password !== '') ctx.addIssue({ code: 'custom', message: 'must carry no user information' });
 });
 
-/** The display name a sign-in page shows ("Continuar con …"), in every language the platform speaks. */
-const UpstreamLabelSchema = z.object({
-    es: z.string().trim().min(1).max(64),
-    en: z.string().trim().min(1).max(64),
-}).strict();
-
 const UpstreamNameSchema = SlugSchema.refine((name) => name !== RESERVED_UPSTREAM_NAME, {
     message: `'${RESERVED_UPSTREAM_NAME}' is reserved for the installation's own upstream`,
 });
 
 const upstreamCommon = {
     name: UpstreamNameSchema,
-    client_id: z.string().min(1).max(255),
-    label: UpstreamLabelSchema,
+    // No `label`: the name a sign-in page shows ("Continuar con …") is a word a person reads, so it is the
+    // semantic plane's, in each locale's sidecar (`identity.upstreams.<name>.label`), like every other label.
     // A REFERENCE to a `users` field takes the field-name schema; that the field is unique and a
     // string is judged at publish, against the contract the tenant will hold.
     link_by_verified_email: FieldNameSchema.optional(),

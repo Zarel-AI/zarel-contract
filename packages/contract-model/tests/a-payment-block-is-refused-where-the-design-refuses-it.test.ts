@@ -10,10 +10,10 @@
  * fails if its refusal is removed.
  */
 import { parse, stringify } from 'yaml';
-import { SystemContractSchema, normalizeContract } from '../src/parser/contract-schema';
+import { SystemContractSchema } from '../src/parser/contract-schema';
 import { paymentTransitionViolations } from '../src/parser/payment-transition-validators';
 import { opensOf } from '../src/parser/payment-transition-schemas';
-import { authoredOperationViolations, derivedEdgeNames } from '../src/parser/derive-operation-edges';
+import { authoredOperationViolations, deriveOperationEdges, derivedEdgeNames } from '../src/parser/derive-operation-edges';
 
 /** A cart paid once and refundable: design §4.2. The transitions out of each waiting state are derived, so none is written. */
 const CLEAN = `
@@ -175,7 +175,7 @@ function messagesOf(edit: (doc: Doc) => void): string[] {
     const result = SystemContractSchema.safeParse(parse(stringify(withGrants(doc))));
     if (!result.success) return result.error.issues.map((i) => i.message);
     const authored = authoredOperationViolations(result.data);
-    return authored.length > 0 ? authored : paymentTransitionViolations(normalizeContract(result.data));
+    return authored.length > 0 ? authored : paymentTransitionViolations(deriveOperationEdges(result.data));
 }
 
 describe('an `opens` is refused where design §4.4 refuses it', () => {
@@ -188,11 +188,11 @@ describe('an `opens` is refused where design §4.4 refuses it', () => {
         delete doc.payments;
         withGrants(doc);
         expect(SystemContractSchema.safeParse(doc).success).toBe(true);
-        expect(paymentTransitionViolations(normalizeContract(SystemContractSchema.parse(doc))).join('\n')).toMatch(/`cobros` is no service of `payments.services\[\]`/);
+        expect(paymentTransitionViolations(deriveOperationEdges(SystemContractSchema.parse(doc))).join('\n')).toMatch(/`cobros` is no service of `payments.services\[\]`/);
     });
 
     it('derives the transitions out of a waiting state and the role that takes them, and an author wrote neither', () => {
-        const contract = normalizeContract(SystemContractSchema.parse(parse(stringify(withGrants(parse(CLEAN) as Doc)))));
+        const contract = deriveOperationEdges(SystemContractSchema.parse(parse(stringify(withGrants(parse(CLEAN) as Doc)))));
         const status = contract.entities.find((e) => e.name === 'orders')!.fields.find((f) => f.name === 'status')!;
         expect([...derivedEdgeNames(status)].sort()).toEqual([
             'awaiting_payment->payment_failed', 'awaiting_payment->paid', 'awaiting_payment->cancelled', 'refunding->paid', 'refunding->refunded', 'refunding_charge->awaiting_payment', 'refunding_charge->refunded',

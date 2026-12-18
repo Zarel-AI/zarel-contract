@@ -27,7 +27,7 @@ import { isPersonNameField } from '@zarel-ai/core';
 import { ACTOR_BASE, type AggregationFunction, type AggregationNode, type ExpressionAST } from '@zarel-ai/expression-core';
 import { all, codedAggregateSqlOf } from '@zarel-ai/contract-model/field-types';
 import type { ValidatableEntity } from './expression-validator.js';
-import { resolveAggregationSource } from './aggregation-target.js';
+import { resolveAggregationSource, resolveBackChain, type BackLinkRefusal } from './aggregation-target.js';
 import { buildTypeScope } from './type-scope.js';
 import { inferExpressionType, isCodedMagnitudeType, type ExpressionType, type TypeScope } from './type-inference.js';
 
@@ -36,11 +36,22 @@ export type AggregationRows =
     /** The owner's `reference[]` field holds the target ids. */
     | { readonly kind: 'forward'; readonly collectionField: string }
     /**
-     * The target rows point back at the owner through `backRef`, a single `reference` of theirs to
-     * `pointsAt` — the entity the owner is, which the rows that point back are indexed under
-     * (`runtime."records/references"`).
+     * The target rows point back at the owner through `links`: a single stored `reference` of theirs, and
+     * from the record it names one more each, until the last names the owner.
      */
-    | { readonly kind: 'reverse'; readonly backRef: string; readonly pointsAt: string };
+    | { readonly kind: 'reverse'; readonly links: readonly [ReverseLink, ...ReverseLink[]] };
+
+/**
+ * One link of a reverse aggregation's path: `field` of the entity `source`, a stored `reference` to
+ * `pointsAt`. The first link's `source` is the aggregated entity, each next one's the entity the link
+ * before points at, and the last link's `pointsAt` is the owner — the entity its rows are indexed under
+ * (`runtime."records/references"`).
+ */
+export interface ReverseLink {
+    readonly source: string;
+    readonly field: string;
+    readonly pointsAt: string;
+}
 
 /** A shape SQL can compute, but only the expression engine computes correctly. */
 export type EngineOnlyOperand =
@@ -90,16 +101,18 @@ export type AggregationPushRefusal =
      */
     | { readonly kind: 'beyond-the-row'; readonly node: ExpressionAST; readonly reason: string }
     /**
-     * A reverse aggregation whose `backRef` is no stored single `reference` of the aggregated entity:
-     * SQL finds the rows that point back by the references records store, so a field that is not one
-     * (`not-a-reference`), a reference that names no entity (`names-no-entity`), one computed when a
-     * record is read and never stored (`not-stored`), or one sealed outside `data` (`sealed`,
-     * ADR-0153 D1) would find none.
+     * A reverse aggregation with a link of its `backRef` path that is no stored single `reference` of
+     * the entity it is read from: SQL finds the rows that point back by the references records store, so
+     * a field that is not one (`not-a-reference`), a reference that names no entity (`names-no-entity`)
+     * or an entity the contract lacks (`unknown-entity`, only where another link follows), one computed
+     * when a record is read and never stored (`not-stored`), or one sealed outside `data` (`sealed`,
+     * ADR-0153 D1) would find none. `backRef` is that link and `entity` the entity it is read from.
      */
     | {
         readonly kind: 'no-back-reference';
         readonly backRef: string;
-        readonly reason: 'not-a-reference' | 'names-no-entity' | 'not-stored' | 'sealed';
+        readonly entity: string;
+        readonly reason: BackLinkRefusal;
     }
     /** An operation whose SQL answer would differ from the engine's — see {@link SqlDivergence}. */
     | {
@@ -260,14 +273,9 @@ export function decideAggregationPush(
     const { target } = source;
     let rows: AggregationRows;
     if (source.kind === 'reverse') {
-        const back = target.fields.find(f => f.name === source.backRef);
-        const noBack = (reason: Extract<AggregationPushRefusal, { kind: 'no-back-reference' }>['reason']): AggregationPushDecision =>
-            refused({ kind: 'no-back-reference', backRef: source.backRef, reason });
-        if (back === undefined || back.type !== 'reference') return noBack('not-a-reference');
-        if (back.references === undefined) return noBack('names-no-entity');
-        if (back.compute?.strategy === 'read') return noBack('not-stored');
-        if (back.personal === true) return noBack('sealed');
-        rows = { kind: 'reverse', backRef: source.backRef, pointsAt: back.references };
+        const chain = resolveBackChain(target, source.backRef, allEntities);
+        if (chain.kind === 'refused') return refused({ kind: 'no-back-reference', backRef: chain.field, entity: chain.source.name, reason: chain.reason });
+        rows = { kind: 'reverse', links: chain.links.map((l) => ({ source: l.source.name, field: l.field.name, pointsAt: l.pointsAt })) as [ReverseLink, ...ReverseLink[]] };
     } else {
         rows = { kind: 'forward', collectionField: source.field.name };
     }
@@ -671,24 +679,27 @@ export function explainAggregationPushRefusal(refusal: AggregationPushRefusal, c
     case 'beyond-the-row':
         return `its '${operandText(refusal.node)}' cannot be read by SQL: ${refusal.reason}`;
     case 'no-back-reference':
-        return explainNoBackReference(refusal, collection);
+        return explainNoBackReference(refusal);
     }
 }
 
-/** Why the rows pointing back through `backRef` cannot be found: none of them stores a reference through it. */
-function explainNoBackReference(refusal: Extract<AggregationPushRefusal, { kind: 'no-back-reference' }>, collection: string): string {
+/** Why the rows pointing back through a link of `backRef` cannot be found: none of them stores a reference through it. */
+function explainNoBackReference(refusal: Extract<AggregationPushRefusal, { kind: 'no-back-reference' }>): string {
     const back = `'${refusal.backRef}'`;
+    const entity = `'${refusal.entity}'`;
     switch (refusal.reason) {
     case 'not-a-reference':
-        return `${back} is not a single reference field of '${collection}': the rows that point back are found by the `
-            + `reference they store. Name a \`reference\` field of '${collection}'`;
+        return `${back} is not a single reference field of ${entity}: the rows that point back are found by the `
+            + `reference they store. Name a \`reference\` field of ${entity} (a path follows only stored scalar references)`;
     case 'names-no-entity':
-        return `${back} is a reference field of '${collection}' that names no entity: declare the entity it references`;
+        return `${back} is a reference field of ${entity} that names no entity: declare the entity it references`;
+    case 'unknown-entity':
+        return `${back} is a reference field of ${entity} that names an entity the contract does not declare, so the path cannot go on from it`;
     case 'not-stored':
-        return `${back} is a read-strategy computed field of '${collection}': it is computed when a record is read and never `
+        return `${back} is a read-strategy computed field of ${entity}: it is computed when a record is read and never `
             + 'stored, so no stored reference points back through it. Declare it `strategy: write`, or point back through a stored reference';
     case 'sealed':
-        return `${back} is a personal field of '${collection}': its value is sealed outside \`data\`, so no stored `
+        return `${back} is a personal field of ${entity}: its value is sealed outside \`data\`, so no stored `
             + 'reference points back through it. Point back through a reference that is not personal';
     }
 }

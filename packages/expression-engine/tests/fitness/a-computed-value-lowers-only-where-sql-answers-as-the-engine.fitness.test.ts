@@ -97,7 +97,7 @@ describe('a read field that computes is lowered where SQL answers as the engine'
     });
 
     it('a reverse count, with and without a filter, as a correlated aggregate', () => {
-        expect(lowering('order_count')).toMatchObject({ kind: 'computed', value: { op: 'aggregate', target: 'orders', rows: { kind: 'reverse', backRef: 'holding' } } });
+        expect(lowering('order_count')).toMatchObject({ kind: 'computed', value: { op: 'aggregate', target: 'orders', rows: { kind: 'reverse', links: [{ field: 'holding' }] } } });
         expect(lowering('active_order_count')).toMatchObject({ kind: 'computed', value: { op: 'aggregate', aggregate: { fn: 'count', filter: { op: 'same' } } } });
     });
 });

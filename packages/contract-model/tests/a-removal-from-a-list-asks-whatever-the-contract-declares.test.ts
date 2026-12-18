@@ -6,34 +6,40 @@
  */
 
 import { validateHeadlessFlowConfirms } from '../src/parser/contract-validator-headless-confirm';
-import { fieldOfRemovalConsent, removalConsentChecksOf } from '../src/parser/removal-consent';
+import { listGuardedBy, listsLeftToTheDefault, removalConsentChecksOf } from '../src/parser/removal-consent';
 import type { CheckTrigger } from '../src/domain/types/schema';
 import type { FlowShape } from '../src/parser/contract-validator-flow';
 
 const namesOf = (checks: ReadonlyArray<{ readonly name: string }>): readonly string[] => checks.map((check) => check.name);
 
 describe('the default of each list field', () => {
-    it('asks every role that may update, on update, by removal and not by inequality', () => {
+    it('asks every role that may update, on an update of the list, by removal and not by inequality, marked derived', () => {
         expect(removalConsentChecksOf({}, ['items'])).toEqual([{
             name: '_removal_from_items',
-            on: ['update'],
+            on: [{ update: ['items'] }],
             expression: 'removes(persisted.items, items)',
             approved_by: 'actor',
             message: 'removal_from_items',
+            producer: 'derived',
         }]);
     });
 
-    it('takes a name no contract can declare, and reads its field back from it', () => {
-        expect(fieldOfRemovalConsent('_removal_from_items')).toBe('items');
-        expect(fieldOfRemovalConsent('removal_from_items')).toBeUndefined();
+    it('reads its list back from its trigger, and from no check the loader did not derive, whatever its name', () => {
+        const [consent] = removalConsentChecksOf({}, ['items']);
+        expect(consent === undefined ? undefined : listGuardedBy(consent)).toBe('items');
+        expect(listGuardedBy({ on: [{ update: ['items'] }] })).toBeUndefined();
+    });
+
+    it('is not replaced by a consent already derived, so a composed contract still leaves the list to it', () => {
+        expect(listsLeftToTheDefault({ checks: removalConsentChecksOf({}, ['items']) }, ['items'])).toEqual(['items']);
     });
 
     it('asks one check per field, each by its own name', () => {
         expect(namesOf(removalConsentChecksOf({}, ['items', 'archived']))).toEqual(['_removal_from_items', '_removal_from_archived']);
     });
 
-    it('is none for a synced entity, which only its door writes', () => {
-        expect(removalConsentChecksOf({ sync: { key: 'k', source: 's' } }, ['items'])).toEqual([]);
+    it.each(['sync', 'data_file', 'capability'] as const)('is none for an entity %s writes, which asks nobody', (writer) => {
+        expect(removalConsentChecksOf({ records: { writer, ...(writer === 'sync' ? { sync: { key: 'k', source: 's' } } : {}) } }, ['items'])).toEqual([]);
     });
 });
 

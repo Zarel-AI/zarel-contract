@@ -54,7 +54,7 @@ const ENTITY = {
 function reserialize(yaml: string): string {
     const parsed = ContractParser.parse(yaml);
     const agentSurface = { llm: parsed.llm } as unknown as AgentSurfaceConfig;
-    return EntitySerializer.toYAML(ENTITY, { name: 'test-tenant-a', version: '1.0' }, undefined, agentSurface, undefined, parsed.roles ?? []);
+    return EntitySerializer.toYAML(ENTITY, { name: 'test-tenant-a' }, undefined, agentSurface, undefined, parsed.roles ?? []);
 }
 
 const capsOf = (yaml: string, service: string): unknown => ContractParser.parse(yaml).llm?.services?.find((s) => s.name === service)?.caps;

@@ -1,5 +1,7 @@
 
 
+import type { Producer } from '../domain/provenance/producer-rule.js';
+
 /**
  * A table holding rows that are PART of a declaration rather than declarations of
  * their own — a field of an entity, a template of a channel.
@@ -52,10 +54,10 @@ interface DeclarationKindBase {
     /** The table the kind's values live in, schema-qualified. */
     readonly table: string;
     /**
-     * Rows that INHERIT this kind's ownership and carry no discriminator of their own.
+     * Rows that INHERIT this kind's producer and carry no `producer` of their own.
      *
      * A child is only ever reachable through a parent row that already answers "whose
-     * is this?", so an `is_system` column here would be a second answer to a settled
+     * is this?", so a `producer` column here would be a second answer to a settled
      * question — and a second answer that can disagree. (Ownership is
      * whole per declaration, so a tenant never extends a contributed one.)
      *
@@ -83,49 +85,20 @@ interface DeclarationKindBase {
      */
     readonly dependsOn: readonly string[];
     /**
-     * WHICH system layer a bundle speaks for in this kind's system-owned rows, or `null` for none.
+     * The producers a row of this kind's table may hold, for a table that carries a `producer` column — absent
+     * for a table every row of which is the tenant's.
      *
-     * Two facts used to share one boolean (`contributed`), and a ruling split
-     * them by making the platform a second system writer: `za_is_system_writer()` is
-     * `current_user IN ('zarel_capability', 'zarel_platform')`.
+     * The one source of which tables carry the column: the DDL's column CHECK, its insert and freeze triggers and
+     * its RESTRICTIVE policies are rendered from it (`gen:producer-ddl`), and what each producer may do is the
+     * producer rule (`domain/provenance/producer-rule.ts`). A kind whose rows a capability may produce is one a
+     * bundle may contribute (`contributableKinds()`).
      *
-     * `'capability'` — **a bundle NAMES the declaration**, identically for every tenant.
-     *   This is the load-bearing half, and it is not a synonym for "the product's":
-     *   `ContributedNameRepository.reconcile` treats a contributed row no bundle names
-     *   as WITHDRAWN and refuses, and `contributedDeclarationRefusals` REFUSES any
-     *   declaration of this kind from a tenant's document when the name is in the
-     *   contributed set. Both derive their kind set from `CONTRIBUTABLE_KINDS`, which is
-     *   this value's census, and both read the contributed rows through
-     *   `contributedRowsOf`, so both rest on "a contributed name is a bundle name".
-     *
-     * `null` — no system layer writes this kind; every row is the tenant's.
-     *
-     * The platform's own rows are not a value here. They are the plan envelope, derived PER
-     * TENANT and per plan, which no bundle can ever name, and they live on a kind a bundle
-     * contributes too (`role`), so they are told apart by a mark of their own:
-     * `platformMark`.
-     *
-     * The predecessor flag (`layerable`) asked "COULD a capability contribute this?" and
-     * 23 of 23 kinds answered yes, which is how the discriminator column landed on
-     * seventeen tables while eight held zero contributed rows. Both successors ask a
-     * measured question instead, so each set tracks reality and shrinks when it does.
+     * Only `layered-table` kinds carry one: a `resolved` kind's system half is never stored, so a column there
+     * would mark nothing. The set is measured, not predicted: an earlier flag ("COULD a capability contribute
+     * this?") answered yes for 23 of 23 kinds, which is how a discriminator column landed on seventeen tables
+     * while eight held nothing but the tenant's.
      */
-    readonly systemLayer: 'capability' | null;
-    /**
-     * The column marking the rows the PLATFORM writes on this kind, beside the ones a bundle
-     * contributes — absent where the platform writes none.
-     *
-     * Only `role` has one: the owner's role is the plan envelope (the owner role always equals
-     * it), which `zarel_platform` writes `is_system` and `is_owner`, while a capability contributes
-     * roles (`payments`) that are `is_system` and not `is_owner`. `is_system` alone answers "a
-     * system layer owns this row", which keeps the REPLACE wipe off both; it does not say whose.
-     * So a reader of the CONTRIBUTED rows excludes the marked ones (`contributedRowsOf`), or it
-     * reports the owner's role WITHDRAWN for every tenant and strips it from every document.
-     *
-     * The plan-layer tables the owner envelope census counts are this kind's and the kinds that
-     * inherit its layer (`inheritsSystemFrom`).
-     */
-    readonly platformMark?: 'is_owner';
+    readonly producers?: readonly Producer[];
     /**
      * How a removed row of this kind leaves. Absent: it is TOMBSTONED — `softDelete`
      * stamps `deleted_at`, and a re-declaration of its key resurrects it. `'physical'`: the table
@@ -146,7 +119,7 @@ interface DeclarationKindBase {
      */
     readonly referencedAs?: string;
     /**
-     * This kind's rows take their layer from a parent row of ANOTHER kind.
+     * This kind's rows take their producer from a parent row of ANOTHER kind.
      *
      * Distinct from `childTables`, and the distinction is what the reset turns on.
      * A child table is part of its parent's declaration and is reached only THROUGH it,
@@ -157,17 +130,16 @@ interface DeclarationKindBase {
      * the wipe deletes them unconditionally, leaving the owner role standing with an
      * empty envelope: the lockout this field exists to refuse.
      *
-     * The layer is inherited rather than stored: a second `is_system`
-     * column here would be a second answer to a question `contract.roles` already
-     * answers, and two answers can disagree. Enumerating the tables in the reset
-     * instead is the kind of hand-maintained list this catalog exists to replace.
+     * The producer is inherited rather than stored: a second `producer` column here would be a second answer to
+     * a question the parent row already answers, and two answers can disagree. The DDL's parent policies are
+     * rendered from this field, as they are from `childTables`.
      *
      * `when` narrows a POLYMORPHIC table to the rows that actually name the parent.
      * `semantics/labels` is keyed by `(element_type, element_name)`, so without it a
      * tenant entity named `admin` would inherit the owner role's answer.
      */
-    readonly inheritsSystemFrom?: {
-        /** The kind whose row answers "whose is this?". */
+    readonly producerFrom?: {
+        /** The kind whose row answers "who produced this?". */
         readonly kind: string;
         /** This table's column holding the parent declaration's name. */
         readonly column: string;
@@ -244,7 +216,7 @@ export const DECLARATION_KINDS: readonly DeclarationKind[] = [
         ],
         identity: TENANT_NAMED,
         dependsOn: [],
-        systemLayer: 'capability',
+        producers: ['tenant', 'capability'],
     },
     {
         kind: 'channel',
@@ -256,7 +228,7 @@ export const DECLARATION_KINDS: readonly DeclarationKind[] = [
         ],
         identity: TENANT_NAMED,
         dependsOn: [],
-        systemLayer: 'capability',
+        producers: ['tenant', 'capability'],
     },
     {
         // FOUR FK dependents — `runtime.secrets` RESTRICT among them — which
@@ -273,7 +245,8 @@ export const DECLARATION_KINDS: readonly DeclarationKind[] = [
         dependsOn: [],
         // Its policy table names the service it grants in `name`, not `llm_service_name`.
         referencedAs: 'name',
-        systemLayer: null,
+        // A parent lends a service (its `trial`) through the parent's door; every other row is the tenant's.
+        producers: ['tenant', 'parent'],
         ownsSecrets: true,
     },
     {
@@ -288,7 +261,6 @@ export const DECLARATION_KINDS: readonly DeclarationKind[] = [
         childTables: [],
         identity: TENANT_NAMED,
         dependsOn: [],
-        systemLayer: null,
         ownsSecrets: true,
     },
     {
@@ -308,11 +280,10 @@ export const DECLARATION_KINDS: readonly DeclarationKind[] = [
         // (the grant census). No bundle can name it, since it is per tenant and per plan.
         //
         // A capability contributes roles too (`payments`), identically for every tenant,
-        // so this kind is `'capability'`, and the owner's row is told apart by `platformMark`:
-        // without it the materializer would report the owner's role WITHDRAWN for every tenant
-        // and the import seam would strip it from every document.
-        systemLayer: 'capability',
-        platformMark: 'is_owner',
+        // so a role row may be the tenant's, a capability's, or the platform's (the owner's): without
+        // the third the materializer would report the owner's role WITHDRAWN for every tenant and the
+        // import seam would strip it from every document.
+        producers: ['tenant', 'capability', 'platform'],
     },
     {
         // Which channels a treatment profile applies to. Keyed by
@@ -329,7 +300,6 @@ export const DECLARATION_KINDS: readonly DeclarationKind[] = [
         childTables: [],
         identity: ['tenant_name', 'channel_name'],
         dependsOn: ['channel'],
-        systemLayer: null,
         lifecycle: 'physical',
     },
     {
@@ -342,7 +312,7 @@ export const DECLARATION_KINDS: readonly DeclarationKind[] = [
         dependsOn: [],
         // A publication deletes a label it no longer states, and no read filters a tombstone.
         lifecycle: 'physical',
-        // No system layer of its OWN: labels are always written by whoever authors the
+        // No producer of its OWN: labels are always written by whoever authors the
         // element they name. This read "layered precisely BECAUSE contributed entities
         // need contributed labels", and that is STALE rather than a
         // live defect — measured against the only bundle that exists, whose entity says
@@ -350,17 +320,16 @@ export const DECLARATION_KINDS: readonly DeclarationKind[] = [
         // table, WHICH A CONTRIBUTED DECLARATION HAS NO ROWS IN. Every resolver falls
         // back to the name." So a REPLACE deletes no contributed label, because there
         // are none to delete.
-        systemLayer: null,
         // The one row here the reset must not take is the OWNER ROLE's label, which the
         // platform seeds (`SeedRoleLabel`) and maintains (`converge-owner-seed`), and
         // which the grant census names as part of the envelope. `when` is load-bearing:
         // this table is polymorphic on `element_type`, so without it a tenant ENTITY
         // named `admin` would inherit the owner role's answer.
-        inheritsSystemFrom: { kind: 'role', column: 'element_name', when: { element_type: 'role' } },
+        producerFrom: { kind: 'role', column: 'element_name', when: { element_type: 'role' } },
     },
 
     // ── the five authorization policy tables ──────────────────────────────────
-    // None carries a system layer of its own, and TWO inherit one. This block used to
+    // None carries a producer of its own, and TWO inherit one. This block used to
     // say the t=0 envelope was "the TENANT's own content once it is stamped with the
     // owner's identity"; a ruling reversed that. The split between the two that
     // inherit and the four that do not is the measured grant census, not a preference:
@@ -378,8 +347,7 @@ export const DECLARATION_KINDS: readonly DeclarationKind[] = [
         childTables: [],
         identity: ['tenant_name', 'section', 'role', 'action'],
         dependsOn: ['role'],
-        systemLayer: null,
-        inheritsSystemFrom: { kind: 'role', column: 'role' },
+        producerFrom: { kind: 'role', column: 'role' },
     },
     {
         kind: 'record_policy',
@@ -391,7 +359,6 @@ export const DECLARATION_KINDS: readonly DeclarationKind[] = [
         // the same gate in the same pass. Three of them existed at once.
         identity: ['tenant_name', 'entity_name', 'role', 'action'],
         dependsOn: ['role', 'entity'],
-        systemLayer: null,
     },
     {
         kind: 'flow_policy',
@@ -402,7 +369,6 @@ export const DECLARATION_KINDS: readonly DeclarationKind[] = [
         // `flow_name`, not `flow` (see `record_policy`).
         identity: ['tenant_name', 'flow_name', 'role', 'action'],
         dependsOn: ['role', 'flow'],
-        systemLayer: null,
     },
     {
         kind: 'llm_service_policy',
@@ -412,13 +378,14 @@ export const DECLARATION_KINDS: readonly DeclarationKind[] = [
         childTables: [],
         identity: ['tenant_name', 'name', 'role', 'action'],
         dependsOn: ['role', 'llm_service'],
-        systemLayer: null,
+        // A lent service's grant is the parent's, as the service is.
+        producerFrom: { kind: 'llm_service', column: 'name' },
     },
     {
         // The channel elevation ceiling, one grant per (channel, role).
         // Symmetric with `record_policy`/`flow_policy`: a policy kind that depends on the
         // declaration it names, so the delete order takes the grants before the channel.
-        // `contributed: false` even though the CHANNEL it points at may be contributed —
+        // No producer of its own, and none inherited, even though the CHANNEL it points at may be contributed —
         // that is the whole point of the inversion. The tenant's grant names the product's
         // row; the product never names the tenant's role.
         kind: 'channel_policy',
@@ -428,7 +395,6 @@ export const DECLARATION_KINDS: readonly DeclarationKind[] = [
         childTables: [],
         identity: ['tenant_name', 'channel_name', 'role', 'action'],
         dependsOn: ['role', 'channel'],
-        systemLayer: null,
     },
     {
         // Who may call an external MCP tool, one `execute` grant per (tool, role). A policy
@@ -442,7 +408,6 @@ export const DECLARATION_KINDS: readonly DeclarationKind[] = [
         childTables: [],
         identity: ['tenant_name', 'namespace', 'tool_name', 'role', 'action'],
         dependsOn: ['role', 'mcp_server'],
-        systemLayer: null,
     },
     {
         kind: 'system_policy',
@@ -452,8 +417,7 @@ export const DECLARATION_KINDS: readonly DeclarationKind[] = [
         childTables: [],
         identity: ['tenant_name', 'action', 'role'],
         dependsOn: ['role'],
-        systemLayer: null,
-        inheritsSystemFrom: { kind: 'role', column: 'role' },
+        producerFrom: { kind: 'role', column: 'role' },
     },
 
     // ── resolved: no FK pressure, so the contributed half is never stored ─────
@@ -465,7 +429,6 @@ export const DECLARATION_KINDS: readonly DeclarationKind[] = [
         childTables: [],
         identity: TENANT_NAMED,
         dependsOn: ['entity'],
-        systemLayer: null,
     },
     {
         // `layered-table`, and NOT by inspection: `flow_policy` is a layered-table
@@ -483,7 +446,6 @@ export const DECLARATION_KINDS: readonly DeclarationKind[] = [
         ],
         identity: TENANT_NAMED,
         dependsOn: [],
-        systemLayer: null,
     },
     {
         // `resolved`: nothing in the contract or runtime planes holds a foreign key to a
@@ -496,7 +458,6 @@ export const DECLARATION_KINDS: readonly DeclarationKind[] = [
         childTables: [],
         identity: TENANT_NAMED,
         dependsOn: [],
-        systemLayer: null,
     },
     {
         kind: 'event_rule',
@@ -508,7 +469,6 @@ export const DECLARATION_KINDS: readonly DeclarationKind[] = [
         ],
         identity: TENANT_NAMED,
         dependsOn: [],
-        systemLayer: null,
     },
     {
         // `resolved`: nothing holds a foreign key to a schedule. A rule names one by its
@@ -521,7 +481,6 @@ export const DECLARATION_KINDS: readonly DeclarationKind[] = [
         childTables: [],
         identity: TENANT_NAMED,
         dependsOn: [],
-        systemLayer: null,
     },
     {
         // `layered-table`, by the one rule that assigns the class: its bearer
@@ -554,7 +513,6 @@ export const DECLARATION_KINDS: readonly DeclarationKind[] = [
         dependsOn: [],
         // Its policy table names the server it grants on in `namespace`, as its children do.
         referencedAs: 'namespace',
-        systemLayer: null,
         ownsSecrets: true,
     },
     {
@@ -571,7 +529,6 @@ export const DECLARATION_KINDS: readonly DeclarationKind[] = [
         childTables: [],
         identity: TENANT_NAMED,
         dependsOn: [],
-        systemLayer: null,
         ownsSecrets: true,
     },
     {
@@ -597,7 +554,6 @@ export const DECLARATION_KINDS: readonly DeclarationKind[] = [
         // no key since ADR-0141 D15 (a cap may name a pseudo-role), but a cap naming a DEFINED
         // role is that role's, and its delete takes it — a revived role carries no old cap.
         dependsOn: ['channel', 'role'],
-        systemLayer: null,
     },
     {
         kind: 'schema',
@@ -607,7 +563,6 @@ export const DECLARATION_KINDS: readonly DeclarationKind[] = [
         childTables: [],
         identity: TENANT_NAMED,
         dependsOn: [],
-        systemLayer: null,
     },
     {
         kind: 'constraint',
@@ -617,7 +572,6 @@ export const DECLARATION_KINDS: readonly DeclarationKind[] = [
         childTables: [],
         identity: TENANT_NAMED,
         dependsOn: [],
-        systemLayer: null,
     },
     {
         kind: 'capability_declaration',
@@ -627,7 +581,6 @@ export const DECLARATION_KINDS: readonly DeclarationKind[] = [
         childTables: [],
         identity: TENANT_NAMED,
         dependsOn: [],
-        systemLayer: null,
     },
     {
         kind: 'treatment_profile',
@@ -637,7 +590,6 @@ export const DECLARATION_KINDS: readonly DeclarationKind[] = [
         childTables: [],
         identity: TENANT_NAMED,
         dependsOn: [],
-        systemLayer: null,
     },
     {
         // ── tenant-singleton: a column on the identity row ────────────────────
@@ -653,7 +605,6 @@ export const DECLARATION_KINDS: readonly DeclarationKind[] = [
         childTables: [],
         identity: ['tenant_name'],
         dependsOn: [],
-        systemLayer: null,
     },
     {
         // The recovery method kinds the tenant offers.
@@ -665,37 +616,8 @@ export const DECLARATION_KINDS: readonly DeclarationKind[] = [
         childTables: [],
         identity: ['tenant_name'],
         dependsOn: [],
-        systemLayer: null,
     },
 ];
-
-/**
- * The kinds a capability BUNDLE contributes — the census `CONTRIBUTABLE_KINDS` mirrors.
- *
- * The materializer reconciles this set against the bundles and refuses a name none of
- * them carries, so a kind whose platform rows no bundle can name is here only with its
- * `platformMark`, which `contributedRowsOf` reads to leave those rows out.
- */
-export function contributedKinds(): readonly DeclarationKind[] {
-    return DECLARATION_KINDS.filter((k) => k.systemLayer === 'capability');
-}
-
-/**
- * The column values selecting a contributed kind's CONTRIBUTED rows: `is_system`, and not the
- * platform's mark where the kind has one (`role`: `is_system AND NOT is_owner`).
- *
- * The one statement of "which rows a bundle speaks for", read by every reader of the contributed
- * set — the materializer's withdrawal check, and the name set the import seam drops from a
- * document — so a kind the platform writes too cannot be read as wholly contributed by one of them.
- */
-export function contributedRowsOf(kind: DeclarationKind): Readonly<Record<string, boolean>> {
-    if (kind.systemLayer !== 'capability') {
-        throw new Error(`Declaration kind '${kind.kind}' is not contributed; it has no contributed rows to select.`);
-    }
-    return kind.platformMark === undefined
-        ? { is_system: true }
-        : { is_system: true, [kind.platformMark]: false };
-}
 
 /**
  * The kinds that own a secret — the source `runtime.secrets` is generated from.
@@ -712,34 +634,6 @@ export function secretOwningKinds(): readonly DeclarationKind[] {
 }
 
 /**
- * Whether a kind's table carries the `is_system` discriminator.
- *
- * **The conjunction is the rule, and each half is doing work.** `layered-table` alone
- * would put the column on every kind no system layer writes — `profile_channel`,
- * `semantic_label` — where every row is the tenant's by construction and the
- * discriminator would be dead weight (and, worse, a column a reviewer would later try to
- * use). `systemLayer` alone would put it on the `resolved` kinds, whose system half is
- * never stored at all.
- *
- * So: **the column exists exactly where a system layer writes AND a row MUST
- * materialize for foreign keys to resolve**.
- *
- * **Either layer counts.** The reset narrows on the column, and what it must not
- * take is any row the tenant cannot author — the plan envelope as much as a bundle's
- * contribution. Both live on `contract.roles`, where the platform's rows carry `is_system`
- * beside their `platformMark`, so the wipe keeps the owner role; a column on the contributed
- * rows alone would let it delete the owner role, which is the deadlock making the platform a
- * system writer dissolved.
- *
- * The second half used to read "a capability MAY contribute", and that predicted
- * yes for 23 of 23 kinds — which is how the column reached seventeen tables while
- * eight of them held nothing contributed at all.
- */
-export function isSystemDiscriminated(kind: DeclarationKind): boolean {
-    return kind.storage === 'layered-table' && kind.systemLayer !== null;
-}
-
-/**
  * Every table the catalog governs — a kind's own table plus its inheriting children.
  *
  * `tenant-singleton` kinds are excluded: they are columns on the identity row, which
@@ -749,28 +643,6 @@ export function governedTables(): readonly string[] {
     return DECLARATION_KINDS
         .filter((k) => k.storage !== 'tenant-singleton')
         .flatMap((k) => [k.table, ...k.childTables.map((c) => c.table)]);
-}
-
-/**
- * Every table carrying an `is_system` column.
- *
- * The set the DDL is gated against — and that is asserted rather than
- * merely claimed: `declaration-kind-catalog-covers-schema` compares this against the
- * columns actually declared in `docker/schema/`, so the two cannot drift in either
- * direction (a table that grows the column without a kind, or a kind that claims one
- * the schema does not have, both fail). The RLS half — that the column is ENFORCED,
- * not merely present — is asserted live in data-access's `system-row-write-ownership`.
- *
- * This prose used to say `layer`, and to describe children as carrying their own.
- * Both were retired: ownership is whole per declaration, and a child is
- * reachable only through a parent that already answers whose the row is.
- */
-export function systemDiscriminatedTables(): readonly string[] {
-    // PARENT TABLES ONLY. A child inherits its parent's ownership and carries no
-    // column of its own: `entities/fields`, `entities/fields/transitions` and
-    // `channels/templates` are all reachable only through a row that already answers
-    // "whose is this?". Including them was what put the column on seventeen tables.
-    return DECLARATION_KINDS.filter(isSystemDiscriminated).map((k) => k.table);
 }
 
 export function kindByName(kind: string): DeclarationKind | undefined {

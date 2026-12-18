@@ -40,7 +40,8 @@ export type ElementType =
     | 'llm_service'
     | 'contract_llm_service_policy'
     | 'runtime_llm_service_policy'
-    | 'topic_refusal';
+    | 'topic_refusal'
+    | 'identity_upstream';
 
 /**
  * The one `element_name` of a `tenant_metadata` row. The row's tenant is its `tenant_name`, so
@@ -90,6 +91,8 @@ export const ELEMENT_TYPES: readonly ElementType[] = Object.freeze([
     'contract_llm_service_policy',
     'runtime_llm_service_policy',
     'topic_refusal',
+    // An identity upstream's sign-in button label: keyed by the upstream's name.
+    'identity_upstream',
 ] as const);
 
 /**

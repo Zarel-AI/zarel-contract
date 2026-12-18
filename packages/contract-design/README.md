@@ -1,6 +1,6 @@
 # @zarel-ai/contract-design
 
-The `zarel-contract-design` skill — `SKILL.md`, `references/schema.json` and the offline validator
+The `zarel-contract-design` skill — `SKILL.md`, `references/schema.json`, `references/vocabularies.md` and the offline validator
 `scripts/validate.mjs` — published at the version of the
 engine packages of the release that built it.
 
@@ -37,6 +37,6 @@ npx skills sync -y -a claude-code -a codex -a gemini-cli -a cursor -a github-cop
 
 `npm run build` runs the generator (`generate-skill-shapes.ts` renders the shape blocks of `skill/SKILL.template.md` from the schema) and lays the
 skill out in `dist/skills/zarel-contract-design/`, where `skills sync` finds it in an installed package: `SKILL.md` from `skill/` (the one tracked file, named
-`SKILL.template.md` so that no installer reading this repository finds an incomplete skill), `references/schema.json` from `@zarel-ai/contract/schema.json`, and
+`SKILL.template.md` so that no installer reading this repository finds an incomplete skill), `references/schema.json` from `@zarel-ai/contract/schema.json`, `references/vocabularies.md` (every closed vocabulary of that schema with all its values, written by `generate-vocabularies.ts`), and
 `scripts/` from `contract-validate`'s build; the skill is built from the public surface alone (`tests/the-skill-builds-from-the-public-surface.test.ts`); the validator bundle is written first by `contract-validate`'s build. No copy of the schema or the validator is tracked: `tests/the-package-is-the-skill-the-generators-emit.test.ts`
 holds the laid-out skill equal to what those packages build for the commit, and holds it to the one `SKILL.md` an installer can find.

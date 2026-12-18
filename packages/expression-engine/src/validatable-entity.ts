@@ -16,6 +16,7 @@ export interface EntityDeclaration {
         readonly is_personal?: boolean | undefined;
         readonly model_visibility?: ModelVisibility | null | undefined;
     }>;
+    readonly records?: { readonly single?: boolean | undefined } | null | undefined;
 }
 
 /**
@@ -34,5 +35,6 @@ export function toValidatableEntity(e: EntityDeclaration): ValidatableEntity {
             ...(f.model_visibility != null ? { model: f.model_visibility } : {}),
             ...(f.binding != null && 'bind' in f.binding ? { bind: f.binding.bind as string } : {}),
         })),
+        ...(e.records?.single === true ? { records: { single: true } } : {}),
     };
 }

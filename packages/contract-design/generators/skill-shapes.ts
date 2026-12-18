@@ -40,6 +40,12 @@ interface JsonNode {
     $defs?: Record<string, JsonNode>;
     type?: string;
     enum?: unknown[];
+    const?: unknown;
+    oneOf?: JsonNode[];
+    anyOf?: JsonNode[];
+    allOf?: JsonNode[];
+    additionalProperties?: JsonNode | boolean;
+    propertyNames?: JsonNode;
     required?: string[];
     properties?: Record<string, JsonNode>;
     items?: JsonNode;
@@ -224,4 +230,86 @@ export function extractBlocks(md: string): Record<string, string> {
         result[name] = stripIndent(body, indent);
     }
     return result;
+}
+
+/**
+ * One CLOSED vocabulary of the language: the values a place of the contract accepts and no others, at the contract path
+ * the schema states it (`events.rules[].do[].type`). A discriminated union contributes its discriminator's literals,
+ * one per branch, to the path they share, so `message` appears beside `webhook` and `flow` the day it is added.
+ */
+export interface Vocabulary {
+    path: string;
+    values: string[];
+}
+
+/** The path segment a map's keys take (`additionalProperties`), and a closed set of them (`propertyNames`). */
+const ANY_KEY = '<name>';
+const KEY_OF = '<key>';
+
+/**
+ * Every closed vocabulary of the schema, by walking it. The walk follows `$ref`, `properties`, `items`, `oneOf`/`anyOf`/`allOf`,
+ * `additionalProperties` and `propertyNames`, and gathers each `enum` and each string `const` at the logical path it sits at:
+ * the branches of a union share their path, so their literals merge, and a node reached twice by two routes
+ * (`checks` under an entity and under a tool) is two paths. A `$ref` is followed once per route, so a recursive definition ends.
+ */
+export function extractVocabularies(root: JsonNode): Vocabulary[] {
+    const byPath = new Map<string, string[]>();
+    const add = (path: string, values: string[]): void => {
+        const known = byPath.get(path) ?? [];
+        for (const v of values) {
+            if (!known.includes(v)) {
+                known.push(v);
+            }
+        }
+        byPath.set(path, known);
+    };
+    const visit = (node: JsonNode, path: string, refs: readonly string[]): void => {
+        if (typeof node.$ref === 'string') {
+            if (refs.includes(node.$ref)) {
+                return;
+            }
+            visit(resolveRef(root, node), path, [...refs, node.$ref]);
+            return;
+        }
+        if (Array.isArray(node.enum)) {
+            add(path, node.enum.filter((v): v is string => typeof v === 'string'));
+        }
+        if (typeof node.const === 'string') {
+            add(path, [node.const]);
+        }
+        for (const branch of [...(node.oneOf ?? []), ...(node.anyOf ?? []), ...(node.allOf ?? [])]) {
+            visit(branch, path, refs);
+        }
+        for (const [name, child] of Object.entries(node.properties ?? {})) {
+            visit(child, path === '' ? name : `${path}.${name}`, refs);
+        }
+        if (node.items) {
+            visit(node.items, `${path}[]`, refs);
+        }
+        if (node.additionalProperties && typeof node.additionalProperties === 'object') {
+            visit(node.additionalProperties, `${path}.${ANY_KEY}`, refs);
+        }
+        if (node.propertyNames) {
+            visit(node.propertyNames, `${path}.${KEY_OF}`, refs);
+        }
+    };
+    visit(root, '', []);
+    return [...byPath.entries()]
+        .filter(([, values]) => values.length > 0)
+        .map(([path, values]) => ({ path, values }));
+}
+
+/** `references/vocabularies.md`: the closed vocabularies, one line each, generated from the schema at every build. */
+export function renderVocabularies(vocabularies: Vocabulary[]): string {
+    const lines = vocabularies.map((v) => `- ${code(v.path)}: ${codeList(v.values)}`);
+    return [
+        '# Closed vocabularies of the contract language',
+        '',
+        'Generated from `schema.json` by the skill\'s build: every place the language accepts a closed set of values, with ALL its values,',
+        'at its contract path. `[]` is an element of a list, `<name>` the key of a map, `<key>` a key out of a closed set.',
+        'A value absent here is not in the language. `SKILL.md` explains what each means; this file is where the list is.',
+        '',
+        ...lines,
+        '',
+    ].join('\n');
 }

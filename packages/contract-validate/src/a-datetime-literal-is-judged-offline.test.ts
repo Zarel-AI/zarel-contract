@@ -9,7 +9,7 @@
  * the refusal where they write the contract. Both directions: the literal New York does not have on
  * 18 March 2026 is refused by name at a check and in a computed field, and the one it has is not.
  */
-import { CONTRIBUTED_NAMES, validateContractYaml } from './index.js';
+import { validateContractYaml } from './index.js';
 
 const dueBefore = (literal: string): string => `spec_version: "1.0"
 metadata:
@@ -36,7 +36,7 @@ describe('a datetime literal naming no instant is refused offline', () => {
     const UNNAMED = '2026-03-18T14:30:00-05:00[America/New_York]';
 
     it('at a check and in a computed field, by name', () => {
-        const unnamed = validateContractYaml(dueBefore(UNNAMED), CONTRIBUTED_NAMES).errors
+        const unnamed = validateContractYaml(dueBefore(UNNAMED)).errors
             .filter((e) => e.includes(`datetime literal '${UNNAMED}' names no instant`));
         expect({
             check: unnamed.some((e) => e.includes('Check \'tickets.not_too_late\'')),
@@ -45,7 +45,7 @@ describe('a datetime literal naming no instant is refused offline', () => {
     });
 
     it('a literal naming its instant is not (the control)', () => {
-        const errors = validateContractYaml(dueBefore('2026-03-18T14:30:00-04:00[America/New_York]'), CONTRIBUTED_NAMES).errors;
+        const errors = validateContractYaml(dueBefore('2026-03-18T14:30:00-04:00[America/New_York]')).errors;
         expect(errors.filter((e) => e.includes('names no instant'))).toEqual([]);
     });
 });

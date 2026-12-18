@@ -48,9 +48,8 @@ import { validateComputedFieldDisclosure } from './contract-validator-computed-d
 import { validateWebhookPayloads } from './contract-validator-webhook-payload.js';
 import { initialStateOf } from './field-value-domain.js';
 import { validatePersonalData, validatePersonalFieldClassification } from './contract-validator-personal.js';
-import { validateSyncedEntities } from './contract-validator-synced.js';
+import { validateRecordWriters } from './contract-validator-record-writer.js';
 import { validateAvailability } from './contract-validator-availability.js';
-import { validateSeedOwnedEntities } from './contract-validator-seed-owned.js';
 import { validateFieldDefaults } from './contract-validator-field-defaults.js';
 import { NO_CONTRIBUTED_NAMES, type ContributedNameSet } from './contributed-names.js';
 
@@ -637,12 +636,10 @@ export function validateContract(
     // A `personal` field names its data subject and what reads it across the contract (ADR-0153), so a
     // publish judges it over the contract as stored, like the reference passes.
     if (options.effectiveContractRules !== 'deferred') validatePersonalData(contract);
-    // A synced entity's truth is the external system's (ADR-0152 D6).
-    if (options.effectiveContractRules !== 'deferred') validateSyncedEntities(contract);
+    // An entity's records have one writer, and what each writer refuses (FR-008; ADR-0152 D6 for a mirror).
+    if (options.effectiveContractRules !== 'deferred') validateRecordWriters(contract);
     // A grant of `availability` needs the hours an exclusion's `within` states.
     if (options.effectiveContractRules !== 'deferred') validateAvailability(contract);
-    // An entity the data file owns is written by no role.
-    if (options.effectiveContractRules !== 'deferred') validateSeedOwnedEntities(contract);
     if (options.effectiveContractRules !== 'deferred') validateFieldTransitions(contract);
     else validateTransitionStructure(contract);
     if (options.effectiveContractRules !== 'deferred') validateActionReferences(contract, contributed);

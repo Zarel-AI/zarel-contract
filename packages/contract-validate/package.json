@@ -1,6 +1,6 @@
 {
     "name": "@zarel-ai/contract-validate",
-    "version": "0.1.1",
+    "version": "0.2.0",
     "description": "Local, offline validation of Zarel contracts, written in YAML — reuses the real importer's parse, schema, and semantic checks (no DB, no network).",
     "license": "MIT",
     "author": {

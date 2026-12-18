@@ -25,6 +25,7 @@ import type {
     BinaryOperator,
     ExpressionAST,
 } from './expression-ast.js';
+import { backRefOf, MAX_BACK_REF_LINKS } from './expression-ast.js';
 import { ACTOR_BASE, ACTOR_HAS_ROLE, ACTOR_ROLES_MEMBER } from './scope-profile.js';
 import { ExpressionParseError, tokenize, type Token } from './tokenizer.js';
 
@@ -273,23 +274,36 @@ class Parser {
 
             if (this.atPunct('@')) {
                 this.advance(); // '@'
-                const backRef = this.advance();
-                if (backRef.kind !== 'ident') {
+                const links = [this.advance()];
+                if (links[0].kind !== 'ident') {
                     throw new ExpressionParseError(
                         `Expected a back-reference field name after '@' in expression: ${this.source}`,
                     );
                 }
+                // A chain: every `.name` not followed by `(` is one more link. The aggregation function
+                // is the `.name(` that ends it, the same two-token lookahead a member access uses.
+                while (this.atPunct('.') && this.peek(1).kind === 'ident' && !this.atPunct('(', 2)) {
+                    this.advance(); // '.'
+                    links.push(this.advance());
+                }
+                if (links.length > MAX_BACK_REF_LINKS) {
+                    throw new ExpressionParseError(
+                        `A reverse aggregation follows at most ${MAX_BACK_REF_LINKS} reference links after '@', `
+                        + `'@${backRefOf(links.map((t) => t.value))}' has ${links.length}, in: ${this.source}`,
+                    );
+                }
+                const backRef = backRefOf(links.map((t) => t.value));
                 this.expectPunct('.', 'after a reverse-aggregation back-reference');
                 const fnToken = this.advance();
                 if (fnToken.kind !== 'ident' || !AGGREGATION_FUNCTIONS.has(fnToken.value)) {
                     throw new ExpressionParseError(
                         `Expected one of ${[...AGGREGATION_FUNCTIONS].join(', ')} after `
-                        + `'@${backRef.value}.' in expression: ${this.source}`,
+                        + `'@${backRef}.' in expression: ${this.source}`,
                     );
                 }
                 const fn = fnToken.value as AggregationFunction;
                 const { via, collection } = this.reverseRootOf(node, fn);
-                node = this.finishAggregation(collection, fn, backRef.value, via);
+                node = this.finishAggregation(collection, fn, backRef, via);
                 continue;
             }
 

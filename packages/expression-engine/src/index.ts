@@ -48,6 +48,7 @@ export {
     validateContractExpressions,
     validateExpressionReferences,
     judgeContractExpressions,
+    documentEntityToValidatable,
 } from './expression-validator.js';
 export { buildTypeScope } from './type-scope.js';
 export type {
@@ -57,6 +58,7 @@ export type {
     ValidationResult,
     ValidatableField,
     ValidatableEntity,
+    DocumentEntityDeclaration,
     SiteReferenceValidationOptions,
 } from './expression-validator.js';
 export { EXPRESSION_SITE_TABLE } from './expression-site-table.js';
@@ -67,7 +69,8 @@ export type {
     LocatedExpression,
 } from './expression-site-table.js';
 
-export { resolveAggregationTarget } from './aggregation-target.js';
+export { resolveAggregationTarget, resolveBackChain } from './aggregation-target.js';
+export type { BackChain, BackLink } from './aggregation-target.js';
 export { fieldReadJudge, keptReadOf, personalReadOf, visitFieldReads } from './personal-read.js';
 export { modelVisibilityIn, type ModelVisibilityIn } from './model-visibility-reads.js';
 export { toValidatableEntity, type EntityDeclaration } from './validatable-entity.js';
@@ -94,6 +97,7 @@ export type {
     RowPredicateLowering,
     SqlDivergence,
     SqlReading,
+    ReverseLink,
 } from './aggregation-push.js';
 
 export { DependencyGraph } from './dependency-graph.js';

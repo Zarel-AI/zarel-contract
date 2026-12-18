@@ -189,6 +189,13 @@ export const ContractSemanticSchema = z.object({
     events: z.record(z.string(), LabelOnlyBlock).optional(),
     mcp_servers: z.record(z.string(), SemanticMcpServerSchema).optional(),
     llm_services: z.record(z.string(), LabelOnlyBlock).optional(),
+    // The name each identity upstream's sign-in button shows ("Continuar con …"). Required in the block, and a
+    // publish refuses a declared upstream with no canonical label, so the button always has words.
+    identity: z.object({
+        upstreams: z.record(z.string(), z.object({
+            label: z.string().trim().min(1).max(64),
+        }).strict()).optional(),
+    }).strict().optional(),
     // Hard-refusal semantic content; keys are category slugs plus
     // the reserved `_hard_fallback` sentinel (leading underscore allowed here;
     // persisted under element_name `hard_fallback`).

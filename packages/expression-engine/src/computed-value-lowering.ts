@@ -24,7 +24,8 @@
  * What is refused is refused with the reason, said to the caller: an empty page is not an answer.
  * Publish forbids a cycle among computed fields, which is what ends the recursion here.
  */
-import { parseExpression, type ExpressionAST, type AggregationNode } from '@zarel-ai/expression-core';
+import { parseExpression, rootOf, type ExpressionAST, type AggregationNode } from '@zarel-ai/expression-core';
+import { recordReachOf } from '@zarel-ai/contract-model/field-types';
 import type { ValidatableEntity, ValidatableField } from './expression-validator.js';
 import {
     decideAggregationPush,
@@ -141,12 +142,13 @@ function passthroughOf(
 
 /** The entity a single `reference` field of `entity` names, or why it names none SQL can follow. */
 function hopOf(via: string, entity: ValidatableEntity, allEntities: ReadonlyArray<ValidatableEntity>): { entity: ValidatableEntity } | string {
-    const ref = entity.fields.find((f) => f.name === via);
-    if (ref === undefined) return `'${entity.name}' declares no field '${via}'`;
+    const root = rootOf({ entity, catalog: allEntities, reachOf: recordReachOf }, via);
+    if (root.kind === 'single') return `'${via}' is a single-record entity read by its name, which this lowering does not join`;
+    if (root.kind !== 'link' && root.kind !== 'own') return `'${entity.name}' declares no field '${via}'`;
+    const ref = root.field;
     if (ref.type !== 'reference') return `'${via}' is not a single reference, so it names no one record to read`;
     if (ref.compute !== undefined) return `'${via}' is computed, so SQL holds no record id in it to follow`;
-    const target = allEntities.find((e) => e.name === ref.references);
-    return target === undefined ? `'${via}' names no entity of this tenant` : { entity: target };
+    return root.kind === 'link' && root.target !== undefined ? { entity: root.target } : `'${via}' names no entity of this tenant`;
 }
 
 /** `reader`, extended with what a computed field reads beyond its row's stored fields. */

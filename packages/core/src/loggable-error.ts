@@ -12,7 +12,8 @@ import { composeErrorText, DeclarationName, ROW_VALUE_REDACTED } from './error-c
  *    not to be a `DomainError`, whose name says what it is — is written as its class,
  *    its code, and its stack FRAMES, never its message: knex prefixes a driver error's message with
  *    the statement it ran and its bound values, so that text can hold row values;
- *  - of a `cause`, at any depth, only its class and code: never its message;
+ *  - of a `cause`, at any depth, only its class, its code and its stack FRAMES: never its message. The frames are where it
+ *    was thrown, which the wrapper's are not: a `TypeError` wrapped by the operation that met it is otherwise only its name;
  *  - of a `DomainError`'s context, a declared name as it is and anything else — a row value, or a
  *    value no constructor typed — as {@link ROW_VALUE_REDACTED}.
  */
@@ -23,10 +24,20 @@ export interface LoggedError {
     readonly code?: string;
     /** A `DomainError`'s context: its declared names, every other value withheld. */
     readonly domainContext?: Readonly<Record<string, string | readonly string[]>>;
-    readonly causeClass?: string;
-    readonly causeCode?: string;
+    /** Its `cause`, then that one's, outermost first (to {@link MAX_LOGGED_CAUSES}): each by class, code and frames, never message. */
+    readonly causes?: readonly LoggedCause[];
     readonly stack: readonly string[];
 }
+
+/** One link of an error's `cause` chain, as a log record may carry it. */
+export interface LoggedCause {
+    readonly name: string;
+    readonly code?: string;
+    readonly stack: readonly string[];
+}
+
+/** The depth of a `cause` chain a record carries: a library wraps its failure once or twice, never ten times. */
+export const MAX_LOGGED_CAUSES = 4;
 
 /**
  * A V8 frame, by its whole shape: `at <where> (<file>:<line>:<col>)` or `at <file>:<line>:<col>`.
@@ -65,18 +76,30 @@ function loggableContextOf(context: DomainErrorContext): Record<string, string |
     return out;
 }
 
+/** The `cause` chain of `value`, each link reduced to what a log record may carry (a cycle ends it). */
+export function causeChainOf(value: unknown): LoggedCause[] {
+    const chain: LoggedCause[] = [];
+    const seen = new Set<unknown>([value]);
+    let next: unknown = typeof value === 'object' && value !== null && 'cause' in value ? (value as { cause?: unknown }).cause : undefined;
+    while (next instanceof Error && !seen.has(next) && chain.length < MAX_LOGGED_CAUSES) {
+        seen.add(next);
+        const code = stringCodeOf(next);
+        chain.push({ name: next.name, ...(code === undefined ? {} : { code }), stack: stackFramesOf(next) });
+        next = 'cause' in next ? (next as { cause?: unknown }).cause : undefined;
+    }
+    return chain;
+}
+
 /** `err` reduced to what a log record may carry of it: {@link LoggedError}. */
 export function loggableErrorOf(err: Error): LoggedError {
-    const cause = 'cause' in err ? (err as { cause?: unknown }).cause : undefined;
     const code = stringCodeOf(err);
-    const causeCode = stringCodeOf(cause);
+    const causes = causeChainOf(err);
     return {
         name: err.name,
         ...(isDomainError(err) ? { message: err.message } : {}),
         ...(code === undefined ? {} : { code }),
         ...(isDomainError(err) ? { domainContext: loggableContextOf(err.context) } : {}),
-        ...(cause instanceof Error ? { causeClass: cause.name } : {}),
-        ...(causeCode === undefined ? {} : { causeCode }),
+        ...(causes.length === 0 ? {} : { causes }),
         stack: stackFramesOf(err),
     };
 }

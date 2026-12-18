@@ -10,7 +10,8 @@ import {
     IdentityLinkFieldBrokenError,
     OwnerRoleProtectedError,
     SecretDeclarationNotFoundError,
-    SystemRoleProtectedError,
+    ContributedRoleProtectedError,
+    ProducedElsewhereError,
     UniqueDeclarationBlockedError,
 } from '../src/domain-error';
 import { declaredIfAny, DeclarationName, ROW_VALUE_REDACTED, rowValueIfAny, RowValue } from '../src/error-context';
@@ -37,7 +38,8 @@ describe('a trigger\'s refusal carries a fixed message and typed parts', () => {
         ['ZA009', (p): IdentityLinkFieldBrokenError => new IdentityLinkFieldBrokenError(p ? { upstream: 'okta', field: 'email' } : {}), { upstream: 'okta', field: 'email' }, []],
         ['ZA012', (p): ApproveWithoutReadError => new ApproveWithoutReadError(p ? { role: 'reviewer', section: 'roles' } : {}), { role: 'reviewer', section: 'roles' }, []],
         ['ZA014', (p): AuditTrailOverrideNotInForceError => new AuditTrailOverrideNotInForceError(p ? { tenant: 'acme' } : {}), {}, ['tenant']],
-        ['ZA015', (p): SystemRoleProtectedError => new SystemRoleProtectedError(p ? { role: 'payments' } : {}), { role: 'payments' }, []],
+        ['ZA015', (p): ContributedRoleProtectedError => new ContributedRoleProtectedError(p ? { role: 'payments' } : {}), { role: 'payments' }, []],
+        ['ZA017', (p): ProducedElsewhereError => new ProducedElsewhereError(p ? { table: 'contract.channels', producer: 'capability', name: 'desk' } : {}), { table: 'contract.channels', producer: 'capability', name: 'desk' }, []],
     ];
 
     it.each(cases)('%s: the message is the class\'s own whatever the parts, and the log withholds every row value', (_name, make, logged, withheld) => {

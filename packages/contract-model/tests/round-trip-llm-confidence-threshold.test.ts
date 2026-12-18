@@ -61,7 +61,7 @@ function reserialize(yaml: string): string {
     const agentSurface = { llm: parsed.llm } as unknown as AgentSurfaceConfig;
     return EntitySerializer.toYAML(
         ENTITY,
-        { name: 'test-tenant-a', version: '1.0' },
+        { name: 'test-tenant-a' },
         undefined,
         agentSurface,
         undefined,

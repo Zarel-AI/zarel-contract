@@ -2,7 +2,7 @@
 // Copyright 2026 Nicolas Moreno
 /**
  * The skill is built from the engine's PUBLIC surface alone, so it can leave this repository one day (decision 7 of the engine's
- * public-surface spec). What it is built from: this package's build and its generator (`generators/generate-skill-shapes.ts`). Each import of an `@zarel-ai/*` package in them is `@zarel-ai/contract`, `@zarel-ai/contract-validate` or
+ * public-surface spec). What it is built from: this package's build and its generator (`generators/generate-skill-shapes.ts`, `generators/generate-vocabularies.ts`). Each import of an `@zarel-ai/*` package in them is `@zarel-ai/contract`, `@zarel-ai/contract-validate` or
  * `@zarel-ai/sdk`, at a subpath that package DECLARES in its `exports` — never `core`, never a package's `src` by path.
  */
 import { readFileSync } from 'node:fs';
@@ -14,6 +14,7 @@ const BUILT_FROM = [
     'build.mjs',
     'generators/skill-shapes.ts',
     'generators/generate-skill-shapes.ts',
+    'generators/generate-vocabularies.ts',
 ];
 
 /** Every module specifier a file imports, requires or resolves. */

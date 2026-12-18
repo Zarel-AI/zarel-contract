@@ -22,6 +22,8 @@ export * from './topic.js';
 export * from './payments.js';
 export * from './tenant-contract.js';
 export * from './flow.js';
+// The event names a webhook subscription may name (FR-019).
+export * from './emittable-events.js';
 // The approval-request status vocabulary, and what each member means to a waiter.
 export * from './approval-request.js';
 // A contract publication's approval: its statuses and how each section was approved.

@@ -169,8 +169,8 @@ function openKeyMaps(schema: unknown): string[] {
 
 function generateContractSchema(): unknown {
     // Same invocation as `authoring/packages/contract-model/build-schema.cjs` — generated from the zod
-    // source rather than read from the committed `schema.json`, so a stale
-    // checked-in file cannot make this gate pass.
+    // source rather than read from the built `schema.json`, so a stale
+    // build cannot make this gate pass.
     const toJsonSchema = z.toJSONSchema as unknown as (s: unknown, o?: unknown) => unknown;
     return toJsonSchema(SystemContractSchema, { unrepresentable: 'any', io: 'input' });
 }

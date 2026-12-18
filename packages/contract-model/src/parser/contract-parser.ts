@@ -21,8 +21,8 @@ import {
     ownValue,
 } from '@zarel-ai/core';
 import { authoredOperationViolations } from './derive-operation-edges.js';
-import { SystemContractSchema, SystemSpecSchema, normalizeContract } from './contract-schema.js';
-import type { SystemContract, SystemSpec, MergedContract } from './contract-schema.js';
+import { SystemContractSchema } from './contract-schema.js';
+import type { SystemContract } from './contract-schema.js';
 import { validateContract, type ValidateContractOptions } from './contract-validator.js';
 import { findRetiredKeys, findRetiredOnPaths, findRetiredPreconditionOps } from './retired-keys.js';
 
@@ -159,10 +159,10 @@ export class ContractParser {
             }
             throw e;
         }
-        // What an `opens` transition derives is refused where an author wrote it, judged before it is materialized.
+        // What an `opens` transition derives is refused where an author wrote it: the loader composes it, never a document (FR-006).
         const authored = authoredOperationViolations(parsed);
         if (authored.length > 0) throw new ValidationError(authored);
-        const contract = normalizeContract(parsed);
+        const contract = parsed;
         const warnings = validateContract(contract, options);
         if (warnings.length > 0) {
             for (const w of warnings) {
@@ -181,19 +181,5 @@ export class ContractParser {
             throw new ValidationError(['validateContract returned a non-array — internal contract'] as never);
         }
         return contract;
-    }
-
-    static parseSystemSpec(yamlContent: string): SystemSpec {
-        const raw: unknown = parse(yamlContent);
-        return SystemSpecSchema.parse(raw);
-    }
-
-    static parseWithSystemLayer(
-        productYaml: string,
-        systemYaml?: string,
-    ): MergedContract {
-        const contract = ContractParser.parse(productYaml);
-        const systemSpec = systemYaml ? ContractParser.parseSystemSpec(systemYaml) : null;
-        return { contract, systemSpec };
     }
 }

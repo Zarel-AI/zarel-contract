@@ -15,22 +15,26 @@
  */
 
 import { ZodError } from 'zod';
-import { ValidationError } from '@zarel-ai/core';
+import { ValidationError, ownValue } from '@zarel-ai/core';
 // Narrow sub-surface (not the broad `@zarel-ai/contract-model/authoring` barrel, which
 // is reserved for the callers that carry the whole contract as data).
-import { ContractParser, messageEffectViolations, paymentTransitionViolations, validateContract } from '@zarel-ai/contract-model/authoring/validators';
+import { ContractParser, channelTemplateViolations, deriveOperationEdges, messageEffectViolations, paymentTransitionViolations, validateContract } from '@zarel-ai/contract-model/authoring/validators';
 import type { ContributedNameSet, SystemContract } from '@zarel-ai/contract-model/authoring/validators';
 import type { AuthorizationConfig } from '@zarel-ai/contract-model/domain/types/authorization.js';
+import { installedContributedNames } from '@zarel-ai/contract-model/domain/provenance/producer-rule.js';
 // A deep subpath import (not the barrel): the barrel re-exports the SQL
 // query-compiler, which pulls in knex + DB drivers. The validator module is pure
 // (no DB/network), keeping the bundled validator self-contained.
 import {
+    documentEntityToValidatable,
     judgeContractExpressions,
     type ExpressionPublishOptions,
-    type ValidatableEntity,
 } from '@zarel-ai/expression-engine/validator';
 
+import { judgeSemanticSidecars } from '@zarel-ai/contract-model/parser/semantic-sidecars.js';
+import type { StructuralContract } from '@zarel-ai/contract-model/parser/structural-resource-index.js';
 import { datetimeLiteralNamesAnInstant } from '@zarel-ai/temporal-zones';
+import { INSTALLED_TEMPLATE_FIELDS } from './installed-template-fields.generated.js';
 
 /**
  * The options publish passes, so a datetime literal that names no instant is refused here, by the
@@ -40,7 +44,6 @@ import { datetimeLiteralNamesAnInstant } from '@zarel-ai/temporal-zones';
  */
 const OFFLINE: ExpressionPublishOptions = { datetimeLiteral: datetimeLiteralNamesAnInstant };
 
-export { CONTRIBUTED_NAMES } from './contributed-names.generated.js';
 export type { ContributedNameSet };
 
 export interface ValidateResult {
@@ -48,6 +51,13 @@ export interface ValidateResult {
     errors: string[];
     /** Non-blocking advisory findings (contract hygiene). Do not affect `ok`. */
     warnings: string[];
+    /**
+     * Whether the contract's locale sidecars were judged. They are judged ONLY when the caller passes them (`semanticByLocale`): a
+     * document validated alone says `'not-judged'`, and a sidecar publish refuses (a key the contract does not declare, a file that
+     * does not parse, a canonical template body) passes it. `ok` then holds of the structural document only, so a caller that has
+     * sidecars reads this and passes them. The CLI reads the files beside the contract and so always says `'judged'`.
+     */
+    sidecars: 'judged' | 'not-judged';
 }
 
 /**
@@ -55,37 +65,42 @@ export interface ValidateResult {
  * computed-field validators expect. Pure data mapping — mirrors the importer's
  * own adaptation so the two paths stay in lockstep.
  */
-function toValidatableEntities(contract: SystemContract): ValidatableEntity[] {
-    return contract.entities.map((e) => ({
-        name: e.name,
-        fields: e.fields.map((f) => ({
-            name: f.name,
-            type: f.type,
-            references: f.references,
-            compute: f.compute ? { expression: f.compute.expression, strategy: f.compute.strategy, cache: f.compute.cache } : undefined,
-            personal: f.personal === true,
-        })),
-    }));
-}
 
 /**
  * Validate a Zarel contract YAML document. `contributed` is the roles and entities the installed
- * capabilities contribute, REQUIRED and never guessed: this validator is published and imports no
- * installed capability, so every caller hands it the generated manifest, `CONTRIBUTED_NAMES`.
+ * capabilities contribute: by default the producer rule's answer (`installedContributedNames`, the
+ * manifest generated from the installed bundles), since this validator is published and imports no
+ * installed capability; a caller judging against another set (a test of an empty one) passes it.
  * Returns `ok: true` with an empty
  * error list when the contract would be accepted by the importer, otherwise
  * `ok: false` with human-readable messages.
  */
 export function validateContractYaml(
     yamlContent: string,
-    contributed: ContributedNameSet,
+    contributed: ContributedNameSet = installedContributedNames(),
     /** The tenant's stored grants, for a document that carries none — a draft. */
     storedAuthorization?: AuthorizationConfig,
+    /**
+     * The contract's locale sidecars (`<name>.i18n.<locale>.yaml`), locale → YAML text. Judged as publish judges them: a sidecar
+     * of any locale that is invalid, names what the contract does not declare, or carries a canonical template body is refused.
+     * OMITTED, none is judged and the result says so (`sidecars: 'not-judged'`); pass an empty map to judge a contract that has none.
+     */
+    semanticByLocale?: ReadonlyMap<string, string>,
+    /**
+     * The tenant's owner role(s), which no contract declares: the platform provisions it, so its labels are the platform's too: a
+     * sidecar that states one is refused, with this name the refusal says the platform produces it. Publish reads it off the tenant; offline only the caller knows it. Judged with the sidecars.
+     */
+    ownerRoleNames?: ReadonlyArray<string>,
+    /**
+     * What the tenant already stores, as far as the caller knows it (an export's structural half): a sidecar exported whole may
+     * label what a fragment omits, and publish judges it over the contract the publication leaves. Judged with the sidecars.
+     */
+    stored?: StructuralContract,
 ): ValidateResult {
-    // Required at run time too: this package is published and a plain-JS caller is not held by the
-    // compiler, and a silent empty set would report `unresolved role payments` on every payments contract.
-    if (!Array.isArray(contributed?.roles) || !Array.isArray(contributed?.entities)) {
-        throw new TypeError('validateContractYaml needs the contributed names as its second argument: pass CONTRIBUTED_NAMES');
+    // Held at run time too: this package is published and a plain-JS caller is not held by the compiler,
+    // and a malformed set would report `unresolved role payments` on every payments contract.
+    if (!Array.isArray(contributed.roles) || !Array.isArray(contributed.entities)) {
+        throw new TypeError('validateContractYaml: the contributed names are a { roles, entities } of name lists');
     }
     let contract: SystemContract;
     try {
@@ -95,7 +110,7 @@ export function validateContractYaml(
         // them every use of one reads as unresolved.
         contract = ContractParser.parse(yamlContent, { contributedNames: contributed, ...(storedAuthorization === undefined ? {} : { storedAuthorization }) });
     } catch (e) {
-        return { ok: false, errors: formatParseError(e), warnings: [] };
+        return { ok: false, errors: formatParseError(e), warnings: [], sidecars: 'not-judged' };
     }
 
     // A document never declares a contributed name: publish REFUSES one, so the offline judge, and
@@ -108,7 +123,7 @@ export function validateContractYaml(
     ];
     const warnings = validateContract(contract, { contributedNames: contributed, ...(storedAuthorization === undefined ? {} : { storedAuthorization }) }).map((w) => w.message);
 
-    const validatable = toValidatableEntities(contract);
+    const validatable = contract.entities.map(documentEntityToValidatable);
 
     // The judgment the publish runs over the document and over the contract it would store —
     // computed fields, every expression site, computed cycles. Delegated, not reimplemented, so the
@@ -118,13 +133,22 @@ export function validateContractYaml(
     // The payment blocks on transitions, judged over the whole document as publish judges
     // them over the stored contract (design §4.4). Whether a provider is installed is the deployment's
     // to answer, so it stays with publish.
-    // Who takes a transition is a grant, so a draft carrying none is judged beside the stored grants, as publish does.
-    errors.push(...paymentTransitionViolations(storedAuthorization === undefined ? contract : { ...contract, authorization: [...storedAuthorization, ...(contract.authorization ?? [])] }, contributed));
+    // Who takes a transition is a grant, so a draft carrying none is judged beside the stored grants, as publish does; and what
+    // an `opens` derives is composed over the document, as the loader composes it over the stored contract (FR-006).
+    errors.push(...paymentTransitionViolations(deriveOperationEdges(storedAuthorization === undefined ? contract : { ...contract, authorization: [...storedAuthorization, ...(contract.authorization ?? [])] }), contributed));
 
     // A `message` effect over the whole document. Whether its channel's transport sends one is the installed set's, so it stays with publish.
     errors.push(...messageEffectViolations(contract));
 
-    return { ok: errors.length === 0, errors, warnings };
+    // A template's fields, against what its channel's transport takes of one, as publish judges them. The descriptors of the
+    // transports the engine installs ship with this validator (`INSTALLED_TEMPLATE_FIELDS`, generated from them and held to them by a
+    // test). A transport the set does not hold is not judged here: whether it exists is the deployment's, so it stays with publish.
+    errors.push(...channelTemplateViolations(contract, (transport) => ownValue(INSTALLED_TEMPLATE_FIELDS, transport)));
+
+    // The sidecars, over the same contract: a key they name that it does not declare is refused here as at publish.
+    if (semanticByLocale !== undefined) errors.push(...judgeSemanticSidecars(contract, semanticByLocale, ownerRoleNames, stored).errors);
+
+    return { ok: errors.length === 0, errors, warnings, sidecars: semanticByLocale === undefined ? 'not-judged' : 'judged' };
 }
 
 function formatParseError(e: unknown): string[] {

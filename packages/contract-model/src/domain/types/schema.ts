@@ -8,6 +8,10 @@
 
 import { hasKey, ownValue, type CalendarPeriod } from '@zarel-ai/core';
 import type { Opens, PaymentKind } from '../../parser/payment-transition-schemas.js';
+import type { Producer } from '../provenance/producer-rule.js';
+
+/** The producer a composed child declaration may name: only the loader's derivation marks one. */
+export type DerivedProducer = Extract<Producer, 'derived'>;
 import type { ApprovedBy } from '../../parser/approval-schemas.js';
 
 export type { ApprovedBy };
@@ -75,11 +79,16 @@ export interface StateTransition {
     /** Entering this transition's `to` (its waiting state) opens an operation of an installed capability; its `outcomes` lead out of it. */
     readonly opens?: Opens;
     /**
-     * The kind of payment this transition opens, the kind of the operation `opens` names, stamped by the publish, and
-     * present exactly when `opens` is. The LOADED shape only: the YAML parser never produces it, no
-     * export writes it, and the granular transition routes leave it as stored.
+     * The kind of payment this transition opens, the kind of the operation `opens` names, present exactly when `opens`
+     * is. DERIVED by the loader (`derive-declarations.ts`) and stored nowhere: the COMPOSED shape only, so the YAML parser
+     * never produces it and no export writes it.
      */
     readonly payment_kind?: PaymentKind;
+    /**
+     * `derived` for a transition the loader composes from another declaration (an `opens`' outcomes), which no row holds
+     * and no document writes; absent, the transition is its field's. Read only through the producer rule.
+     */
+    readonly producer?: DerivedProducer;
     /**
      * Transition semantics (`transition` / <entity> / `<field>__<from>__<to>` in
      * contract."semantics/labels"), hydrated by the tenant-contract loader — the
@@ -131,6 +140,8 @@ export interface PolicyRecord {
     readonly transitions?: string[];
     /** An `approve` grant's checks, by name; undefined = every check. */
     readonly checks?: string[];
+    /** `derived` for a grant the loader composes (an `opens`' outcome role's), which no row holds; absent, a stored grant. */
+    readonly producer?: DerivedProducer;
     // Locale-aware policy description (no label — policy keyed by role+action)
     readonly i18n: LocalizedContent;
     readonly is_active: boolean;
@@ -237,6 +248,8 @@ export interface ExpressionCheck {
     readonly details?: ReadonlyArray<CheckDetail>;
     readonly limit?: never;
     readonly exclusive?: never;
+    /** `derived` for a check the loader composes (a list's consent to a removal), which no row holds; absent, the entity's. */
+    readonly producer?: DerivedProducer;
 }
 
 /**
@@ -259,6 +272,8 @@ export interface LimitCheck {
     readonly message: string; // i18n key
     readonly details?: ReadonlyArray<CheckDetail>;
     readonly expression?: never;
+    /** Only an expression check is ever derived. */
+    readonly producer?: never;
 }
 
 /**
@@ -280,6 +295,8 @@ export interface ExclusiveCheck {
     readonly message: string; // i18n key
     readonly details?: ReadonlyArray<CheckDetail>;
     readonly expression?: never;
+    /** Only an expression check is ever derived. */
+    readonly producer?: never;
 }
 
 export interface WindowLimit {
@@ -355,6 +372,63 @@ export interface EntitySync {
     readonly source: string;
 }
 
+/**
+ * Who writes an entity's records (spec 20261216-200929-contract-provenance, FR-008): exactly one writer.
+ *
+ *  - `grants`: the governed write path, by the tenant's grants. The default.
+ *  - `data_file`: the restore of the tenant's data file, which writes each row to what the file states; no role holds a
+ *    write grant on it.
+ *  - `sync`: the sync door, mirroring the external system its `sync` names (ADR-0152 D6).
+ *  - `capability`: the capability that contributes the entity. Stated only by its bundle, never by a tenant's document.
+ *
+ * Held by the database at every write of a record (`runtime.za_record_door()`), and at every write grant.
+ */
+export const RECORD_WRITERS = ['grants', 'data_file', 'sync', 'capability'] as const;
+export type RecordWriter = typeof RECORD_WRITERS[number];
+
+/** `entities[].records`: who writes the records, whether there is at most one, and what a mirror mirrors. */
+export interface EntityRecords {
+    /** Absent: `grants`. */
+    readonly writer?: RecordWriter;
+    /** At most one live record, refused by the database whoever writes. Absent: `false`. */
+    readonly single?: boolean;
+    /** ADR-0152 D6: stated exactly when `writer` is `sync`. */
+    readonly sync?: EntitySync;
+}
+
+/** What the record-writer readers read of a declaration, whichever shape carries it. */
+export interface DeclaresRecords {
+    readonly records?: EntityRecords | null | undefined;
+}
+
+/** The one writer of an entity's records: the one reader of `records.writer`, so its default is spelled once. */
+export function recordWriterOf(entity: DeclaresRecords): RecordWriter {
+    return entity.records?.writer ?? 'grants';
+}
+
+/** Whether the entity holds at most one live record (FR-009). */
+export function isSingleRecordEntity(entity: DeclaresRecords): boolean {
+    return entity.records?.single === true;
+}
+
+/** What a mirror mirrors (ADR-0152 D6), or `undefined` for an entity the sync door does not write. */
+export function syncOf(entity: DeclaresRecords): EntitySync | undefined {
+    return recordWriterOf(entity) === 'sync' ? entity.records?.sync : undefined;
+}
+
+/**
+ * The `records` block a declaration carries, stated only where it says something: `undefined` for the default writer of
+ * many records, so a declaration that states nothing round-trips as nothing.
+ */
+export function recordsBlockOf(writer: RecordWriter, single: boolean, sync: EntitySync | undefined): EntityRecords | undefined {
+    if (writer === 'grants' && !single) return undefined;
+    return {
+        writer,
+        ...(single ? { single: true } : {}),
+        ...(sync !== undefined ? { sync } : {}),
+    };
+}
+
 export interface EntityWithDetails {
     readonly tenant_name: string;
     readonly name: string;
@@ -372,8 +446,7 @@ export interface EntityWithDetails {
     readonly default_sort?: ReadonlyArray<SortSpec>; // List order when the caller names none
     readonly data_subject?: boolean; // ADR-0153 D2: this entity's records are data subjects
     readonly subject_field?: string; // ADR-0153 D2: the required reference binding a record to its data subject
-    readonly sync?: EntitySync; // ADR-0152 D6: a mirror of an external system, written only by the sync door
-    readonly seed_owned?: boolean; // The tenant's data file owns its rows, and a restore writes them to it
+    readonly records?: EntityRecords; // Who writes its records, and whether it holds one (FR-008, FR-009)
 }
 
 export interface EntityListItemField {
@@ -408,8 +481,7 @@ export interface CreateEntityInput {
     readonly default_sort?: ReadonlyArray<SortSpec>; // List order when the caller names none
     readonly data_subject?: boolean; // ADR-0153 D2
     readonly subject_field?: string; // ADR-0153 D2
-    readonly sync?: EntitySync; // ADR-0152 D6
-    readonly seed_owned?: boolean;
+    readonly records?: EntityRecords; // FR-008, FR-009
 }
 
 /**
@@ -430,8 +502,7 @@ export interface UpdateEntityInput {
     readonly default_sort?: ReadonlyArray<SortSpec> | null; // null clears (back to created_at desc)
     readonly data_subject?: boolean; // ADR-0153 D2
     readonly subject_field?: string | null; // ADR-0153 D2 (null clears)
-    readonly sync?: EntitySync | null; // ADR-0152 D6 (null clears)
-    readonly seed_owned?: boolean;
+    readonly records?: EntityRecords | null; // FR-008, FR-009: declarative, the whole block (null: grants, many)
 }
 
 export interface CreateFieldInput {

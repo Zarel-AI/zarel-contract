@@ -6,8 +6,8 @@
  * the SQL-push authority (`aggregation-push.ts`), is itself read by the validator: kept in the
  * validator, the two would import each other.
  */
-import { memberTypeOf } from '@zarel-ai/contract-model/field-types';
-import { ACTOR_BASE, ACTOR_PRESENT_MEMBER, ACTOR_ROLES_MEMBER, CHECK_ACTOR_MEMBERS, PERSISTED_BASE, WRITTEN_ROOT } from '@zarel-ai/expression-core';
+import { memberTypeOf, recordReachOf } from '@zarel-ai/contract-model/field-types';
+import { ACTOR_BASE, ACTOR_PRESENT_MEMBER, ACTOR_ROLES_MEMBER, CHECK_ACTOR_MEMBERS, WRITTEN_ROOT, rootOf } from '@zarel-ai/expression-core';
 import type { ExpressionAST, IdentifierNode, MemberNode } from '@zarel-ai/expression-core';
 import { fieldTypeToExpressionType, STRING_SET, type TypeScope, type ExpressionType } from './type-inference.js';
 import { resolveAggregationTarget } from './aggregation-target.js';
@@ -86,28 +86,31 @@ function resolveNavigationType(
     // hydrates nothing further, so what it reads is a field of the owning entity or a member of its value.
     // `actor.<member>` is who makes the write: every member is a string, as an external
     // tool's guard types it. `actor` is a reserved word, so no field is ever walked under the name.
-    if (path[0] === ACTOR_BASE) {
+    const root = rootOf({ entity: owningEntity, catalog: allEntities, reachOf: recordReachOf }, path[0] as string);
+    if (root.kind === 'actor') {
         if (path.length !== 2 || !(CHECK_ACTOR_MEMBERS as ReadonlyArray<string>).includes(path[1] as string)) return 'unknown';
         return path[1] === ACTOR_PRESENT_MEMBER ? 'boolean' : path[1] === ACTOR_ROLES_MEMBER ? STRING_SET : 'string';
     }
 
-    if (path[0] === PERSISTED_BASE) {
-        const field = owningEntity.fields.find(f => f.name === path[1]);
+    // `persisted` is the owning record itself, and a single-record entity read by its name (FR-010) is one hop onto its
+    // record: either reads a field of that record, or a member of its value, and nothing further.
+    if (root.kind === 'prior' || root.kind === 'single') {
+        const field = (root.kind === 'single' ? root.entity : owningEntity).fields.find(f => f.name === path[1]);
         if (!field) return 'unknown';
         if (path.length === 2) return fieldTypeToExpressionType(field.type);
         return path.length === 3 ? memberExpressionType(field, path[2] as string) : 'unknown';
     }
+    if (root.kind !== 'link' && root.kind !== 'own') return 'unknown';
 
-    let fields: ReadonlyArray<ValidatableField> = owningEntity.fields;
-    for (let i = 0; i < path.length; i++) {
-        const field = fields.find(f => f.name === path[i]);
-        if (!field) return 'unknown';
+    // The base is a field of the owning record, `field` at `path[i]`; each further hop walks a reference.
+    let field: ValidatableField = root.field;
+    for (let i = 0; ; i++) {
         if (i === path.length - 1) return fieldTypeToExpressionType(field.type);
         if (i === path.length - 2 && i > 0) return memberExpressionType(field, path[i + 1] as string);
         if (field.type !== 'reference' && field.type !== 'reference[]') return 'unknown';
         const target = allEntities.find(e => e.name === field.references);
-        if (!target) return 'unknown';
-        fields = target.fields;
+        const next = target?.fields.find(f => f.name === path[i + 1]);
+        if (!next) return 'unknown';
+        field = next;
     }
-    return 'unknown';
 }

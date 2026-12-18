@@ -63,13 +63,12 @@ export {
 } from './event-schemas.js';
 
 export {
-    SystemContractSchema, SystemEntitySchema, SystemSpecSchema,
-    normalizeContract,
+    SystemContractSchema, SPEC_VERSION,
 } from './contract-schema.js';
 export { sectionForRoot } from './section-for-root.js';
 export { REPLACEABLE_ROOTS, ImportReplacesSchema, ImportAddsSchema, carriedRoots, resolveImportReplaces, replacesCarriedBy, importScopeOf } from './import-replaces.js';
 export type { ReplaceableRoot, ImportReplaces, ImportAdds, ResolvedReplaces } from './import-replaces.js';
-export type { SystemContract, ContractRootName, SystemSpec, MergedContract } from './contract-schema.js';
+export type { SystemContract, ContractRootName } from './contract-schema.js';
 
 export {
     validateContract,
@@ -90,8 +89,8 @@ export { fieldDefaultViolation, type DefaultJudgedField } from './contract-valid
 export { NO_CONTRIBUTED_NAMES, type ContributedNameSet } from './contributed-names.js';
 export { paymentTransitionViolations, PAYMENTS_ROLE, type PaymentTransitionShape } from './payment-transition-validators.js';
 export { PAYMENT_KINDS, OPENS_KEYS, OPERATIONS, OPERATION_NAMES, operationDeclaration, operationIssues, opensOf, type OperationDeclaration, type Opens, type PaymentBlockKey, type PaymentKind } from './payment-transition-schemas.js';
-// What a transition's `opens` derives, and the serializer's way back to what an author wrote.
-export { authoredOperationViolations, deriveOperationEdges, derivedEdgeNames, withoutDerived, OPERATION_OUTCOME_ROLE } from './derive-operation-edges.js';
+// What a transition's `opens` derives: composed by the loader and the offline validator, never stored (FR-006).
+export { authoredAuthorizationOf, authoredOperationViolations, deriveOperationEdges, derivedEdgeNames, derivedEdgesOf, derivedOutcomeGrants, derivedRecordPolicyRows, OPERATION_OUTCOME_ROLE, type DerivedEdge, type DerivedRecordPolicyRow } from './derive-operation-edges.js';
 
 // ADR-0152 D5 — an external tool's `reference` argument, judged over a document or a stored contract.
 export { mcpToolInputReferenceViolations, referenceInputRefusals, type McpToolInputReferenceShape } from './mcp-server-validators.js';
@@ -106,15 +105,13 @@ export {
 } from './contract-validator-personal.js';
 // An entity mirroring an external system (ADR-0152 D6), judged over a document or a stored contract.
 export { availabilityViolations, validateAvailability, type AvailabilityShape } from './contract-validator-availability.js';
-export { syncedEntityViolations, validateSyncedEntities, type SyncedEntityShape } from './contract-validator-synced.js';
-export { seedOwnedEntityViolations, validateSeedOwnedEntities, type SeedOwnedEntityShape } from './contract-validator-seed-owned.js';
+export { recordWriterViolations, validateRecordWriters, SYNCED_AT_FIELD, type RecordWriterShape } from './contract-validator-record-writer.js';
 // A transition names the actions that may take it, judged over a document or a stored contract.
 export { recordConditionViolations, validateRecordConditions, type RecordConditionShape } from './contract-validator-record-condition.js';
 export { actionsOfTransitions, actionNamesOf, type TransitionAction, type TransitionActionsSource } from './transition-actions.js';
-export { reservedWritersOf, reservedWriteViolations, type ReservableEntity, type ReservedWriteShape } from './contract-validator-reserved-writes.js';
 // A channel that delivers only a reply's text, given a reply that is a document.
 export { messageEffectViolations, type MessageEffectShape } from './message-effect-validators.js';
-export { channelTemplateViolations, type ChannelTemplateShape } from './channel-template-validators.js';
+export { channelTemplateViolations, type ChannelTemplateShape, type TemplateFieldDeclaration } from './channel-template-validators.js';
 export { documentReplyDeliveryViolations, type ReplyDeliveryShape } from './contract-validator-reply-delivery.js';
 // The action surface's rules as refusals, judged over the contract a granular edit leaves.
 export { actionSurfaceViolations } from './contract-validator-action-surface.js';

@@ -10,7 +10,7 @@ import type { FieldTypeName } from '../field-types/index.js';
 import { FieldConstraintsSchema } from '../field-types/constraint-schemas.js';
 import { RESERVED_INTENT_NAMESPACES } from '../schemas/intent.js';
 import { SUPPORTED_BINDING_SOURCES, type FieldBinding } from '../domain/types/binding.js';
-import { checkVerbsOf } from '../domain/types/schema.js';
+import { checkVerbsOf, RECORD_WRITERS } from '../domain/types/schema.js';
 import type { Check, CheckTransitionTrigger, CheckVerb, CheckTrigger, CheckUpdateTrigger, ExclusionHoursMatch, LimitCheckTrigger } from '../domain/types/schema.js';
 import { uniqueNames } from '../schemas/unique-names.js';
 import { TransitionRefSchema } from './transition-ref-schema.js';
@@ -659,6 +659,22 @@ export const EntitySyncSchema = z.object({
     source: syncAttributeText(ENTITY_SYNC_SOURCE_MAX).refine((source) => URL.canParse(source), 'sync.source must be an absolute URI'),
 }).strict();
 
+/**
+ * `entities[].records` (spec 20261216-200929-contract-provenance, FR-008, FR-009): who writes the entity's records, and
+ * whether it holds at most one. `capability` is a writer only a capability's bundle states: a tenant's document naming it
+ * is refused here. That `sync` is stated exactly beside `writer: sync` ties two keys, so it is the publish's record-writer
+ * pass that answers it (`recordWriterViolations`), as it answers every other rule of the writer.
+ */
+export const EntityRecordsSchema = z.object({
+    writer: z.enum(RECORD_WRITERS).optional(),
+    single: z.boolean().optional(),
+    sync: EntitySyncSchema.optional(),
+}).strict().superRefine((records, ctx) => {
+    if (records.writer === 'capability') {
+        ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['writer'], message: 'records.writer: capability is stated only by the capability that contributes the entity, never by a tenant\'s contract' });
+    }
+});
+
 export const EntitySchema = z.object({
     name: EntityNameSchema,
     // `label` / `description` moved to sibling i18n files.
@@ -672,11 +688,8 @@ export const EntitySchema = z.object({
     data_subject: z.boolean().optional(),
     // ADR-0153 D2: the `required` `reference` field binding each record of this entity to its data subject.
     subject_field: FieldNameSchema.optional(),
-    // ADR-0152 D6: a mirror of an external system, written only by the sync door.
-    sync: EntitySyncSchema.optional(),
-    // The tenant's data file owns this entity's rows. A restore of the file writes each row to
-    // what it states, and no role writes one at runtime.
-    seed_owned: z.boolean().optional(),
+    // Who writes this entity's records, and whether it holds at most one (absent: grants, many).
+    records: EntityRecordsSchema.optional(),
 }).strict().refine(
     e => e.fields.filter(f => typeof f.constraints === 'object' && f.constraints !== null && ownValue(f.constraints as Record<string, unknown>, 'format') === 'locale').length <= 1,
     { message: 'an entity marks at most one field `format: locale`: it is the language of the person the record is', path: ['fields'] },

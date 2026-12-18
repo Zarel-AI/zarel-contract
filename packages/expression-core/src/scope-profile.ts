@@ -20,6 +20,7 @@
 // select a profile's regime here and to implement it in the compiler.
 import type { EvaluationMode } from './evaluation-mode.js';
 import type { BinaryOperator, ExpressionAST } from './expression-ast.js';
+import { backRefLinks } from './expression-ast.js';
 import { ExpressionParseError } from './tokenizer.js';
 
 // ============================================================================
@@ -50,8 +51,8 @@ export const PERSISTED_BASE = 'persisted' as const;
  * Which identifiers may root a reference.
  *
  * `type-scope` defers to the existing publish-time type scope (`expression-validator` /
- * `type-inference`), which already resolves own fields, `<refField>.<field>` navigation and
- * collection targets against the real entity; here it holds only that a chain starts from a name, and
+ * `type-inference`), which already resolves own fields, `<refField>.<field>` navigation, a
+ * single-record entity read by its name (`rootOf`) and collection targets against the real entity; here it holds only that a chain starts from a name, and
  * who the actor is. Restating that here would create a second source of
  * truth for one prohibition, which is exactly the failure to avoid.
  */
@@ -86,13 +87,22 @@ export type RootProfile =
          */
         readonly fixedBases: ReadonlyMap<string, ReadonlySet<string>>;
         /**
-         * What may base a member chain beyond {@link namedBases}: a single `reference` field of the
-         * owning entity (`<reference>.<field>`, the record that field points at), or nothing.
+         * What may base a member chain beyond {@link namedBases}: a field of the owning entity that reaches one
+         * record (`link`: `<reference>.<field>`, the record that field points at), a single-record
+         * entity read by its name (`<entity>.<field>`, its one record), both or nothing. What a base
+         * IS, and whether this admits it, is `rootOf`'s and `admitsMemberRoot`'s (`expression-root.ts`).
          */
-        readonly memberBase: 'referenceField' | null;
+        readonly memberBases: ReadonlySet<MemberBase>;
         /** Maximum member-chain depth. `1` admits `a.b` and rejects `a.b.c`. */
         readonly maxDepth: number;
     };
+
+/** A kind of member-chain base a closed profile may admit beyond its named bases. */
+export type MemberBase = 'link' | 'single';
+
+const NO_MEMBER_BASES: ReadonlySet<MemberBase> = new Set();
+const REFERENCE_BASES: ReadonlySet<MemberBase> = new Set(['link']);
+const SINGLE_BASES: ReadonlySet<MemberBase> = new Set(['single']);
 
 export interface ScopeProfile {
     readonly site: ExpressionSite;
@@ -210,7 +220,7 @@ const CHECK_ROOTS_WITH_PERSISTED: RootProfile = { kind: 'type-scope', persistedB
  * field that points at it, not by its entity, so two references to one entity are two records.
  * This profile is structural: it admits any one-hop base, and so does
  * `assertSupportedBinding`, which applies it. That the base IS a single reference field of the
- * owning entity, with the field on its target, is the reference pass's (`memberBaseTarget` in
+ * owning entity, with the field on its target, is the reference pass's (`rootOf`, asked by
  * expression-engine), which needs the entity catalog.
  */
 const BINDING_ROOTS: RootProfile = {
@@ -218,7 +228,7 @@ const BINDING_ROOTS: RootProfile = {
     bare: new Set(['value']),
     namedBases: new Set([PERSISTED_BASE]),
     fixedBases: NO_FIXED_BASES,
-    memberBase: 'referenceField',
+    memberBases: REFERENCE_BASES,
     maxDepth: 1,
 };
 
@@ -236,7 +246,7 @@ const EVENT_ROOTS_WITH_PERSISTED: RootProfile = {
     bare: OWN_FIELDS,
     namedBases: new Set([PERSISTED_BASE]),
     fixedBases: NO_FIXED_BASES,
-    memberBase: null,
+    memberBases: NO_MEMBER_BASES,
     maxDepth: 1,
 };
 
@@ -245,7 +255,7 @@ const EVENT_ROOTS_NO_PERSISTED: RootProfile = {
     bare: OWN_FIELDS,
     namedBases: new Set(),
     fixedBases: NO_FIXED_BASES,
-    memberBase: null,
+    memberBases: NO_MEMBER_BASES,
     maxDepth: 1,
 };
 
@@ -272,13 +282,17 @@ const EVENT_ROOTS: RootProfile = EVENT_ROOTS_NO_PERSISTED;
  * which stringified the value on the way through, so a numeric comparison silently compared text.
  * A condition needing a deeper value binds it in the step's `input:` map and reads it by name;
  * that map is where a flow already states what a condition may read.
+ *
+ * A single-record entity is read by its name (`credit_policy.approval_ratio`, FR-010): the policy a
+ * rule holds a request to is a record, read under the flow's actor before the rules run, so a
+ * threshold changes with a record write and never with a publication.
  */
 const skillRuleRoots = (bare: ReadonlySet<string>): RootProfile => ({
     kind: 'closed',
     bare,
     namedBases: new Set(['state', 'trigger', 'context']),
     fixedBases: NO_FIXED_BASES,
-    memberBase: null,
+    memberBases: SINGLE_BASES,
     maxDepth: 1,
 });
 
@@ -297,7 +311,7 @@ const MCP_TOOL_CHECK_ROOTS: RootProfile = {
     bare: new Set(),
     namedBases: new Set([MCP_ARGS_BASE, ACTOR_BASE]),
     fixedBases: ACTOR_FIXED_BASES,
-    memberBase: null,
+    memberBases: NO_MEMBER_BASES,
     maxDepth: 1,
 };
 
@@ -313,7 +327,7 @@ const MCP_TOOL_INPUT_ASSERT_ROOTS: RootProfile = {
     bare: new Set(['value']),
     namedBases: new Set([ACTOR_BASE]),
     fixedBases: ACTOR_FIXED_BASES,
-    memberBase: 'referenceField',
+    memberBases: REFERENCE_BASES,
     maxDepth: 1,
 };
 
@@ -631,7 +645,7 @@ function checkReverseAggregation(
             `reverse aggregation '${node.collection}@${node.backRef ?? ''}.${node.fn}(...)' has no root at '${profile.site}': `
             + 'a write names no id for the rows to point at. Root it at a reference of the written record: '
             + `'<reference>.${node.collection}@${node.backRef ?? ''}.${node.fn}(...)', or declare it as a computed `
-            + `field on the entity '${node.collection}.${node.backRef ?? ''}' references and read that field here`,
+            + `field on ${holderOf(node)} and read that field here`,
         );
     }
     if (placement === 'whole-expression' && isWholeExpression) return;
@@ -642,7 +656,7 @@ function checkReverseAggregation(
             `reverse aggregation '${text}' is not allowed at '${profile.site}': nothing here can read `
             + `the '${node.collection}' rows that point back at this record, so it would aggregate an `
             + `empty collection. Declare it as a computed field whose whole expression is '${text}' `
-            + `on the entity '${node.collection}.${node.backRef ?? ''}' references, and read that field `
+            + `on ${holderOf(node)}, and read that field `
             + 'here — directly on that entity, or through a reference to it',
         );
     }
@@ -712,7 +726,7 @@ function checkMemberRoot(
         fail(`'${base}' has no member '${path[0] as string}' at '${profile.site}'; it has ${[...fixed].map((m) => `'${base}.${m}'`).join(', ')}`);
     }
     if (roots.namedBases.has(base)) return;
-    if (roots.memberBase !== null) return;
+    if (roots.memberBases.size > 0) return;
 
     fail(`identifier '${dotted}' is not allowed at '${profile.site}'; use ${describeRoots(roots)}`);
 }
@@ -746,6 +760,15 @@ function describeRoots(roots: Extract<RootProfile, { kind: 'closed' }>): string 
         if (fixed === undefined) parts.push(`'${n}.<field>'`);
         else for (const m of fixed) parts.push(`'${n}.${m}'`);
     }
-    if (roots.memberBase === 'referenceField') parts.push('\'<reference>.<field>\'');
+    if (roots.memberBases.has('link')) parts.push('\'<reference>.<field>\'');
+    if (roots.memberBases.has('single')) parts.push('\'<single-record entity>.<field>\'');
     return parts.join(', ');
+}
+
+/** The entity that holds the computed field a misplaced reverse aggregation is declared as: where its path ends. */
+function holderOf(node: { readonly collection: string; readonly backRef?: string }): string {
+    const path = node.backRef ?? '';
+    return backRefLinks(path).length === 1
+        ? `the entity '${node.collection}.${path}' references`
+        : `the entity the path '${node.collection}@${path}' ends at`;
 }

@@ -3,33 +3,35 @@
 /**
  * T016 — a capability bundle carries exactly the kinds the catalog says are contributed.
  *
- * `CONTRIBUTABLE_KINDS` exists as a value because the bundle's mapped type needs
- * something to key off, and a bare union has no runtime value to compare. That makes it
- * a SECOND statement of a fact the declaration-kind catalog already owns — so it is
- * gated against the catalog rather than trusted, which is the mistake
- * `systemDiscriminatedTables()` made in its first version (a docstring claiming "this is
- * the set the DDL is gated against" while nothing gated it).
+ * The bundle's mapped type needs a type to key off, so the kinds a bundle carries are restated as
+ * `ContributableKind` (the keys of the type each kind carries). That is a SECOND statement of a fact
+ * the declaration-kind catalog owns (`contributableKinds()`: the kinds whose `producers` include
+ * `capability`), so it is gated against the catalog rather than trusted: `bundleKinds()` refuses a
+ * catalog kind the type cannot carry, and the clause below the other direction.
  *
  * The catalog is the source; this asserts the restatement tracks it in BOTH directions —
  * a kind that becomes contributed without a bundle slot, and a bundle slot for a kind
  * nothing contributes, are each a failure.
  */
 
+import { DECLARATION_KINDS } from '../src/parser/declaration-kinds';
+import { contributableKinds } from '../src/domain/provenance/producer-rule';
 import {
-    contributedKinds,
-    DECLARATION_KINDS,
-} from '../src/parser/declaration-kinds';
-import {
-    CONTRIBUTABLE_KINDS,
     bundleDeclarationNames,
+    bundleKinds,
     type CapabilityBundle,
+    type ContributableKind,
 } from '../src/domain/types/capability-bundle';
+
+/** Every kind the bundle type carries, exhaustive over `ContributableKind` by the mapped type. */
+const TYPED: { readonly [K in ContributableKind]: true } = { channel: true, entity: true, role: true };
 
 describe('capability bundle ↔ declaration-kind catalog (T016)', () => {
     it('the bundle carries exactly the kinds the catalog marks contributed', () => {
-        expect([...CONTRIBUTABLE_KINDS].sort()).toEqual(
-            contributedKinds().map((k) => k.kind).sort(),
+        expect(Object.keys(TYPED).sort()).toEqual(
+            contributableKinds().map((k) => k.kind).sort(),
         );
+        expect([...bundleKinds()].sort()).toEqual(Object.keys(TYPED).sort());
     });
 
     it('every kind contributed TODAY is `layered-table` — adding one without FK pressure is a deliberate act', () => {
@@ -46,14 +48,14 @@ describe('capability bundle ↔ declaration-kind catalog (T016)', () => {
         // that wants it: the sole bundle (`channels-capability`) contributes `entity` and
         // `channel` and nothing else.
         //
-        // So this is a TRIPWIRE, not a wall. Adding a `resolved` kind to
-        // `CONTRIBUTABLE_KINDS` turns it red, and that redness is the point: it forces
+        // So this is a TRIPWIRE, not a wall. Making a `resolved` kind contributable
+        // turns it red, and that redness is the point: it forces
         // whoever does it to first split "a bundle NAMES this" from "a stub row must be
         // materialized", which `ContributedNameRepository.KIND_TABLE` and
-        // `contributedDeclarationRefusals` currently fuse — both would reach for an
-        // `is_system` column that a `resolved` kind's table does not have. Deleting this
+        // `contributedDeclarationRefusals` currently fuse — both would reach for a
+        // `producer` column that a `resolved` kind's table does not have. Deleting this
         // clause to make a new kind pass would ship exactly that failure.
-        for (const kind of CONTRIBUTABLE_KINDS) {
+        for (const kind of bundleKinds()) {
             const entry = DECLARATION_KINDS.find((k) => k.kind === kind);
             expect(entry?.storage).toBe('layered-table');
         }

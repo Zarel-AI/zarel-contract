@@ -26,7 +26,7 @@
  * retyping `clients.has_agent_capacity` or `has_seat_capacity` `number` published clean. They yield
  * their operands' type when the two agree, so two comparisons yield a `boolean`.
  */
-import { CONTRIBUTED_NAMES, validateContractYaml } from './index.js';
+import { validateContractYaml } from './index.js';
 
 /** A contract with a plan catalog, clients that mirror their plan, and agents that mirror their client (no shipped application's file is read). */
 const SAMPLE = `spec_version: '1.0'
@@ -108,11 +108,11 @@ function retypedPlanCode(type: string): string {
 
 describe('a computed field that does not yield its declared type is refused at publish', () => {
     it('the unmutated contract publishes clean (the control)', () => {
-        expect(validateContractYaml(SAMPLE, CONTRIBUTED_NAMES).errors).toEqual([]);
+        expect(validateContractYaml(SAMPLE).errors).toEqual([]);
     });
 
     it.each(['number', 'boolean'])('retyped `%s` over a string expression: REFUSED', (type) => {
-        const result = validateContractYaml(retypedPlanCode(type), CONTRIBUTED_NAMES);
+        const result = validateContractYaml(retypedPlanCode(type));
         expect(result.ok).toBe(false);
         expect(result.errors).toContain(
             `Field 'plan_code' on 'clients': declares type '${type}' but its expression yields 'string'`,
@@ -123,7 +123,7 @@ describe('a computed field that does not yield its declared type is refused at p
         // `agents.plan_code` is computed as `client.plan_code`, so retyping the client field
         // changes what the agent field's expression yields. Both are named, because an author
         // handed only the first would fix it and meet the second on the next round trip.
-        expect(validateContractYaml(retypedPlanCode('number'), CONTRIBUTED_NAMES).errors).toContain(
+        expect(validateContractYaml(retypedPlanCode('number')).errors).toContain(
             'Field \'plan_code\' on \'agents\': declares type \'string\' but its expression yields \'number\'',
         );
     });
@@ -132,7 +132,7 @@ describe('a computed field that does not yield its declared type is refused at p
         ['markdown', 'string-backed, so a string expression satisfies it'],
         ['geolocation', 'json-backed → `unknown`, so nothing is determined to disagree'],
     ])('retyped `%s` stays green — %s', (type) => {
-        expect(validateContractYaml(retypedPlanCode(type), CONTRIBUTED_NAMES).errors).toEqual([]);
+        expect(validateContractYaml(retypedPlanCode(type)).errors).toEqual([]);
     });
 });
 
@@ -142,7 +142,7 @@ describe('a computed boolean written with `or` is held to its declared type', ()
     ])('`clients.%s` retyped `number` over `%s`: REFUSED', (field, expression) => {
         const declaration = `      - name: ${field}\n        type: boolean\n        compute:\n          expression: ${expression}`;
         expect(SAMPLE).toContain(declaration);
-        const result = validateContractYaml(SAMPLE.replace(declaration, declaration.replace('type: boolean', 'type: number')), CONTRIBUTED_NAMES);
+        const result = validateContractYaml(SAMPLE.replace(declaration, declaration.replace('type: boolean', 'type: number')));
         expect(result.ok).toBe(false);
         expect(result.errors).toContain(`Field '${field}' on 'clients': declares type 'number' but its expression yields 'boolean'`);
     });

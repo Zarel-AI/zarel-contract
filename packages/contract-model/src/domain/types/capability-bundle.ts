@@ -35,43 +35,51 @@
  * step, and therefore no place for a conversion to be wrong.
  */
 
+import { contributableKinds } from '../provenance/producer-rule.js';
 import type { RoleRecord } from './permission.js';
 import type { ContractChannel, ContractEntity } from './tenant-contract.js';
 
 /**
- * The declaration kinds a bundle may carry.
- *
- * This is the declaration-kind catalog's `contributed` census, restated as a value so
- * the mapped type below can key off it. It is NOT a second source: the catalog is,
- * and `capability-bundle-covers-catalog.test.ts` asserts the two agree — the same
- * consistency shape `systemDiscriminatedTables()` is held to.
- *
- * Kept as a `const` tuple rather than a bare union because a union has no runtime
- * value to compare against the catalog, which is how `systemDiscriminatedTables()`
- * spent its first version claiming a gate that did not exist.
- */
-export const CONTRIBUTABLE_KINDS = ['channel', 'entity', 'role'] as const;
-
-export type ContributableKind = (typeof CONTRIBUTABLE_KINDS)[number];
-
-/**
  * The declaration type each contributable kind carries.
  *
- * Adding a kind to `CONTRIBUTABLE_KINDS` without an entry here **fails to compile**:
- * the mapped type below indexes this record by every member, so a missing one has no
- * type to resolve to. That is the same "make it inexpressible rather than assert it"
- * move `ownsSecrets` uses on the storage class — the catalog and the bundle cannot
- * disagree about which kinds exist and stay buildable.
+ * Its keys ARE the kinds a bundle may carry. Which kinds those are is the declaration-kind catalog's fact
+ * (`contributableKinds()`: the kinds whose `producers` include `capability`), restated here because a mapped type
+ * needs a type, and `capability-bundle-covers-catalog` holds the two equal.
+ *
+ * A bundle states no `producer`: composition stamps `capability` on what it contributes, so a bundle can neither
+ * claim another producer nor omit its own.
  */
 interface ContributedDeclarationOf {
-    readonly channel: ContractChannel;
-    readonly entity: ContractEntity;
+    readonly channel: Omit<ContractChannel, 'producer'>;
+    readonly entity: Omit<ContractEntity, 'producer'>;
     /**
      * `TenantContract.roles`' own type, so a contributed role composes by concatenation as an
      * entity does. A role a capability contributes is held by no person (the assignment
      * door and a trigger refuse it): the runtime acts as it, never through an assignment.
      */
-    readonly role: RoleRecord;
+    readonly role: Omit<RoleRecord, 'producer'>;
+}
+
+/** A kind a capability bundle may carry. */
+export type ContributableKind = keyof ContributedDeclarationOf;
+
+/** A declaration of `kind` as a bundle states it: the kind's declaration, less the producer composition stamps. */
+export type ContributedDeclaration<K extends ContributableKind> = ContributedDeclarationOf[K];
+
+/** The kinds `ContributedDeclarationOf` types, as a value: exhaustive over it by the mapped type. */
+const TYPED_CONTRIBUTABLE: { readonly [K in ContributableKind]: true } = { channel: true, entity: true, role: true };
+
+/**
+ * The kinds a bundle may carry, in catalog order, each narrowed to the type that carries it. A kind the catalog
+ * makes contributable that the bundle type cannot carry is refused here, where the two disagree.
+ */
+export function bundleKinds(): readonly ContributableKind[] {
+    return contributableKinds().map(({ kind }) => {
+        if (!Object.hasOwn(TYPED_CONTRIBUTABLE, kind)) {
+            throw new Error(`The catalog makes '${kind}' contributable, and a capability bundle has no type to carry it.`);
+        }
+        return kind as ContributableKind;
+    });
 }
 
 /**
@@ -109,7 +117,7 @@ export interface CapabilityBundle {
  */
 export function bundleDeclarationNames(bundle: CapabilityBundle): ReadonlyMap<ContributableKind, readonly string[]> {
     const byKind = new Map<ContributableKind, readonly string[]>();
-    for (const kind of CONTRIBUTABLE_KINDS) {
+    for (const kind of bundleKinds()) {
         const declared = bundle.declarations[kind];
         if (declared !== undefined) byKind.set(kind, declared.map((d) => d.name));
     }

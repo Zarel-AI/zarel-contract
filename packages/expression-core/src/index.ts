@@ -27,7 +27,7 @@ export type {
     AggregationFunction,
     FieldDependency,
 } from './expression-ast.js';
-export { datetimeLiteralText, datetimeLiteralsOf, extractDependencies, WRITTEN_ROOT, flattenReference } from './expression-ast.js';
+export { datetimeLiteralText, datetimeLiteralsOf, extractDependencies, MAX_BACK_REF_LINKS, backRefOf, backRefLinks, WRITTEN_ROOT, flattenReference } from './expression-ast.js';
 
 export { parseExpression } from './parser.js';
 export { tokenize, ExpressionParseError } from './tokenizer.js';
@@ -66,8 +66,12 @@ export {
     profileForSkillRule,
     triggerResolvesPersisted,
 } from './scope-profile.js';
+export { rootOf, closedRootOf, isSingleRoot, entityReachedBy, admitsMemberRoot, admitsAnyMemberRoot, ambiguousRootClause, describeMemberBases } from './expression-root.js';
+export type { RecordReachOf, Root, RootEntity, RootField, RootScope } from './expression-root.js';
+
 export type {
     ActorMember,
+    MemberBase,
     EventTrigger,
     ExpressionOperator,
     ExpressionSite,

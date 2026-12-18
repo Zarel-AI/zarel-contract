@@ -327,7 +327,9 @@ export function paymentTransitionViolations(contract: PaymentTransitionShape, co
         const returnsToOrigin = from.result === 'failed' && state === from.origin;
         for (const transition of returnsToOrigin ? into.filter((e) => e.from === from.opened) : into) {
             const roles = rolesTakingTransition(contract.authorization, entity, field, `${transition.from}->${transition.to}`);
-            if (roles.length !== 1 || roles[0] !== PAYMENTS_ROLE) {
+            // The derivation grants this transition to its outcome role and to nobody else, and an author cannot grant
+            // that role (`authoredOperationViolations`): another role here is a grant the document wrote.
+            if (roles.length !== 1 || roles[0] !== OPERATION_OUTCOME_ROLE) {
                 issue(at, `the transition \`${transition.from}\` → \`${state}\` is where a payment's result leads, so the \`${PAYMENTS_ROLE}\` role alone takes it, and ${roles.length === 0 ? 'no role holds an `update` grant that opens it' : `its \`update\` grants open it to ${roles.join(', ')}`}`);
             }
             if (transition.asked === true) {

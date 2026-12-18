@@ -7,7 +7,8 @@
  * and extracting their dependencies.
  */
 
-import { parseExpression, extractDependencies, type FieldDependency } from '@zarel-ai/expression-core';
+import { parseExpression, extractDependencies, rootOf, type FieldDependency } from '@zarel-ai/expression-core';
+import { recordReachOf } from '@zarel-ai/contract-model/field-types';
 import { DependencyGraph } from './dependency-graph.js';
 import type { FieldNode } from './dependency-graph.js';
 import type { ValidatableEntity } from './expression-validator.js';
@@ -28,10 +29,13 @@ export function buildDependencyGraph(entities: ReadonlyArray<ValidatableEntity>)
             const from: FieldNode = { entity: entity.name, field: field.name };
             // What a dependency reads is a field of the ENTITY it reaches, and an expression names that
             // through its own reference field: `customer.rating` reads `customers.rating`. A node keyed by
-            // the reference's name is on no cycle, so a publish let through what never finishes.
-            const reachedEntity = (dep: FieldDependency, name: string): string => (dep.backRef === undefined
-                ? entity.fields.find(f => f.name === name && (f.type === 'reference' || f.type === 'reference[]'))?.references
-                : undefined) ?? name;
+            // the reference's name is on no cycle, so a publish let through what never finishes. A single-record
+            // entity read by its name (`credit_policy.ratio`) and a reverse aggregation name the entity itself.
+            const reachedEntity = (dep: FieldDependency, name: string): string => {
+                if (dep.backRef !== undefined) return name;
+                const root = rootOf({ entity, catalog: entities, reachOf: recordReachOf }, name);
+                return root.kind === 'link' ? root.field.references ?? name : name;
+            };
 
             try {
                 const ast = parseExpression(field.compute.expression);

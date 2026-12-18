@@ -13,6 +13,14 @@ import { PaymentServiceNameSchema } from './payment-transition-schemas.js';
 // ============================================================================
 
 /**
+ * A model provider's id, as its registry spells it (`llm.services[].provider` and `embeddings.services[].provider`). Which
+ * ids exist is the composition's installed registry, judged where a publish persists the section, never here: the
+ * contract names no provider, as it names no payment provider or transport.
+ */
+export const ModelProviderNameSchema = z.string()
+    .regex(/^[a-z][a-z0-9-]*$/, 'must match ^[a-z][a-z0-9-]*$').min(1).max(32);
+
+/**
  * One item in `llm.services[]`.
  * `priority` (lower = higher preference) drives default-service selection.
  * `temperature` / `max_tokens` are per-service values with a declared default: 0.1 and 4096,
@@ -57,7 +65,7 @@ const LlmServiceCapsSchema = z.array(LlmServiceCapSchema).min(1).max(2).superRef
  */
 export const LLMServiceItemSchema = z.object({
     name: ModelServiceNameSchema,
-    provider: z.enum(['anthropic', 'bedrock', 'gemini', 'openai']), // @gen:llm-providers
+    provider: ModelProviderNameSchema,
     model: z.string().min(1).max(128),
     priority: z.number().int().min(0),
     temperature: z.number().min(0).max(2).default(0.1),
@@ -372,7 +380,7 @@ export const BaselineTreatmentSchema = MergeableTreatmentSchema
  * extended in HERE rather than into `MergeableTreatmentSchema` on purpose: it is
  * not a treatment field that merges over the baseline, it is the statement of WHERE
  * this profile applies. It replaces `channels[].profile` — a pointer that used to
- * sit on a row the product may own, which `is_system` could not survive.
+ * sit on a row the product may own, which its producer could not survive.
  *
  * The reference (this channel must be declared) is checked at the write seams that
  * see the whole document, as every other cross-root reference is; the parse sees
@@ -466,7 +474,7 @@ export const TreatmentSchema = MergeableTreatmentSchema
  */
 export const EmbeddingServiceItemSchema = z.object({
     name: ModelServiceNameSchema,
-    provider: z.enum(['anthropic', 'bedrock', 'gemini', 'local', 'openai']), // @gen:embedding-providers
+    provider: ModelProviderNameSchema,
     model: z.string().trim().min(1).max(128),
 }).strict();
 
@@ -534,7 +542,7 @@ export const PaymentProviderNameSchema = z.string()
 
 /**
  * One item in `payments.services[]`: the tenant's own account with a provider, by name. Its
- * credential is never here — it is put through `PUT /runtime/payments/credentials/{name}`.
+ * credential is never here — it is put through `PUT /runtime/credentials/payment_service/{name}`.
  * Its name is the one a transition's payment block names (`PaymentServiceNameSchema`).
  */
 export const PaymentServiceItemSchema = z.object({
@@ -865,11 +873,11 @@ export const BrandingSchema = z.object({
 
 // Tenant `metadata.label` moved to sibling
 // `*.i18n.<locale>.yaml` (top-level `metadata: { label, description }`
-// block). The structural metadata block keeps only identifier/version/domain
-// plus `branding`.
+// block). The structural metadata block keeps only the identifier, `domain`
+// and `branding`. It declares no `version`: a contract's version is the one its
+// publication makes, and the key was accepted and dropped (FR-019).
 export const MetadataSchema = z.object({
     name: z.string().min(1).optional(),
-    version: z.string().optional(),
     domain: z.string().max(50).optional(),
     branding: BrandingSchema.optional(),
 }).strict();

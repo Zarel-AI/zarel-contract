@@ -298,6 +298,7 @@ export const CONTRACT_CORPUS: readonly CorpusEntry[] = [
     { text: 'source == \'contact\'', origin: 'operations.yaml work_item_created (events.rule)' },
     // fintech_credit.yaml — computed fields
     { text: 'account.current_limit != null and account.credit_score != null and requested_amount <= account.current_limit * 1.25 and account.credit_score >= 600', origin: 'fintech_credit.yaml limit_requests.within_policy (the approval band a grant\'s transition `when` names)' },
+    { text: 'account.current_limit != null and account.credit_score != null and credit_policy.approval_ratio != null and credit_policy.minimum_score != null and requested_amount <= account.current_limit * credit_policy.approval_ratio and account.credit_score >= credit_policy.minimum_score', origin: 'fintech_credit.yaml limit_requests.within_policy (the band read from the single `credit_policy` record by its name)' },
     // fintech_credit.yaml — entity checks
     {
         text: 'persisted.status == \'policy_validated\' and status == \'approved\' and (account.current_limit == null or account.credit_score == null or requested_amount > account.current_limit * 1.25 or account.credit_score < 600)',
@@ -307,6 +308,7 @@ export const CONTRACT_CORPUS: readonly CorpusEntry[] = [
     { text: 'issue_type == null', origin: 'accounts.yaml contacts.a_filed_contact_is_classified (the check a transition rule or a transition rebuild became)' },
     { text: 'persisted.status == \'policy_validated\' and status == \'approved\' and (account.current_limit == null or account.credit_score == null or requested_amount > account.current_limit * 1.25 or account.credit_score < 600)', origin: 'fintech_credit.yaml limit_requests.approval_outside_policy (the check a transition rule or a transition rebuild became)' },
     { text: 'approved_amount == null or approved_amount > 1000', origin: 'health_claims.yaml claims.adjuster_approval_limit_exceeded (the check a transition rule or a transition rebuild became)' },
+    { text: 'claims_policy.adjuster_approval_limit == null or approved_amount == null or approved_amount > claims_policy.adjuster_approval_limit', origin: 'health_claims.yaml claims.adjuster_approval_limit_exceeded (the limit read from the single `claims_policy` record by its name)' },
     { text: 'approved_amount != null and approved_amount != persisted.approved_amount and approved_amount >= persisted.billed_amount', origin: 'health_claims.yaml claims.confirm_full_approval (the check a transition rule or a transition rebuild became)' },
     { text: 'persisted.status == \'resolving\'', origin: 'incident_response.yaml incidents.confirm_resolution_execution (the check a transition rule or a transition rebuild became)' },
     { text: 'actor.present and holding.current_price != null and trigger_price >= holding.current_price', origin: 'stop_loss.yaml holdings a present person\'s go-ahead' },

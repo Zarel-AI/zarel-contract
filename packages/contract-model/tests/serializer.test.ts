@@ -82,9 +82,9 @@ describe('EntitySerializer', () => {
             expect(yaml).not.toContain('Test Entity');
         });
 
-        // `payment_kind` is what the publish resolved, and the transition schema is strict: an export that
+        // `payment_kind` is what the loader derived (FR-006), and the transition schema is strict: an export that
         // wrote it would refuse its own republish.
-        it('does not export the payment_kind the publish resolved for a transition', () => {
+        it('does not export the payment_kind the loader derived for a transition', () => {
             const base = createMockSchema();
             const schema = createMockSchema({
                 fields: base.fields.map((f) => (f.name === 'status'

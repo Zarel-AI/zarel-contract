@@ -56,7 +56,7 @@ export type {
 } from './capabilities.js';
 
 // ── Registry (module assembly + query surface) ───────────────────────────────────────
-export { all, get, has, assemble, declarationValidators, codedMagnitudeHandler, codedAggregateSqlOf, renderValueText, jsonSchemaOf, membersOf, memberTypeOf } from './registry.js';
+export { all, get, has, assemble, declarationValidators, codedMagnitudeHandler, codedAggregateSqlOf, renderValueText, jsonSchemaOf, membersOf, memberTypeOf, recordReachOf } from './registry.js';
 export { normalizeNumericLiteral } from './numeric-literal.js';
 export { MONEY_FRACTION_DIGITS } from './types/currency-arithmetic.js';
 

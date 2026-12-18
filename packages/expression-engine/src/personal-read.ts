@@ -14,7 +14,8 @@
  * one, and is not.
  */
 
-import { ACTOR_BASE, ACTOR_NAME_MEMBER, PERSISTED_BASE, WRITTEN_ROOT, flattenReference, parseExpression } from '@zarel-ai/expression-core';
+import { ACTOR_BASE, ACTOR_NAME_MEMBER, WRITTEN_ROOT, backRefLinks, flattenReference, parseExpression, rootOf } from '@zarel-ai/expression-core';
+import { recordReachOf } from '@zarel-ai/contract-model/field-types';
 import type { ExpressionAST } from '@zarel-ai/expression-core';
 import { isPersonNameField } from '@zarel-ai/core';
 import { resolveAggregationSource } from './aggregation-target.js';
@@ -179,16 +180,23 @@ function readOfPath<Found>(
     from: ValidatableEntity,
     walk: Walk<Found>,
 ): Found | UnresolvedRead | undefined {
-    if (path[0] === ACTOR_BASE) {
+    const root = rootOf({ entity: from, catalog: walk.allEntities, reachOf: recordReachOf }, path[0] as string);
+    if (root.kind === 'actor') {
         if (path[1] !== ACTOR_NAME_MEMBER) return undefined;
         walk.also?.actorName?.();
         return walk.actorName;
     }
-    // `persisted.<field>` is the owner's own field before the write: one hop, no reference.
-    const steps = path[0] === PERSISTED_BASE ? path.slice(1) : path;
-    let entity = from;
+    // `persisted.<field>` is the owner's own field before the write: one hop, no reference. A single-record entity
+    // read by its name (FR-010) is a hop onto its one record, whose fields are read as a reference's target's are.
+    const start = root.kind === 'prior' ? { entity: from, steps: path.slice(1) }
+        : root.kind === 'single' ? { entity: root.entity, steps: path.slice(1) }
+            : root.kind === 'link' || root.kind === 'own' ? { entity: from, steps: path, first: root.field }
+                : undefined;
+    if (start === undefined) return unresolved(walk, { kind: 'unresolved', entity: from.name, path: path.join('.') });
+    const { steps } = start;
+    let entity = start.entity;
     for (let i = 0; i < steps.length; i++) {
-        const field = entity.fields.find(f => f.name === steps[i]);
+        const field = i === 0 && start.first !== undefined ? start.first : entity.fields.find(f => f.name === steps[i]);
         if (!field) return unresolved(walk, { kind: 'unresolved', entity: from.name, path: path.join('.') });
         const read = readOfField(field, entity, walk);
         if (read) return read;
@@ -234,10 +242,11 @@ function firstRead<Found>(
         if (!source) return unresolved(walk, { kind: 'unresolved', entity: scope.owner.name, path: node.collection });
         const { target } = source;
         if (walk.also?.readsCollections === true) {
+            // Every field the aggregation reads the rows by: a forward one's list, a reverse one's links.
             const through = source.kind === 'reverse'
-                ? { field: target.fields.find((f) => f.name === source.backRef), entity: target }
-                : { field: source.field, entity: scope.owner };
-            if (through.field) walk.found(through.field, through.entity);
+                ? fieldsOfBackPath(source.target, source.backRef, walk.allEntities)
+                : [{ field: source.field, entity: scope.owner }];
+            for (const { field, entity } of through) walk.found(field, entity);
         }
         const rows: ReadScope = { rows: target, owner: scope.owner, ...(node.via !== undefined ? { written: scope.owner } : {}) };
         return (node.expression && firstRead(node.expression, rows, walk))
@@ -264,4 +273,21 @@ function firstRead<Found>(
         return unjudged;
     }
     }
+}
+
+/** The fields a reverse aggregation's `backRef` path reads, each with the entity it belongs to; it stops at the first it cannot follow. */
+function fieldsOfBackPath(
+    target: ValidatableEntity,
+    backRef: string,
+    allEntities: ReadonlyArray<ValidatableEntity>,
+): Array<{ readonly field: ValidatableField; readonly entity: ValidatableEntity }> {
+    const read: Array<{ field: ValidatableField; entity: ValidatableEntity }> = [];
+    let at: ValidatableEntity | undefined = target;
+    for (const name of backRefLinks(backRef)) {
+        const field: ValidatableField | undefined = at?.fields.find((f) => f.name === name);
+        if (at === undefined || field === undefined) break;
+        read.push({ field, entity: at });
+        at = allEntities.find((e) => e.name === field.references);
+    }
+    return read;
 }

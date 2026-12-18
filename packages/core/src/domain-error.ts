@@ -37,7 +37,9 @@ export type ErrorCode =
     // ZA014 — a release of a tenant's audit trail override found none in force.
     | 'AUDIT_TRAIL_OVERRIDE_NOT_IN_FORCE'
     // ZA015 — an assignment would grant a role a capability contributes, which nobody holds.
-    | 'SYSTEM_ROLE_PROTECTED'
+    | 'CONTRIBUTED_ROLE_PROTECTED'
+    // ZA017 — a tenant-plane write reached a declaration someone but the tenant produced, or a row of one.
+    | 'PRODUCED_ELSEWHERE'
     | 'TENANT_ISOLATION'
     | 'TOOL_NAME_COLLISION'
     // Gatekeeper write-floor typed outcomes.
@@ -298,7 +300,7 @@ export interface AssignmentRoleRefusal {
 }
 
 export interface LiveDependentsRefusal {
-    /** What kind of declaration the write removes (`role`, `channel`, `entity`, a secret kind). */
+    /** What kind of declaration the write removes (`role`, `channel`, `entity`, `field`, a secret kind). */
     readonly kind?: string | undefined;
     /** The declaration, which exists: it is what the live rows reference. */
     readonly name?: string | undefined;
@@ -583,20 +585,50 @@ export class AuditTrailOverrideNotInForceError extends DomainError {
 
 /**
  * ZA015 — an assignment would grant a role a capability contributes (`runtime.za_refuse_contributed_role_assignment`,
- * the capability bundle). Nobody holds one: the runtime acts as it, through no assignment row, so a system writer is
- * refused as a tenant is.
+ * the capability bundle). Nobody holds one: the runtime acts as it, through no assignment row, so every writer is
+ * refused, the platform's as a tenant's.
  *
  * A client/authorization fault (403), apart from `OwnerRoleProtectedError` because what refuses it is
  * not the owner's perimeter: no writer at all may make this row.
  */
-export class SystemRoleProtectedError extends DomainError {
+export class ContributedRoleProtectedError extends DomainError {
     readonly cause?: Error;
 
     constructor(refused: { readonly role?: string | undefined } = {}, cause?: Error) {
-        super('SYSTEM_ROLE_PROTECTED', 'a role a capability contributes is held by nobody, so no assignment grants it', {
+        super('CONTRIBUTED_ROLE_PROTECTED', 'a role a capability contributes is held by nobody, so no assignment grants it', {
             role: declaredIfAny(refused.role),
         });
-        this.name = 'SystemRoleProtectedError';
+        this.name = 'ContributedRoleProtectedError';
+        this.cause = cause;
+    }
+}
+
+/** What a ZA017 refusal names: the row's table, the producer that closes it, and the declaration it is or belongs to. */
+export interface ProducedElsewhereRefusal {
+    readonly table?: string | undefined;
+    readonly producer?: string | undefined;
+    readonly name?: string | undefined;
+}
+
+/**
+ * ZA017 — a tenant-plane writer changed, removed or added to a declaration someone but the tenant produced: a
+ * capability's, the platform's owner envelope, a declaration the tenant's parent lends (spec
+ * 20261216-200929-contract-provenance, FR-002). The generated `contract.za_refuse_tenant_plane_write` raises it on every
+ * table holding a producer and every row that depends on one, so a refused write is never read as an absent row.
+ *
+ * A client/authorization fault (403): the request asked for a write its plane may not make, and the producer that
+ * closes the row travels in the context.
+ */
+export class ProducedElsewhereError extends DomainError {
+    readonly cause?: Error;
+
+    constructor(refused: ProducedElsewhereRefusal = {}, cause?: Error) {
+        super('PRODUCED_ELSEWHERE', 'a declaration someone but the tenant produced, and every row of it, is written only by its producer', {
+            table: declaredIfAny(refused.table),
+            producer: declaredIfAny(refused.producer),
+            name: declaredIfAny(refused.name),
+        });
+        this.name = 'ProducedElsewhereError';
         this.cause = cause;
     }
 }
