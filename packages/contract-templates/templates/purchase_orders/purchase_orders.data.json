@@ -1,0 +1,15 @@
+{
+  "metadata": {
+    "format_version": "1.0",
+    "tenant": "purchase-orders",
+    "description": "What a company sets up before its first purchase request: the approval limit."
+  },
+
+  "users": [],
+
+  "records": {
+    "purchase_policy": [
+      { "id": 1, "data": {"approval_limit": 1000} }
+    ]
+  }
+}

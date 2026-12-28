@@ -40,9 +40,10 @@ export interface RecordConditionShape {
     readonly authorization?: AuthorizationConfig | undefined;
 }
 
-function whyNotABooleanField(field: RecordConditionField | undefined): string | undefined {
+/** Why `field` cannot be what a `when` names, a grant's or an event rule's. */
+export function whyNotABooleanField(field: Pick<RecordConditionField, 'type' | 'personal'> | undefined): string | undefined {
     if (field === undefined) return 'is not a field of the entity';
-    if (field.personal === true) return 'is `personal`, sealed outside the record, where a grant cannot read it';
+    if (field.personal === true) return 'is `personal`, sealed outside the record, where no rule reads it';
     if (field.type !== 'boolean') return `is a '${field.type ?? 'unknown'}' field, not a boolean: \`when\` names the boolean field that IS the rule`;
     return undefined;
 }

@@ -10,7 +10,7 @@
  * - the channel is declared, and its transport carries a directive an adapter sends (a built-in surface answers
  *   in the response and has nowhere to send one);
  * - the template is one the channel declares (its highest version, the one the sender sends), and `variables` names exactly the template's, each a field of the
- *   rule's entity (or its `id`);
+ *   rule's entity (or its `id`) that a stored record holds: a read-strategy computed field is never stored, so its message would say nothing;
  * - `to` resolves: `owner`, a role the contract declares, or `<reference>.<field>` — a reference of the rule's entity to an
  *   entity whose field is `personal` and whose `format` is one the channel's transport can reach with no prior contact
  *   (`reachableBy`). The address is never in the contract nor in the directive: it is unsealed in transit at the fetch;
@@ -34,6 +34,7 @@ export interface MessageEffectShape {
             readonly type?: string | undefined;
             readonly references?: string | undefined;
             readonly personal?: boolean | undefined;
+            readonly compute?: { readonly strategy?: string | undefined } | undefined;
             /** The closed, type-aware block; only its `format` is read here. */
             readonly constraints?: unknown;
         }>;
@@ -74,7 +75,10 @@ export function messageEffectViolations(
     const refusals: string[] = [];
     const roles = new Map(contract.roles.map((role) => [role.name, role]));
     const channels = new Map((contract.channels ?? []).map((channel) => [channel.name, channel]));
-    const entities = new Map(contract.entities.map((entity) => [entity.name, new Set([RECORD_ID_TEMPLATE_FIELD, ...entity.fields.map((f) => f.name)])]));
+    const entities = new Map(contract.entities.map((entity) => [entity.name, {
+        nameable: new Set([RECORD_ID_TEMPLATE_FIELD, ...entity.fields.filter((f) => f.compute?.strategy !== 'read').map((f) => f.name)]),
+        unstored: new Set(entity.fields.filter((f) => f.compute?.strategy === 'read').map((f) => f.name)),
+    }]));
     const used = new Set<string>();
     for (const grant of iterateGrants(contract.authorization ?? [])) {
         if (grant.kind === 'channels' && grant.action === 'use') used.add(`${grant.role}\u0000${grant.name}`);
@@ -120,8 +124,10 @@ export function messageEffectViolations(
             const fields = rule.entity === undefined ? undefined : entities.get(rule.entity);
             if (fields !== undefined) {
                 (effect.variables ?? []).forEach((variable, index) => {
-                    if (!fields.has(variable.from)) {
-                        refuse(`variables[${index}].from`, `'${rule.entity}' declares no field '${variable.from}' (it may name: ${[...fields].join(', ')})`);
+                    if (fields.unstored.has(variable.from)) {
+                        refuse(`variables[${index}].from`, `'${variable.from}' is a read-strategy computed field of '${rule.entity}', which no stored record holds, so the message would say nothing there: give it 'strategy: write', or name a stored field`);
+                    } else if (!fields.nameable.has(variable.from)) {
+                        refuse(`variables[${index}].from`, `'${rule.entity}' declares no field '${variable.from}' (it may name: ${[...fields.nameable].join(', ')})`);
                     }
                 });
             }

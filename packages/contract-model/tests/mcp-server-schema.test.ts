@@ -381,7 +381,7 @@ describe('mcp-server cross-field validation', () => {
 
     it.each([
         ['a verb of another family', ['use']],
-        ['a qualifier, which the family does not take', [{ execute: { when: { llm_providers: ['gemini'] } } }]],
+        ['a qualifier, which the family does not take', [{ execute: { when: 'is_mine' } }]],
     ])('refuses %s', (_label, actions) => {
         const result = SystemContractSchema.safeParse(baseContract({
             ...grantOn('mcp/stripe/create_charge', actions),

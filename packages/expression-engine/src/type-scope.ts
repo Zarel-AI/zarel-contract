@@ -7,7 +7,7 @@
  * validator, the two would import each other.
  */
 import { memberTypeOf, recordReachOf } from '@zarel-ai/contract-model/field-types';
-import { ACTOR_BASE, ACTOR_PRESENT_MEMBER, ACTOR_ROLES_MEMBER, CHECK_ACTOR_MEMBERS, WRITTEN_ROOT, rootOf } from '@zarel-ai/expression-core';
+import { ACTOR_BASE, AS_OF_NAME, ACTOR_PRESENT_MEMBER, ACTOR_ROLES_MEMBER, CHECK_ACTOR_MEMBERS, WRITTEN_ROOT, rootOf } from '@zarel-ai/expression-core';
 import type { ExpressionAST, IdentifierNode, MemberNode } from '@zarel-ai/expression-core';
 import { fieldTypeToExpressionType, STRING_SET, type TypeScope, type ExpressionType } from './type-inference.js';
 import { resolveAggregationTarget } from './aggregation-target.js';
@@ -36,6 +36,7 @@ export function buildTypeScope(
                 const f = fieldMap.get(node.name);
                 // The acting person, a `users` record id as a reference to `users` holds one; `actor` is reserved, so no field shadows it.
                 if (f === undefined && node.name === ACTOR_BASE) return 'string';
+                if (f === undefined && node.name === AS_OF_NAME) return 'date';
                 return f ? fieldTypeToExpressionType(f.type) : 'unknown';
             }
             return resolveNavigationType(node, entity, allEntities);

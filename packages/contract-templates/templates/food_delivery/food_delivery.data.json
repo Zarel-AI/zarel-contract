@@ -1,0 +1,18 @@
+{
+  "metadata": {
+    "format_version": "1.0",
+    "tenant": "food-delivery",
+    "description": "What a restaurant sets up before its first order: its menu."
+  },
+
+  "users": [],
+
+  "records": {
+    "menu_items": [
+      { "id": 1, "data": {"name": "Classic Burger", "price": {"amount": 8.99, "currency_code": "USD"}} },
+      { "id": 2, "data": {"name": "Pepperoni Pizza", "price": {"amount": 12.99, "currency_code": "USD"}} },
+      { "id": 3, "data": {"name": "Caesar Salad", "price": {"amount": 7.49, "currency_code": "USD"}} },
+      { "id": 4, "data": {"name": "Lemonade", "price": {"amount": 2.99, "currency_code": "USD"}} }
+    ]
+  }
+}

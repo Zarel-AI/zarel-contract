@@ -1,0 +1,679 @@
+spec_version: "1.0"
+metadata:
+  domain: quoting
+timezone: UTC
+
+# The customer asks for a quote and owns it; sales prices it from the price list; the customer accepts the exact total they were told, and that
+# amount, stored by their acceptance (`accepted_total`), is the one the checkout charges. No other write states it.
+roles:
+  - name: customer
+    auto_assign: true
+  - name: sales
+  - name: sales_manager
+  # The role the platform's clock lets a quote expire as: nobody holds it.
+  - name: quote_clock
+    assumable: true
+
+# The business's one account with its provider: a hosted checkout owns the instrument, so the contract holds no field for how a customer pays.
+payments:
+  services:
+    - name: merchant
+      provider: stripe
+      currency: USD
+      modes: [one_time]
+      checkout_lifetime_minutes: 60
+
+entities:
+  - name: users
+    display_field: name
+    fields:
+      - name: name
+        type: string
+        required: true
+        constraints: { unique: true, min_length: 3 }
+      - { name: full_name, type: string }
+      - name: email
+        type: string
+        # The sign-in identifier: a person is found by the keyed digest of this value, so it is not sealed.
+        personal: false
+        constraints: { unique: true, format: email }
+
+  # One record, which the sales manager changes: a change of it is a write, with no publication.
+  - name: sales_policy
+    records: { single: true }
+    fields:
+      # A discount above this share of the subtotal waits for a sales manager.
+      - name: discount_limit_percent
+        type: number
+        required: true
+        default: 10
+        constraints: { minimum: 0, maximum: 100 }
+
+  - name: price_list
+    display_field: name
+    fields:
+      - { name: name, type: string, required: true, constraints: { unique: true, min_length: 2, max_length: 100 } }
+      - { name: unit, type: string, required: true }
+      - name: unit_price
+        type: currency
+        config: { default_currency: USD }
+        required: true
+        constraints: { minimum: 0.01, multiple_of: 0.01 }
+      - { name: active, type: boolean, default: true }
+
+  - name: quotes
+    display_field: job
+    default_sort: [{ field: created_at, dir: desc }]
+    fields:
+      - { name: customer, type: reference, references: users, display_field: name, required: true, binding: { kind: immutable } }
+      # One value per reader, so it is never cached.
+      - name: is_mine
+        type: boolean
+        compute: { expression: "customer == actor", strategy: read, cache: false }
+      - { name: job, type: string, required: true, constraints: { min_length: 3, max_length: 1000 } }
+      - name: line_count
+        type: number
+        compute: { expression: "quote_lines@quote.count()", strategy: read, cache: false }
+      - name: subtotal
+        type: currency
+        config: { default_currency: USD }
+        compute: { expression: "quote_lines@quote.sum(amount)", strategy: read, cache: false }
+      # An amount off the subtotal, not a percentage: every amount is whole cents, so the checkout charges exactly what was accepted.
+      - name: discount
+        type: currency
+        config: { default_currency: USD }
+        required: true
+        default: { amount: 0, currency_code: USD }
+        constraints: { minimum: 0, multiple_of: 0.01 }
+      - name: total
+        type: currency
+        config: { default_currency: USD }
+        compute: { expression: "subtotal - discount", strategy: read, cache: false }
+      # The customer's price: nothing until sales sends it. They are granted these, never the figures sales is still working on.
+      - name: was_sent
+        type: boolean
+        compute: { expression: "status != 'requested' and status != 'not_quoted' and status != 'dropped'", strategy: read, cache: false }
+      - name: quoted_subtotal
+        type: currency
+        config: { default_currency: USD }
+        compute: { expression: "was_sent ? subtotal : null", strategy: read, cache: false }
+      - name: quoted_discount
+        type: currency
+        config: { default_currency: USD }
+        compute: { expression: "was_sent ? discount : null", strategy: read, cache: false }
+      - name: quoted_total
+        type: currency
+        config: { default_currency: USD }
+        compute: { expression: "was_sent ? total : null", strategy: read, cache: false }
+      # How long the customer has to accept, counted from the moment it is sent.
+      - name: valid_days
+        type: number
+        required: true
+        default: 15
+        constraints: { minimum: 1, maximum: 180, multiple_of: 1 }
+      # What the customer accepted: they state the total they were told, and it is refused unless it is the quote's.
+      - name: accepted_total
+        type: currency
+        config: { default_currency: USD }
+      # Why it was not quoted, sent back or declined: whoever does it writes it in the same update.
+      - { name: decision_reason, type: string, constraints: { min_length: 3, max_length: 1000 } }
+      - name: paid_amount # copied by the charge's result
+        type: currency
+        config: { default_currency: USD }
+      - { name: paid_at, type: datetime }
+      - name: status
+        type: enum
+        options: [requested, not_quoted, dropped, withdrawn, sent, declined, expired, accepted, awaiting_payment, payment_failed, refunding_charge, paid, refunding, refunded, completed]
+        default: requested
+        transitions:
+          - { name: requested->sent, as: send_quote }
+          - { name: requested->not_quoted, as: turn_down_request, writes: [decision_reason] }
+          # Apart from `withdrawn`: a request given up before it was sent never shows its lines.
+          - { name: requested->dropped, as: withdraw_quote }
+          # The customer asks for a change, or sales takes it back to correct it: it is priced and sent again.
+          - { name: sent->requested, as: send_back_quote, writes: [decision_reason] }
+          - { name: expired->requested, as: send_back_quote, writes: [decision_reason] }
+          - { name: sent->accepted, as: accept_quote, writes: [accepted_total] }
+          - { name: sent->declined, as: decline_quote, writes: [decision_reason] }
+          - { name: sent->expired, after: { kind: field, field: valid_days, unit: P1D } }
+          - { name: accepted->withdrawn, as: withdraw_quote }
+          # Paying is entering `awaiting_payment`: the transition opens the checkout, for the amount that was accepted.
+          - name: accepted->awaiting_payment
+            as: pay_quote
+            opens:
+              operation: payments.checkout
+              with: { service: merchant, amount: accepted_total, payer: owner }
+              outcomes:
+                succeeded:
+                  to: paid
+                  set:
+                    - { field: paid_amount, from: payment.amount }
+                    - { field: paid_at, from: payment.occurred_at }
+                failed: { to: payment_failed }
+                expired: { to: payment_failed }
+          - name: payment_failed->awaiting_payment
+            as: pay_quote
+            opens:
+              operation: payments.checkout
+              with: { service: merchant, amount: accepted_total, payer: owner }
+              outcomes:
+                succeeded:
+                  to: paid
+                  set:
+                    - { field: paid_amount, from: payment.amount }
+                    - { field: paid_at, from: payment.occurred_at }
+                failed: { to: payment_failed }
+                expired: { to: payment_failed }
+          - { name: payment_failed->withdrawn, as: withdraw_quote }
+          # A charge is refundable from the state its transition enters (publish requires it).
+          - name: awaiting_payment->refunding_charge
+            as: cancel_payment
+            opens:
+              operation: payments.refund
+              with: { service: merchant, amount: { kind: full } }
+              outcomes: { refunded: { to: refunded }, failed: { to: awaiting_payment } }
+          - name: paid->refunding
+            as: refund_quote
+            writes: [decision_reason]
+            opens:
+              operation: payments.refund
+              with: { service: merchant, amount: { kind: full } }
+              outcomes: { refunded: { to: refunded }, failed: { to: paid } }
+          - { name: paid->completed, as: complete_job }
+    checks:
+      - name: asked_for_oneself
+        on: [{ kind: verb, verb: create }]
+        expression: "is_mine != true"
+        message: asked_for_oneself
+      - name: needs_a_line
+        on: [{ kind: transition, transition: "status.requested->sent" }]
+        expression: "line_count == 0"
+        message: needs_a_line
+      - name: discount_below_the_subtotal
+        on: [{ kind: transition, transition: "status.requested->sent" }]
+        expression: "subtotal != null and discount >= subtotal"
+        message: discount_below_the_subtotal
+      # Whoever sends it is the one who asks, so a sales manager who sends their own discount has it signed by another.
+      - name: a_large_discount_is_signed
+        on: [{ kind: transition, transition: "status.requested->sent" }]
+        expression: "sales_policy.discount_limit_percent == null or subtotal == null or discount * 100 > subtotal * sales_policy.discount_limit_percent"
+        approved_by: others
+        message: a_large_discount_is_signed
+      # What the customer reads is what stands: nothing of the price moves once it is sent.
+      - name: the_price_stands_once_sent
+        on: [{ kind: update, update: [discount, valid_days] }]
+        expression: "persisted.status != 'requested'"
+        message: the_price_stands_once_sent
+      - name: accepts_the_exact_total
+        on: [{ kind: transition, transition: "status.sent->accepted" }]
+        expression: "accepted_total == null or accepted_total != total"
+        message: accepts_the_exact_total
+      # What the checkout charges is what was accepted, and nobody moves it afterwards.
+      - name: the_accepted_total_stands
+        on: [{ kind: update, update: [accepted_total] }]
+        expression: "persisted.status != 'sent'"
+        message: the_accepted_total_stands
+      - name: a_reason_stands
+        on: [{ kind: update, update: [decision_reason] }]
+        expression: "persisted.status != 'requested' and persisted.status != 'sent' and persisted.status != 'expired' and persisted.status != 'paid'"
+        message: a_reason_stands
+      - name: confirm_the_acceptance
+        on: [{ kind: transition, transition: "status.sent->accepted" }]
+        approved_by: actor
+        message: confirm_the_acceptance
+      - name: confirm_the_refund
+        on: [{ kind: transition, transition: "status.awaiting_payment->refunding_charge" }, { kind: transition, transition: "status.paid->refunding" }]
+        approved_by: actor
+        message: confirm_the_refund
+      # The one an earlier step left is not this step's.
+      - name: a_reason_is_stated
+        on:
+          - { kind: transition, transition: "status.requested->not_quoted" }
+          - { kind: transition, transition: "status.sent->requested" }
+          - { kind: transition, transition: "status.sent->declined" }
+          - { kind: transition, transition: "status.paid->refunding" }
+        expression: "decision_reason == null or decision_reason == persisted.decision_reason"
+        message: a_reason_is_stated
+
+  - name: quote_lines
+    fields:
+      - { name: quote, type: reference, references: quotes, display_field: job, required: true, binding: { kind: immutable } }
+      - { name: item, type: reference, references: price_list, display_field: name, required: true, binding: { kind: immutable } }
+      - { name: item_name, type: string, compute: { expression: "item.name", strategy: read } }
+      # Whole units of the item's own: a part of one would leave a total in fractions of a cent.
+      - name: quantity
+        type: number
+        required: true
+        constraints: { minimum: 1, maximum: 100000, multiple_of: 1 }
+      # The list's price at the moment the line is written: a later change of the list moves no quote.
+      - name: unit_price
+        type: currency
+        config: { default_currency: USD }
+        required: true
+        binding: { kind: assert, rule: "value == item.unit_price" }
+      - name: amount
+        type: currency
+        config: { default_currency: USD }
+        compute: { expression: "unit_price * quantity", strategy: write }
+      # One value per reader: the customer of the quote reads its lines once it was sent.
+      - name: is_of_my_sent_quote
+        type: boolean
+        compute: { expression: "quote.is_mine and quote.was_sent", strategy: read, cache: false }
+    checks:
+      - name: lines_stand_once_sent
+        on: [{ kind: verb, verb: create }, { kind: verb, verb: update }, { kind: verb, verb: delete }]
+        expression: "quote.status != 'requested'"
+        message: lines_stand_once_sent
+      - name: item_is_active
+        on: [{ kind: verb, verb: create }]
+        expression: "item.active != true"
+        message: item_is_active
+
+authorization:
+  - role: customer
+    grants:
+      - on: records/price_list
+        actions:
+          - read:
+              fields:
+                kind: all
+          - list:
+              fields:
+                kind: all
+      - on: records/quote_lines
+        actions:
+          - read:
+              fields:
+                kind: only
+                only:
+                  - field: quote
+                  - field: item
+                  - field: item_name
+                  - field: quantity
+                  - field: unit_price
+                  - field: amount
+                  - field: is_of_my_sent_quote
+              when: is_of_my_sent_quote
+          - list:
+              fields:
+                kind: only
+                only:
+                  - field: quote
+                  - field: item
+                  - field: item_name
+                  - field: quantity
+                  - field: unit_price
+                  - field: amount
+                  - field: is_of_my_sent_quote
+              when: is_of_my_sent_quote
+      - on: records/quotes
+        actions:
+          - create:
+              fields:
+                kind: only
+                only:
+                  - field: customer
+                  - field: job
+      - on: llm/services/backup
+        actions:
+          - use: {}
+      - on: llm/services/primary
+        actions:
+          - use: {}
+  - role: sales
+    grants:
+      - on: records/price_list
+        actions:
+          - create:
+              fields:
+                kind: all
+          - read:
+              fields:
+                kind: all
+          - update:
+              fields:
+                kind: all
+          - list:
+              fields:
+                kind: all
+      - on: records/quote_lines
+        actions:
+          - create:
+              fields:
+                kind: all
+          - read:
+              fields:
+                kind: all
+          - update:
+              fields:
+                kind: only
+                only:
+                  - field: quantity
+                  - field: unit_price
+          - delete:
+              fields:
+                kind: all
+          - list:
+              fields:
+                kind: all
+      - on: records/quotes
+        actions:
+          - read:
+              fields:
+                kind: all
+          - update:
+              fields:
+                kind: only
+                only:
+                  - field: discount
+                  - field: valid_days
+                  - field: decision_reason
+                  - field: status
+                    transitions:
+                      kind: only
+                      only:
+                        - transition: requested->sent
+                        - transition: requested->not_quoted
+                        - transition: sent->requested
+                        - transition: paid->completed
+          - list:
+              fields:
+                kind: all
+      - on: records/sales_policy
+        actions:
+          - read:
+              fields:
+                kind: all
+          - list:
+              fields:
+                kind: all
+      - on: records/users
+        actions:
+          - read:
+              fields:
+                kind: all
+          - list:
+              fields:
+                kind: all
+  - role: sales_manager
+    grants:
+      - on: records/price_list
+        actions:
+          - read:
+              fields:
+                kind: all
+          - list:
+              fields:
+                kind: all
+      - on: records/quote_lines
+        actions:
+          - read:
+              fields:
+                kind: all
+          - list:
+              fields:
+                kind: all
+      - on: records/quotes
+        actions:
+          - read:
+              fields:
+                kind: all
+          - update:
+              fields:
+                kind: only
+                only:
+                  - field: decision_reason
+                  - field: status
+                    transitions:
+                      kind: only
+                      only:
+                        - transition: paid->refunding
+          - list:
+              fields:
+                kind: all
+          - approve:
+              transitions:
+                kind: none
+              checks:
+                kind: only
+                only:
+                  - a_large_discount_is_signed
+      - on: records/sales_policy
+        actions:
+          - create:
+              fields:
+                kind: all
+          - read:
+              fields:
+                kind: all
+          - update:
+              fields:
+                kind: all
+          - list:
+              fields:
+                kind: all
+  - role: quote_clock
+    grants:
+      - on: records/quotes
+        actions:
+          - read:
+              fields:
+                kind: only
+                only:
+                  - field: status
+                  - field: valid_days
+                  - field: line_count
+                  - field: subtotal
+                  - field: total
+          - update:
+              fields:
+                kind: only
+                only:
+                  - field: status
+                    transitions:
+                      kind: only
+                      only:
+                        - transition: sent->expired
+  - role: admin
+    grants:
+      - on: records/payment_transactions
+        actions:
+          - read:
+              fields:
+                kind: all
+          - list:
+              fields:
+                kind: all
+      - on: records/price_list
+        actions:
+          - create:
+              fields:
+                kind: all
+          - read:
+              fields:
+                kind: all
+          - list:
+              fields:
+                kind: all
+      - on: records/quote_lines
+        actions:
+          - create:
+              fields:
+                kind: all
+          - read:
+              fields:
+                kind: all
+          - list:
+              fields:
+                kind: all
+      - on: records/quotes
+        actions:
+          - create:
+              fields:
+                kind: all
+          - read:
+              fields:
+                kind: all
+          - list:
+              fields:
+                kind: all
+      - on: records/sales_policy
+        actions:
+          - create:
+              fields:
+                kind: all
+          - read:
+              fields:
+                kind: all
+          - list:
+              fields:
+                kind: all
+      - on: records/users
+        actions:
+          - create:
+              fields:
+                kind: all
+          - read:
+              fields:
+                kind: all
+          - update:
+              fields:
+                kind: all
+          - list:
+              fields:
+                kind: all
+      - on: llm/services/backup
+        actions:
+          - use:
+              scope:
+                - contract
+                - runtime
+      - on: llm/services/primary
+        actions:
+          - use:
+              scope:
+                - contract
+                - runtime
+  - role: owner
+    grants:
+      - on: records/quotes
+        actions:
+          - read:
+              fields:
+                kind: only
+                only:
+                  - field: customer
+                  - field: is_mine
+                  - field: job
+                  - field: quoted_subtotal
+                  - field: quoted_discount
+                  - field: quoted_total
+                  - field: valid_days
+                  - field: accepted_total
+                  - field: decision_reason
+                  - field: paid_amount
+                  - field: paid_at
+                  - field: status
+          - update:
+              fields:
+                kind: only
+                only:
+                  - field: accepted_total
+                  - field: decision_reason
+                  - field: status
+                    transitions:
+                      kind: only
+                      only:
+                        - transition: requested->dropped
+                        - transition: sent->requested
+                        - transition: expired->requested
+                        - transition: sent->accepted
+                        - transition: sent->declined
+                        - transition: accepted->withdrawn
+                        - transition: accepted->awaiting_payment
+                        - transition: payment_failed->awaiting_payment
+                        - transition: payment_failed->withdrawn
+                        - transition: awaiting_payment->refunding_charge
+          - list:
+              fields:
+                kind: only
+                only:
+                  - field: customer
+                  - field: is_mine
+                  - field: job
+                  - field: quoted_subtotal
+                  - field: quoted_discount
+                  - field: quoted_total
+                  - field: valid_days
+                  - field: accepted_total
+                  - field: decision_reason
+                  - field: paid_amount
+                  - field: paid_at
+                  - field: status
+      - on: records/users
+        actions:
+          - read:
+              fields:
+                kind: all
+          - update:
+              fields:
+                kind: only
+                only:
+                  - field: full_name
+          - list:
+              fields:
+                kind: all
+
+actions:
+  - name: request_quote
+    entity: quotes
+    type: create
+    expose_as_mcp_tool: true
+    effects:
+      writes:
+        - { entity: quotes, field: customer }
+        - { entity: quotes, field: job }
+  - name: price_quote
+    entity: quotes
+    type: update
+    expose_as_mcp_tool: true
+    effects:
+      writes:
+        - { entity: quotes, field: discount }
+        - { entity: quotes, field: valid_days }
+
+llm:
+  services:
+    - name: primary
+      provider: anthropic
+      model: claude-sonnet-5-5
+      priority: 10
+    - name: backup
+      provider: gemini
+      model: gemini-3.5-flash-lite
+      priority: 20
+embeddings:
+  services:
+    - name: primary
+      provider: gemini
+      model: gemini-embedding-001
+treatment:
+  topic_scope:
+    strategy: embedding_similarity
+    embedding_service: primary
+    description: Help customers ask for a quote, accept it and pay it, and help the sales team price and send quotes.
+    off_topic_instruction: Politely decline anything that is not about quotes and the jobs they are for, and point back to what you can do.
+  persona: |
+    You are the sales assistant of a small services business.
+    You help customers get a quote for a job, and you help the sales team price and send it.
+  instructions:
+    - Refer to every quote by its number, and state its exact status, its total once it was sent and what happens next.
+    - Never promise a price, a discount or a date that no sent quote holds.
+    - While a quote is still being priced, tell the customer only that sales is working on it.
+    - Before a customer accepts, read the quote and tell them its total (`quoted_total`); accept with exactly that total.
+    - When adding a line, read the item's price from the price list and write it as the line's `unit_price`.
+    - A discount above the limit waits for a sales manager; say that the quote has not been sent yet.
+    - The customer pays on the payment page the checkout opens; never ask for card details.
+    - Never accept, decline or pay a quote for a person who did not ask for it in this conversation.
+  style: { tone: neutral, verbosity: medium }
+  format: { type: markdown }

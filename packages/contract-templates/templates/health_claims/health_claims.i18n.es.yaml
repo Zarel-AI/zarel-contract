@@ -1,0 +1,119 @@
+entities:
+  claims:
+    checks:
+      a_decision_is_written_once:
+        description: El monto aprobado se escribe solo al aprobar el reclamo, y el motivo de la denegación solo al denegarlo; después quedan fijos.
+        label: Una decisión se escribe una vez
+      a_denial_states_its_reason:
+        description: Escribí el motivo de la denegación; el miembro lo lee en el reclamo.
+        label: La denegación indica su motivo
+      adjuster_approval_limit_exceeded:
+        description: El monto supera el límite que un ajustador puede aprobar solo. Lo aprueba el gestor de reclamos.
+        label: Límite de aprobación del ajustador superado
+      confirm_full_approval:
+        description: El reclamo se está aprobando en su totalidad, sin reducción. Confirmá esta aprobación.
+        label: Confirmar Aprobación Total
+      one_claim_per_visit:
+        description: Ya hay un reclamo presentado, y no denegado, por esta visita (el mismo prestador, servicio y día).
+        label: Un reclamo por visita
+      second_signature_for_payment:
+        description: Marcar un reclamo como pagado espera la firma de un segundo gestor de reclamos.
+        label: Segunda firma para el pago
+      service_not_covered:
+        description: El plan no cubre este servicio. Consultá los servicios cubiertos y presentá el reclamo por uno de ellos.
+        label: Servicio no cubierto
+    description: Reclamos de salud — facturación, estado de adjudicación y monto aprobado.
+    fields:
+      approved_amount:
+        label: Monto aprobado
+      billed_amount:
+        label: Monto facturado
+      claimant:
+        label: Reclamante
+      denial_reason:
+        label: Motivo de la denegación
+      provider:
+        label: Prestador
+      service:
+        label: Servicio
+      service_date:
+        label: Fecha del servicio
+      status:
+        label: Estado del reclamo
+        values:
+          approved: Aprobado
+          denied: Denegado
+          escalated: Escalado
+          paid: Pagado
+          submitted: Presentado
+          under_review: En Revisión
+      visit_key:
+        label: Clave de la visita
+    label: Reclamos
+  claims_policy:
+    description: La política de reclamos de la aseguradora, un único registro que lee toda adjudicación.
+    fields:
+      adjuster_approval_limit:
+        label: Límite de aprobación del ajustador
+    label: Política de reclamos
+  covered_services:
+    description: Los servicios que cubre el plan, por código. Un reclamo nombra uno.
+    fields:
+      active:
+        label: Cubierto
+      code:
+        label: Código
+      name:
+        label: Servicio
+    label: Servicios cubiertos
+  providers:
+    description: Prestadores de salud y sus identificadores NPI.
+    fields:
+      name:
+        label: Nombre del prestador
+      npi:
+        label: NPI
+    label: Prestadores
+  users:
+    description: Miembros del plan de salud — reclamantes y sus datos de contacto.
+    fields:
+      email:
+        label: Correo electrónico
+      full_name:
+        label: Nombre completo
+      name:
+        label: Nombre
+      user_name:
+        label: Usuario
+    label: Miembros
+llm_services:
+  backup:
+    description: Responde cuando el asistente anterior no puede.
+    label: Gemini Flash-Lite
+  primary:
+    description: El asistente que responde primero.
+    label: Claude Sonnet
+metadata:
+  label: Reclamos de Salud
+roles:
+  adjuster:
+    description: Revisa, resuelve y aprueba o rechaza los reclamos enviados.
+    label: Ajustador de Reclamos
+  claims_clock:
+    description: Escala al gestor de reclamos un reclamo que esperó demasiado; no decide nada.
+    label: Reloj de reclamos
+  claims_manager:
+    description: Aprueba los reclamos por encima del límite del ajustador, marca como pagados los aprobados y fija el límite; gestiona la lista de proveedores y a las personas.
+    label: Gestor de Reclamos
+  member:
+    description: Miembro asegurado del plan de salud que envía y hace seguimiento de reclamos.
+    label: Miembro
+topic_refusals:
+  _hard_fallback:
+    control_message: No puedo procesar esta solicitud porque podría involucrar un juicio clínico o médico. Puedo ayudarte a presentar o consultar un reclamo de salud, buscar prestadores y completar solicitudes operativas del reclamo.
+    description: No se pudo clasificar con seguridad una frontera regulada.
+    label: Frontera regulada
+  medical_advice:
+    control_message: No puedo brindar asesoramiento médico, diagnósticos ni recomendaciones de tratamiento. Puedo ayudarte a presentar o consultar un reclamo de salud, buscar prestadores y códigos de servicio cubiertos, y completar solicitudes operativas.
+    description: Solicitudes de diagnóstico, recomendaciones de tratamiento, guía de medicación o dosis, interpretación clínica de síntomas o resultados, o cualquier asesoramiento médico personalizado.
+    label: Asesoramiento médico

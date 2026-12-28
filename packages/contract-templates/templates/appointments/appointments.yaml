@@ -1,0 +1,588 @@
+spec_version: "1.0"
+metadata:
+  domain: appointments
+# The studio's wall-clock: its opening hours (`opening_hours`) are read in this zone. Set yours.
+timezone: Europe/Madrid
+
+roles:
+  - name: customer
+    auto_assign: true
+  - name: reception
+  - name: professional
+  # The role the reminder is sent as (`as_role` of the `message` effect below): it holds `use` on the WhatsApp channel and nothing else.
+  - name: notifier
+    assumable: true
+
+entities:
+  # The studio's one policy record: how many hours before an appointment a change or a cancellation is no longer the customer's to make alone.
+  - name: studio_policy
+    records: { single: true }
+    fields:
+      - name: change_notice_hours
+        type: number
+        required: true
+        default: 24
+        constraints: { minimum: 0, multiple_of: 1 }
+
+  # The hours each professional works: one row per professional and weekday. The studio's hours are the same for all of them; the
+  # exclusion below reads them per professional, so each one has its own rows.
+  - name: opening_hours
+    fields:
+      - { name: professional, type: reference, references: professionals, display_field: name, required: true }
+      - name: weekday
+        type: number
+        required: true
+        constraints: { minimum: 1, maximum: 7, multiple_of: 1 }
+      - { name: opens_at, type: time, required: true }
+      - { name: closes_at, type: time, required: true }
+    checks:
+      - name: closes_after_opens
+        on: [{ kind: verb, verb: create }, { kind: verb, verb: update }]
+        expression: "opens_at != null and closes_at != null and closes_at <= opens_at"
+        message: closes_after_opens_required
+
+  - name: professionals
+    display_field: name
+    fields:
+      - { name: name, type: string, required: true, constraints: { unique: true } }
+      # The person who signs in as this professional: their agenda is the appointments whose professional points here.
+      - { name: user, type: reference, references: users, display_field: name }
+      - { name: active, type: boolean, default: true }
+
+  - name: services
+    display_field: name
+    fields:
+      - { name: name, type: string, required: true, constraints: { unique: true } }
+      - name: duration_minutes
+        type: number
+        required: true
+        constraints: { minimum: 5, multiple_of: 5 }
+      - name: price
+        type: currency
+        config: { default_currency: EUR }
+      - { name: active, type: boolean, default: true }
+
+  # Who gives which service: one row per service and professional, which a list in the service could not be tested against.
+  - name: service_professionals
+    fields:
+      - { name: service, type: reference, references: services, display_field: name, required: true }
+      - { name: professional, type: reference, references: professionals, display_field: name, required: true }
+      - { name: pair, type: number, constraints: { unique: true }, compute: { expression: "service * 1000000 + professional", strategy: write } }
+
+  # The people of the tenant: a customer who books, and the reception. Each person's record is owned by themself, so a customer
+  # reads only theirs (a customer registered by reception is owned by the person who will sign in as them).
+  - name: users
+    display_field: name
+    fields:
+      - name: name
+        type: string
+        required: true
+        constraints: { unique: true, min_length: 3 }
+      - { name: full_name, type: string, personal: true }
+      - { name: phone, type: string, personal: true, constraints: { format: phone } }
+      # The language the person's notices are written in.
+      - { name: language, type: string, constraints: { format: locale } }
+      - name: no_show_count
+        type: number
+        compute:
+          expression: "appointments@customer.count(1, status == 'no_show')"
+          strategy: read
+
+  # An appointment is owned by the customer who booked it. A customer cannot book for another: the `customer` reference only reaches the
+  # people they can read, which is themself.
+  - name: appointments
+    default_sort: [{ field: starts_at, dir: asc }]
+    fields:
+      - { name: customer, type: reference, references: users, display_field: name, required: true }
+      - { name: professional, type: reference, references: professionals, display_field: name, required: true }
+      - { name: service, type: reference, references: services, display_field: name, required: true }
+      - { name: starts_at, type: datetime, required: true }
+      # The service's length, stated on the appointment: the exclusion reads a stored interval, and a stored copy cannot read the
+      # service. The binding holds it equal to the service's own.
+      - name: duration_minutes
+        type: number
+        required: true
+        binding: { kind: assert, rule: "value == service.duration_minutes" }
+      - name: ends_at
+        type: datetime
+        compute:
+          expression: "starts_at + duration(0, 0, duration_minutes, 0)"
+          strategy: write
+      # The service and the professional as one key, which the lookup of `service_is_given_by_the_professional` matches to a row of `service_professionals`
+      # (a lookup's filter compares numbers, strings, dates and booleans, not references).
+      - { name: service_pair, type: number, compute: { expression: "service * 1000000 + professional", strategy: write } }
+      # What the assistant reads back to the customer: the names, not the numbers of the records they point at.
+      - { name: professional_name, type: string, compute: { expression: "professional.name", strategy: read } }
+      - { name: service_name, type: string, compute: { expression: "service.name", strategy: read } }
+      # One value per reader: the professional whose agenda this is reads it (a grant's `when`).
+      - name: is_my_agenda
+        type: boolean
+        compute: { expression: "professional.user == actor", strategy: read, cache: false }
+      - name: status
+        type: enum
+        options: [booked, attended, no_show, cancelled]
+        default: booked
+        transitions:
+          - name: booked->attended
+          - name: booked->no_show
+          - name: booked->cancelled
+      - name: is_booked
+        type: boolean
+        compute: { expression: "status == 'booked'", strategy: read, cache: false }
+    checks:
+      # One professional is never booked twice at the same time, and only inside the studio's hours. The check is the database's own
+      # exclusion over the interval, so two customers asking for the same slot at the same moment cannot both stand.
+      - name: no_overlap
+        kind: exclusive
+        on: [{ kind: verb, verb: create }, { kind: verb, verb: update }]
+        exclusive:
+          over: professional
+          from: starts_at
+          to: ends_at
+          where: "status != 'cancelled'"
+          within:
+            entity: opening_hours
+            match: [{ field: professional, is: professional }, { field: weekday, is: "weekday(starts_at)" }]
+            from: opens_at
+            to: closes_at
+        message: slot_taken
+      - name: service_is_given_by_the_professional
+        on: [{ kind: verb, verb: create }, { kind: update, update: [professional, service] }]
+        expression: "service.service_professionals@service.count(null, pair == written.service_pair) == 0"
+        message: professional_does_not_give_service
+      - name: not_in_past
+        on: [{ kind: verb, verb: create }, { kind: update, update: [starts_at] }]
+        expression: "starts_at != null and starts_at < now()"
+        message: appointment_in_past
+      # A move or a cancellation inside the notice period waits for reception for one working day (8 hours); the appointment stands as it was until a person decides, and past the deadline nobody can.
+      - name: late_change_needs_reception
+        on: [{ kind: update, update: [starts_at, professional, service] }]
+        expression: "persisted.starts_at - now() < duration(0, studio_policy.change_notice_hours, 0, 0) and not actor.has_role('reception')"
+        approved_by: others
+        approval_timeout_seconds: 28800
+        message: late_change_needs_reception
+      - name: late_cancel_needs_reception
+        on: [{ kind: transition, transition: "status.booked->cancelled" }]
+        expression: "persisted.starts_at - now() < duration(0, studio_policy.change_notice_hours, 0, 0) and not actor.has_role('reception')"
+        approved_by: others
+        approval_timeout_seconds: 28800
+        message: late_cancel_needs_reception
+      - name: attendance_after_start
+        on: [{ kind: transition, transition: "status.booked->attended" }, { kind: transition, transition: "status.booked->no_show" }]
+        expression: "starts_at > now()"
+        message: attendance_after_start_required
+
+# Where a customer is written to before they have written first, by the phone number of their own record. The studio connects its own
+# WhatsApp Business account, and Meta approves the template's text before it can be sent.
+channels:
+  - name: whatsapp
+    transport: whatsapp-cloud
+    templates:
+      - id: appointment-reminder
+        version: 1
+        category: utility
+        body: "Reminder: you have an appointment at the studio on {{when}}. If you cannot come, please tell us."
+        variables: [{ name: when, example: "Dec 28, 2026, 10:00 AM GMT+1" }]
+
+events:
+  rules:
+    # The day before. One booked, or moved, to less than a day from now has no such moment left, so it gets none; one moved further away is reminded again.
+    - name: remind_the_day_before
+      on: record.due
+      entity: appointments
+      field: starts_at
+      offset: -PT24H
+      when: is_booked
+      do:
+        - type: message
+          as_role: notifier
+          to: customer.phone
+          channel: whatsapp
+          template: appointment-reminder
+          variables:
+            - { name: when, from: starts_at }
+
+authorization:
+  - role: customer
+    grants:
+      - on: records/appointments
+        actions:
+          - availability: {}
+      - on: records/opening_hours
+        actions:
+          - read:
+              fields:
+                kind: all
+          - list:
+              fields:
+                kind: all
+      - on: records/professionals
+        actions:
+          - read:
+              fields:
+                kind: only
+                only:
+                  - field: name
+          - list:
+              fields:
+                kind: only
+                only:
+                  - field: name
+      - on: records/service_professionals
+        actions:
+          - read:
+              fields:
+                kind: all
+          - list:
+              fields:
+                kind: all
+      - on: records/services
+        actions:
+          - read:
+              fields:
+                kind: all
+          - list:
+              fields:
+                kind: all
+      - on: records/studio_policy
+        actions:
+          - read:
+              fields:
+                kind: all
+          - list:
+              fields:
+                kind: all
+      - on: llm/services/backup
+        actions:
+          - use: {}
+      - on: llm/services/primary
+        actions:
+          - use: {}
+  - role: reception
+    grants:
+      - on: records/appointments
+        actions:
+          - create:
+              fields:
+                kind: only
+                only:
+                  - field: customer
+                  - field: professional
+                  - field: service
+                  - field: starts_at
+                  - field: duration_minutes
+          - read:
+              fields:
+                kind: all
+          - update:
+              fields:
+                kind: only
+                only:
+                  - field: starts_at
+                  - field: professional
+                  - field: service
+                  - field: duration_minutes
+                  - field: status
+                    transitions:
+                      kind: all
+          - list:
+              fields:
+                kind: all
+          - assign_owner: {}
+          - approve:
+              transitions:
+                kind: none
+              checks:
+                kind: all
+          - availability: {}
+      - on: records/opening_hours
+        actions:
+          - create:
+              fields:
+                kind: all
+          - read:
+              fields:
+                kind: all
+          - update:
+              fields:
+                kind: all
+          - delete:
+              fields:
+                kind: all
+          - list:
+              fields:
+                kind: all
+      - on: records/professionals
+        actions:
+          - create:
+              fields:
+                kind: all
+          - read:
+              fields:
+                kind: all
+          - update:
+              fields:
+                kind: all
+          - delete:
+              fields:
+                kind: all
+          - list:
+              fields:
+                kind: all
+      - on: records/service_professionals
+        actions:
+          - create:
+              fields:
+                kind: all
+          - read:
+              fields:
+                kind: all
+          - update:
+              fields:
+                kind: all
+          - delete:
+              fields:
+                kind: all
+          - list:
+              fields:
+                kind: all
+      - on: records/services
+        actions:
+          - create:
+              fields:
+                kind: all
+          - read:
+              fields:
+                kind: all
+          - update:
+              fields:
+                kind: all
+          - delete:
+              fields:
+                kind: all
+          - list:
+              fields:
+                kind: all
+      - on: records/studio_policy
+        actions:
+          - create:
+              fields:
+                kind: all
+          - read:
+              fields:
+                kind: all
+          - update:
+              fields:
+                kind: all
+          - list:
+              fields:
+                kind: all
+      - on: records/users
+        actions:
+          - create:
+              fields:
+                kind: all
+          - read:
+              fields:
+                kind: all
+          - update:
+              fields:
+                kind: all
+          - list:
+              fields:
+                kind: all
+          - assign_owner: {}
+      - on: llm/services/backup
+        actions:
+          - use: {}
+      - on: llm/services/primary
+        actions:
+          - use: {}
+  - role: professional
+    grants:
+      - on: records/appointments
+        actions:
+          - read:
+              fields:
+                kind: only
+                only:
+                  - field: customer
+                  - field: professional
+                  - field: professional_name
+                  - field: service
+                  - field: service_name
+                  - field: starts_at
+                  - field: duration_minutes
+                  - field: ends_at
+                  - field: status
+                  - field: is_my_agenda
+              when: is_my_agenda
+          - update:
+              fields:
+                kind: only
+                only:
+                  - field: status
+                    transitions:
+                      kind: only
+                      only:
+                        - transition: booked->attended
+                        - transition: booked->no_show
+              when: is_my_agenda
+          - list:
+              fields:
+                kind: only
+                only:
+                  - field: customer
+                  - field: professional
+                  - field: professional_name
+                  - field: service
+                  - field: service_name
+                  - field: starts_at
+                  - field: duration_minutes
+                  - field: ends_at
+                  - field: status
+                  - field: is_my_agenda
+              when: is_my_agenda
+      - on: llm/services/backup
+        actions:
+          - use: {}
+      - on: llm/services/primary
+        actions:
+          - use: {}
+  - role: notifier
+    grants:
+      - on: channels/whatsapp
+        actions:
+          - use: {}
+  - role: admin
+    grants:
+      - on: records/services
+        actions:
+          - create:
+              fields:
+                kind: all
+      - on: records/studio_policy
+        actions:
+          - create:
+              fields:
+                kind: all
+      - on: llm/services/backup
+        actions:
+          - use:
+              scope:
+                - contract
+                - runtime
+      - on: llm/services/primary
+        actions:
+          - use:
+              scope:
+                - contract
+                - runtime
+  - role: owner
+    grants:
+      - on: records/appointments
+        actions:
+          - create:
+              fields:
+                kind: only
+                only:
+                  - field: customer
+                  - field: professional
+                  - field: service
+                  - field: starts_at
+                  - field: duration_minutes
+          - read:
+              fields:
+                kind: only
+                only:
+                  - field: customer
+                  - field: professional
+                  - field: professional_name
+                  - field: service
+                  - field: service_name
+                  - field: starts_at
+                  - field: duration_minutes
+                  - field: ends_at
+                  - field: status
+                  - field: is_my_agenda
+          - update:
+              fields:
+                kind: only
+                only:
+                  - field: starts_at
+                  - field: professional
+                  - field: service
+                  - field: duration_minutes
+                  - field: status
+                    transitions:
+                      kind: only
+                      only:
+                        - transition: booked->cancelled
+          - list:
+              fields:
+                kind: only
+                only:
+                  - field: customer
+                  - field: professional
+                  - field: professional_name
+                  - field: service
+                  - field: service_name
+                  - field: starts_at
+                  - field: duration_minutes
+                  - field: ends_at
+                  - field: status
+                  - field: is_my_agenda
+      - on: records/users
+        actions:
+          - read:
+              fields:
+                kind: only
+                only:
+                  - field: name
+                  - field: full_name
+                  - field: phone
+                  - field: language
+                  - field: no_show_count
+          - update:
+              fields:
+                kind: only
+                only:
+                  - field: full_name
+                  - field: phone
+                  - field: language
+          - list:
+              fields:
+                kind: only
+                only:
+                  - field: name
+                  - field: full_name
+                  - field: phone
+                  - field: language
+                  - field: no_show_count
+# Every turn starts on `primary`, Anthropic's `claude-sonnet-5-5`. `backup` is Gemini, whose credential the topic gate's embeddings need anyway:
+# a turn reaches it on an outage of `primary` (408, 429, 5xx or no answer) or when `primary` holds no credential, never on another error.
+llm:
+  services:
+    - { name: primary, provider: anthropic, model: claude-sonnet-5-5, priority: 10 }
+    - { name: backup, provider: gemini, model: gemini-3.5-flash-lite, priority: 20 }
+embeddings:
+  services:
+    - { name: primary, provider: gemini, model: gemini-embedding-001 }
+
+treatment:
+  topic_scope:
+    strategy: embedding_similarity
+    embedding_service: primary
+    description: Book, move, cancel and look up the customer's own appointments at the studio.
+    off_topic_instruction: Politely decline anything that is not about the studio's appointments and say what you can do.
+  persona: "You are the booking assistant of a small studio with hairdressers, massage therapists and a physiotherapist."
+  instructions:
+    - "Answer in the customer's language."
+    - "Whenever you speak of an appointment, state the day, time, service and professional."
+    - "Payment is made at the studio; never charge or take payment details."
+    - "After booking, moving or cancelling, read the appointment back before you answer, so that you can state its day, time, service and professional."
+    - "When the customer asks what is free, or gives no exact time, read the professional's free times for the service's duration and offer some of them; never say a time is free without having read it. If a booking is refused because the time is taken or outside the hours, say so and offer the free times nearest to it."
+    - "A change or cancellation less than the notice period before the appointment waits for reception; say that the appointment stands as it was until then."
+    - "Never show or touch another customer's appointments."
+  style: { tone: neutral, verbosity: low }
+  format: { type: text }

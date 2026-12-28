@@ -1,0 +1,30 @@
+{
+  "metadata": {
+    "format_version": "1.0",
+    "tenant": "incident-response",
+    "description": "Three engineers and seven incidents, one at each point of the life cycle."
+  },
+
+  "users": [
+    { "user_name": "alice_sre", "roles": ["sre"] },
+    { "user_name": "bob_oncall", "roles": ["oncall"] },
+    { "user_name": "charlie_sre", "roles": ["sre"] }
+  ],
+
+  "records": {
+    "users": [
+      { "owner_name": "alice_sre", "data": {"name": "alice_sre", "full_name": "Alice Chen", "email": "alice.chen@example.com", "team": "reliability"} },
+      { "owner_name": "bob_oncall", "data": {"name": "bob_oncall", "full_name": "Bob Martinez", "email": "bob.martinez@example.com", "team": "oncall"} },
+      { "owner_name": "charlie_sre", "data": {"name": "charlie_sre", "full_name": "Charlie Kim", "email": "charlie.kim@example.com", "team": "reliability"} }
+    ],
+    "incidents": [
+      { "id": 1, "owner_name": "alice_sre", "data": {"status": "resolved", "title": "API Gateway 503 errors spike", "severity": "critical", "root_cause": "Database connection pool exhaustion", "confidence": 0.95, "selected_action": "Increased connection pool size from 50 to 200", "execution_result": "Error rate dropped from 45% to 0.2% within 2 minutes"} },
+      { "id": 2, "owner_name": "bob_oncall", "data": {"status": "diagnosing", "title": "Payment service high latency", "severity": "high", "root_cause": "Suspected Redis cache miss rate increase", "confidence": 0.72} },
+      { "id": 3, "owner_name": "alice_sre", "data": {"status": "detected", "title": "Authentication service intermittent failures", "severity": "medium"} },
+      { "id": 4, "owner_name": "charlie_sre", "data": {"title": "CDN cache invalidation delays", "severity": "low", "status": "triaged"} },
+      { "id": 5, "owner_name": "bob_oncall", "data": {"status": "escalated", "title": "Database replica lag exceeding threshold", "severity": "high", "root_cause": "Large batch job running on primary", "confidence": 0.88, "escalation_reason": "Requires DBA approval to kill long-running query"} },
+      { "id": 6, "owner_name": "charlie_sre", "data": {"status": "resolving", "title": "Checkout page times out for EU customers", "severity": "critical", "root_cause": "Expired TLS certificate on the EU load balancer", "confidence": 0.9, "selected_action": "Renew the certificate and reload the balancer"} },
+      { "id": 7, "owner_name": "alice_sre", "data": {"status": "failed", "title": "Nightly report job did not finish", "severity": "low", "root_cause": "Disk full on the batch host", "confidence": 0.8, "selected_action": "Clear old exports", "execution_result": "The disk filled again within the hour; the job still fails"} }
+    ]
+  }
+}

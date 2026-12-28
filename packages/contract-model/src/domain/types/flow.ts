@@ -149,7 +149,7 @@ export type FlowStepTarget = FlowCapabilityDefinition | ActionStepTarget;
 // FLOW POLICIES
 // ============================================================================
 
-export type FlowPolicyAction = 'trigger' | 'resume' | 'inspect';
+export type FlowPolicyAction = 'trigger' | 'resume' | 'inspect' | 'read' | 'answer';
 
 export interface FlowPolicy {
     readonly role: string;
@@ -287,47 +287,64 @@ export interface EventMessageEffect {
 
 export type EventEffect = EventWebhookEffect | EventFlowEffect | EventMessageEffect;
 
-// ── Rules — trigger + condition + do[]. Discriminated on `on`. ──────────────────
+// ── Rules — trigger + `when` or `condition` + do[]. Discriminated on `on`. ──────────────────
 
 interface EventRuleBase {
     readonly name: string;
-    /** optional L0 rules-DSL expression, evaluated fail-closed. */
-    readonly condition?: string;
     readonly do: ReadonlyArray<EventEffect>;
+}
+
+/** A rule on a record. */
+interface RecordRuleBase extends EventRuleBase {
+    /** The boolean field of the record that decides the rule, stored or computed: only `true` runs it. Absent, every occurrence does. */
+    readonly when?: string;
 }
 
 /** Actor-relative trigger qualifier (record.* only). */
 export type ActorIs = 'owner' | 'any' | 'other';
 
-export interface RecordCreatedRule extends EventRuleBase {
+export interface RecordCreatedRule extends RecordRuleBase {
     readonly on: 'record.created';
     readonly entity: string;
     readonly actor_is?: ActorIs;
 }
 
-export interface RecordUpdatedRule extends EventRuleBase {
+export interface RecordUpdatedRule extends RecordRuleBase {
     readonly on: 'record.updated';
     readonly entity: string;
     readonly fields?: string[];
     readonly actor_is?: ActorIs;
 }
 
-export interface RecordDeletedRule extends EventRuleBase {
+export interface RecordDeletedRule extends RecordRuleBase {
     readonly on: 'record.deleted';
     readonly entity: string;
     readonly actor_is?: ActorIs;
 }
 
-/** Fires once per record at `field + offset`. `offset` is a signed fixed-length ISO-8601 span. */
-export interface RecordDueRule extends EventRuleBase {
+/** Due at a moment of the record's own: `field + offset`, once. `offset` is a signed fixed-length ISO-8601 span. */
+interface DueAtField { readonly field: string; readonly offset: string; readonly schedule?: never }
+/** Due at each slot of a declared schedule: every live record whose `when` is true, once per slot. */
+interface DueBySchedule { readonly schedule: string; readonly field?: never; readonly offset?: never }
+
+/** A record's turn has come: by a moment one of its fields names, or by a schedule's slot. Exactly one of the two. */
+export type RecordDueRule = RecordRuleBase & {
     readonly on: 'record.due';
     readonly entity: string;
-    readonly field: string;
-    readonly offset: string;
-}
+} & (DueAtField | DueBySchedule);
+
+/** A `record.due` rule whose moment is one of the record's fields: the one kind that arms a row per record. */
+export type FieldDueRule = Extract<RecordDueRule, { readonly field: string }>;
+/** A `record.due` rule that follows a schedule. */
+export type ScheduledDueRule = Extract<RecordDueRule, { readonly schedule: string }>;
+
+export const isFieldDueRule = (rule: { readonly on: string; readonly schedule?: string | null | undefined }): rule is FieldDueRule =>
+    rule.on === 'record.due' && rule.schedule == null;
+export const isScheduledDueRule = (rule: { readonly on: string; readonly schedule?: string | null | undefined }): rule is ScheduledDueRule =>
+    rule.on === 'record.due' && rule.schedule != null;
 
 /** `state.transitioned` is flattened — one rule per `from`→`to`. */
-export interface StateTransitionedRule extends EventRuleBase {
+export interface StateTransitionedRule extends RecordRuleBase {
     readonly on: 'state.transitioned';
     readonly entity: string;
     readonly field: string;
@@ -387,7 +404,19 @@ export interface SystemEventRule extends EventRuleBase {
     readonly flow?: string;
     /** The declared schedule a `schedule.fired` rule reacts to; required there, refused elsewhere. */
     readonly schedule?: string;
+    /** optional L0 rules-DSL expression over the payload, evaluated fail-closed. */
+    readonly condition?: string;
 }
+
+/** A rule whose occurrence is of a record, and which its `when` field decides. */
+export type RecordEventRule = RecordCreatedRule | RecordUpdatedRule | RecordDeletedRule | RecordDueRule | StateTransitionedRule;
+
+const RECORD_TRIGGERS: ReadonlySet<string> = new Set<RecordEventRule['on']>([
+    'record.created', 'record.updated', 'record.deleted', 'record.due', 'state.transitioned',
+]);
+
+/** Whether a rule is one on a record, and so may name the boolean field that decides it. */
+export const isRecordEventRule = (rule: EventRule): rule is RecordEventRule => RECORD_TRIGGERS.has(rule.on);
 
 export type EventRule =
     | RecordCreatedRule
@@ -448,7 +477,7 @@ export interface FlowExecutionContext {
      */
     readonly channel_name?: string | undefined;
     readonly party_ref?: string | undefined;
-    readonly scope: import('../type-modules/compilation.js').ConversationScope;
+    readonly scope: import('./llm-service.js').ConversationScope;
     /**
      * Actions declared by the active tenant. Threaded into the flow
      * context so the action step handler can resolve

@@ -17,6 +17,7 @@
  * subscription, or a constant; and a single charge is refundable from the state its transition enters (refusal 11). Whether the provider is installed, runs the mode or can change a subscription is the
  * composition's to answer, at the publish's persistence seam.
  */
+import { extractDependencies, parseExpression, type FieldDependency } from '@zarel-ai/expression-core';
 import type { AuthorizationConfig } from '../domain/types/authorization.js';
 import { rolesTakingTransition } from '../domain/types/authorization.js';
 import { currenciesOfField } from '../field-types/types/currency.js';
@@ -29,6 +30,7 @@ import {
     operationDeclaration,
     operationIssues,
     outcomeState,
+    type OperationDeclaration,
     type Opens,
     type OutcomeSet,
     type PaymentBlockKey,
@@ -38,9 +40,10 @@ import {
 /** The role that alone moves a record to where a payment's result leads. */
 export const PAYMENTS_ROLE = OPERATION_OUTCOME_ROLE;
 
-/** What a `set` may read off the payment the provider reported, design §5. */
+/** What a `set` may read off the payment the provider reported, and off the subscription it is a word on, design §5. */
 export const PAYMENT_SET_SOURCES = {
     payment: ['amount', 'fee', 'net', 'occurred_at'],
+    subscription: ['item', 'quantity', 'amount', 'current_period_end'],
 } as const;
 
 /** A check, as far as asking a person on a transition goes. */
@@ -62,6 +65,8 @@ interface FieldLike {
     /** A `currency` field's `default_currency` and `currency_codes`: what it can hold (`currenciesOfField`). */
     readonly config?: Readonly<Record<string, unknown>>;
     readonly constraints?: unknown;
+    readonly required?: boolean | undefined;
+    readonly binding?: unknown;
     /** Present, and not `null`, on a computed field: what an outcome's `set` never copies. */
     readonly compute?: unknown;
     readonly options?: readonly unknown[] | undefined;
@@ -85,6 +90,10 @@ interface BlockLike {
     /** A checkout's `currency` path, or a refund's `{ kind: full }`, `{ kind: from, from }` or `{ kind: lines, lines }`. */
     readonly amount?: string | { readonly kind: 'full' } | { readonly kind: 'from'; readonly from: string } | { readonly kind: 'lines'; readonly lines: LinesLike };
     readonly payer?: string;
+    /** What a subscription is for, or moves to. */
+    readonly item?: string;
+    /** How many of the item a change asks for. */
+    readonly quantity?: { readonly kind: 'current' } | { readonly kind: 'from'; readonly from: string };
     readonly outcomes: Readonly<Partial<Record<string, PaymentOutcome>>>;
 }
 
@@ -121,6 +130,65 @@ function resolvePath(
         current = field.references;
     }
     return { error: 'an empty path' };
+}
+
+/** Whether a record's field holds one value from its create on: always present, and never written again once set. */
+const neverMoves = (field: FieldLike): boolean =>
+    field.required === true && typeof field.binding === 'object' && field.binding !== null && 'immutable_after_set' in field.binding;
+
+/**
+ * Every field a block's charge is read from, as `<entity>.<field>`: those its paths name and read through, and what the
+ * computed ones among them are computed from. An expression that does not parse reads nothing here: the expression
+ * validator refuses it.
+ */
+function chargedFieldsOf(entities: ReadonlyMap<string, ReadonlyMap<string, FieldLike>>, subject: string, block: BlockLike): ReadonlySet<string> {
+    const read = new Set<string>();
+    const visit = (entity: string, name: string): FieldLike | undefined => {
+        const field = entities.get(entity)?.get(name);
+        const key = `${entity}.${name}`;
+        if (field === undefined || read.has(key)) return field;
+        read.add(key);
+        const { compute } = field;
+        if (typeof compute !== 'object' || compute === null || !('expression' in compute) || typeof compute.expression !== 'string') return field;
+        let dependencies: FieldDependency[];
+        try {
+            dependencies = extractDependencies(parseExpression(compute.expression));
+        } catch {
+            return field;
+        }
+        for (const dependency of dependencies) {
+            if (dependency.entity === undefined) {
+                visit(entity, dependency.field);
+                continue;
+            }
+            // A reference of this entity read through, or an entity named itself (a reverse aggregation, a single record).
+            const through = dependency.backRef === undefined ? visit(entity, dependency.entity) : undefined;
+            visit(through?.references ?? dependency.entity, dependency.field);
+        }
+        return field;
+    };
+    const follow = (entity: string, path: string | undefined): void => {
+        let current: string | undefined = entity;
+        for (const segment of path?.split('.') ?? []) {
+            if (current === undefined) return;
+            current = visit(current, segment)?.references;
+        }
+    };
+    const followLines = (lines: LinesLike | undefined): void => {
+        if (lines === undefined) return;
+        const at = lines.from.indexOf('@');
+        const element = at > 0 ? lines.from.slice(0, at) : visit(subject, lines.from)?.references;
+        if (element === undefined) return;
+        for (const path of [lines.description, lines.quantity, lines.unit_amount]) follow(element, path);
+    };
+    const { amount, quantity } = block;
+    followLines(block.lines);
+    follow(subject, block.item);
+    if (typeof amount === 'string') follow(subject, amount);
+    else if (amount?.kind === 'from') follow(subject, amount.from);
+    else if (amount?.kind === 'lines') followLines(amount.lines);
+    if (quantity?.kind === 'from') follow(subject, quantity.from);
+    return read;
 }
 
 /** The states a field declares, when it lists them (a field a fragment declares without its options does not). */
@@ -210,8 +278,9 @@ export function paymentTransitionViolations(contract: PaymentTransitionShape, co
                     const { key, block } = opened;
                     const at: Path = ['opens'];
                     blockService = services.get(block.service);
-                    checkService([...at, 'with'], key, block);
+                    checkService([...at, 'with'], operationDeclaration(opened.operation), block);
                     checkAmounts([...at, 'with'], block, entity.name);
+                    if (block.item !== undefined) checkItem([...at, 'with', 'item'], entity.name, block.item);
                     if (block.payer !== undefined && block.payer !== 'owner' && !roles.has(block.payer)) {
                         issue([...at, 'with', 'payer'], `the payer is the record's \`owner\` or a declared role, and \`${block.payer}\` is neither`);
                     }
@@ -235,24 +304,24 @@ export function paymentTransitionViolations(contract: PaymentTransitionShape, co
     /**
      * The waiting state is derived to ONE origin: the state a transition's `opens` enters belongs to that transition alone, so
      * what leaves it can only lead back to where its operation was opened from. Two transitions opening into one state
-     * would share outcome transitions (checkouts that lead alike excepted), and a refund could then return to the origin of the other (the `refunding` that
-     * led back to both `paid` and `awaiting_payment`). A refund that failed changed nothing, so it returns to its own origin.
+     * would share outcome transitions (two of one operation that lead alike excepted), and a refund could then return to the origin of the other (the `refunding` that
+     * led back to both `paid` and `awaiting_payment`). An operation on something already paid for (`actsOnPaid`) that failed changed nothing, so it returns to its own origin.
      */
     function checkWaitingState(at: Path, transition: TransitionLike, transitions: readonly TransitionLike[]): void {
         const mine = opensOf(transition);
         const leadsTo = (e: TransitionLike): string => JSON.stringify(Object.entries(opensOf(e)?.block.outcomes ?? {}).map(([result, outcome]) => [result, outcome === undefined ? null : outcomeState(outcome)]).sort());
-        // A checkout's outcomes leave its waiting state for where the charge ended, whichever transition opened it: two checkouts into
-        // one state lead the same results to the same states, so they share the one derived set of transitions.
-        const sharesOutcomes = (e: TransitionLike): boolean => mine?.key === 'checkout' && opensOf(e)?.key === 'checkout' && leadsTo(e) === leadsTo(transition);
+        const declaration = mine === undefined ? undefined : operationDeclaration(mine.operation);
+        // The outcomes of a checkout or a subscription leave its waiting state for where the charge ended, whichever transition opened it: two
+        // into one state lead the same results to the same states, so they share the one derived set of transitions.
+        const sharesOutcomes = (e: TransitionLike): boolean => declaration?.actsOnPaid === false && opensOf(e)?.key === mine?.key && leadsTo(e) === leadsTo(transition);
         const sharing = transitions.filter((e) => e !== transition && e.opens !== undefined && e.to === transition.to && !sharesOutcomes(e));
         if (sharing.length > 0) {
-            issue(at, `the waiting state \`${transition.to}\` is also entered by \`${sharing.map((e) => `${e.from} → ${e.to}`).join(', ')}\`, which opens an operation: a waiting state is shared only by checkouts that lead every result to the same state, and a refund's belongs to its transition alone, so its outcomes return to that transition's origin`);
+            issue(at, `the waiting state \`${transition.to}\` is also entered by \`${sharing.map((e) => `${e.from} → ${e.to}`).join(', ')}\`, which opens an operation: a waiting state is shared only by checkouts, or by subscriptions, that lead every result to the same state, and that of an operation on something already paid belongs to its transition alone, so its outcomes return to that transition's origin`);
         }
-        const opened = opensOf(transition);
-        if (opened?.key !== 'refund') return;
-        const failed = opened.block.outcomes['failed'];
+        if (mine === undefined || declaration?.actsOnPaid !== true) return;
+        const failed = mine.block.outcomes['failed'];
         if (failed !== undefined && outcomeState(failed) !== transition.from) {
-            issue([...at, 'outcomes', 'failed'], `a refund that failed changed nothing, so it can only return to where it was opened from, \`${transition.from}\`, and not to \`${outcomeState(failed)}\``);
+            issue([...at, 'outcomes', 'failed'], `a ${mine.key} that failed changed nothing, so it can only return to where it was opened from, \`${transition.from}\`, and not to \`${outcomeState(failed)}\``);
         }
     }
 
@@ -272,15 +341,23 @@ export function paymentTransitionViolations(contract: PaymentTransitionShape, co
     }
 
     /** The service is declared, and is used for what the block opens (design §4.4, refusal 3). */
-    function checkService(at: Path, key: PaymentBlockKey, block: BlockLike): void {
+    function checkService(at: Path, declaration: OperationDeclaration | undefined, block: BlockLike): void {
         const service = services.get(block.service);
         if (service === undefined) {
             issue([...at, 'service'], `\`${block.service}\` is no service of \`payments.services[]\``);
             return;
         }
-        if (key === 'checkout' && !service.modes.includes('one_time')) {
-            issue([...at, 'service'], `service \`${block.service}\` is not used for \`one_time\`, so it cannot open a single charge`);
+        const mode = declaration?.mode;
+        if (mode !== undefined && !service.modes.includes(mode)) {
+            issue([...at, 'service'], `service \`${block.service}\` is not used for \`${mode}\`, so it cannot ${mode === 'one_time' ? 'open a single charge' : 'run a subscription'}`);
         }
+    }
+
+    /** What a subscription is for is the record a `reference` field names, which the ledger holds as `<entity>:<id>`. */
+    function checkItem(at: Path, entity: string, item: string): void {
+        const resolved = resolvePath(entities, entity, item);
+        if ('error' in resolved) issue(at, `the item \`${item}\` reads nothing: ${resolved.error}`);
+        else if (resolved.field.type !== 'reference') issue(at, `the item \`${item}\` is of type \`${resolved.field.type}\`, and what a subscription is for is a \`reference\` field of a record`);
     }
 
     function checkAmounts(at: Path, block: BlockLike, entity: string): void {
@@ -293,6 +370,7 @@ export function paymentTransitionViolations(contract: PaymentTransitionShape, co
         } else if (typeof amount === 'object' && amount.kind === 'lines') {
             checkLines([...at, 'amount', 'lines'], entity, amount.lines);
         }
+        if (block.quantity?.kind === 'from') requireType([...at, 'quantity', 'from'], entity, block.quantity.from, 'number', 'the quantity');
     }
 
     /**
@@ -341,33 +419,74 @@ export function paymentTransitionViolations(contract: PaymentTransitionShape, co
                 issue(at, `the transition \`${transition.from}\` → \`${state}\` is where a payment's result leads, so it cannot require a reason: the provider's event gives none, and a result refused is a payment never applied`);
             }
         }
-        (outcome.set ?? []).forEach((entry, i) => checkSet([...at, 'set', i], entity, field, entry));
+        (outcome.set ?? []).forEach((entry, i) => checkSet([...at, 'set', i], from, entity, field, entry));
     }
 
-    function checkSet(at: Path, entity: string, stateField: string, entry: OutcomeSet): void {
+    function checkSet(
+        at: Path, { key, block }: { readonly key: PaymentBlockKey; readonly block: BlockLike }, entity: string, stateField: string, entry: OutcomeSet,
+    ): void {
         if (!entities.get(entity)?.has(entry.field)) issue([...at, 'field'], `\`${entity}\` has no field \`${entry.field}\` to set`);
         // The state moves by the outcome's transition, never by a set beside it.
         if (entry.field === stateField) issue([...at, 'field'], `\`${stateField}\` is the state the outcome moves by its transition, so a set cannot write it`);
         if (!('from' in entry)) return;
         const source = entry.from;
         const [head, member] = source.split('.');
+        // A single charge and its refund are part of no subscription to read.
+        const ofSubscription = key === 'subscribe' || key === 'change' || key === 'cancel';
         if (member === undefined) {
             const copied = entities.get(entity)?.get(head);
             if (copied === undefined) {
                 issue([...at, 'from'], `\`${source}\` is no field of \`${entity}\`; a set reads the record, \`payment.<field>\` or \`subscription.<field>\`, or sets a \`value\``);
-            } else if (copied.compute !== undefined && copied.compute !== null) {
+                return;
+            }
+            if (copied.compute !== undefined && copied.compute !== null) {
                 // The outcome's write states the version of the row its copy was read at, which pins a
                 // stored field and never what a computed one is computed from: a source another record
                 // holds moves no version of this row (the maintainer's ruling of 2026-11-14).
                 issue([...at, 'from'], `\`${source}\` is a computed field of \`${entity}\`, and a set copies only a stored field, which the outcome's write proves unmoved`);
+                return;
+            }
+            // The record goes on being edited while the provider answers, so what it holds by then is not what was paid for: by this
+            // block, or by another that charges the subscription it reports on (a renewal copying the plan a change is still to charge).
+            const charging = [{ key, block }, ...subscriptionBlocksOf(entity, block.service)]
+                .find((opened) => chargedFieldsOf(entities, entity, opened.block).has(`${entity}.${head}`));
+            if (!neverMoves(copied) && charging !== undefined) {
+                issue([...at, 'from'], `\`${source}\` is what the ${charging.key} is read from, and the record can change it before the provider answers, so the outcome would grant what was not charged: copy what was charged, ${ofSubscription ? '`subscription.item`, `subscription.quantity` or `subscription.amount`' : '`payment.amount`'}, or declare the field \`required\` with \`binding: { kind: immutable }\``);
             }
             return;
         }
-        const readable: readonly string[] | undefined = head === 'payment' ? PAYMENT_SET_SOURCES[head] : undefined;
+        const readable: readonly string[] | undefined = head === 'payment' || (head === 'subscription' && ofSubscription) ? PAYMENT_SET_SOURCES[head] : undefined;
         if (readable === undefined) {
-            issue([...at, 'from'], `\`${source}\` reads \`${head}\`, and a set reads only the record or the payment`);
+            issue([...at, 'from'], `\`${source}\` reads \`${head}\`, and a set reads only the record${ofSubscription ? ', the payment or the subscription' : ' or the payment'}`);
         } else if (!readable.includes(member)) {
             issue([...at, 'from'], `the ${head} carries no \`${member}\` to set from; it carries ${readable.join(', ')}`);
+        } else if (source === 'subscription.item') {
+            checkItemTarget([...at, 'field'], entity, block.service, entry.field);
         }
+    }
+
+    /** The blocks that charge the record's subscription of the service: those that open it and those that change it. */
+    function subscriptionBlocksOf(entity: string, service: string): Array<{ readonly key: PaymentBlockKey; readonly block: BlockLike }> {
+        return [...(entities.get(entity)?.values() ?? [])].flatMap((field) => (field.transitions ?? []).flatMap((transition) => {
+            const opened = opensOf(transition);
+            return opened !== undefined && (opened.key === 'subscribe' || opened.key === 'change') && opened.block.service === service ? [opened] : [];
+        }));
+    }
+
+    /** What a subscription is for is a record, so only a `reference` to the entity its item is of can hold it. */
+    function checkItemTarget(at: Path, entity: string, service: string, name: string): void {
+        const target = entities.get(entity)?.get(name);
+        if (target === undefined) return;
+        if (target.type !== 'reference') {
+            issue(at, `\`${name}\` is of type \`${target.type}\`, and what a subscription is for is a record, which a \`reference\` field holds`);
+            return;
+        }
+        // The record's subscription of the service holds the item of whichever block opened or last changed it.
+        const items = subscriptionBlocksOf(entity, service).flatMap(({ block }) => {
+            const item = block.item === undefined ? undefined : resolvePath(entities, entity, block.item);
+            return item === undefined || 'error' in item || item.field.references === undefined ? [] : [item.field.references];
+        });
+        const other = items.find((item) => item !== target.references);
+        if (other !== undefined) issue(at, `\`${name}\` references \`${target.references}\`, and a subscription of \`${service}\` can be for a record of \`${other}\``);
     }
 }

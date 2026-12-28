@@ -45,7 +45,8 @@ export function resolveReferenceDisplayField(
 
 /**
  * The field a person's words can find a record of `targetEntity` by, for `field`: its display field,
- * unless that is personal, which the list door refuses to filter by.
+ * unless that is personal: publish refuses a personal display field (`contract-validator-personal`), so this
+ * guards a contract no publish judged. A person's name is no such field: it is declared without `personal`.
  */
 export function resolveReferenceLookupField(
     field: Pick<FieldRecord, 'display_field'>,

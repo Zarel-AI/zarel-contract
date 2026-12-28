@@ -4,7 +4,7 @@
  * Action surface cross-validations.
  *
  * Hard errors only. The Zod schema (`ActionDefinitionSchema`) handles per-action
- * field shape; this module enforces five invariants that span the actions block:
+ * field shape; this module enforces six invariants that span the actions block:
  *
  *   - Action names are unique within a tenant.
  *   - Action names cannot match a reserved namespace. Action names
@@ -16,6 +16,7 @@
  *     a composed record or state-machine name, or a fixed workflow/management one.
  *   - A `create` or `update` action declares the fields it writes, `effects.writes`, which is its
  *     whole input: each a stored field of its own entity, and on a create none a state machine governs.
+ *   - No update grant or action names a field called `reason`, which an update takes as its own argument.
  *
  * Several actions may cover one `(entity, type)` pair: that is not a rule here.
  *
@@ -36,14 +37,18 @@
  */
 
 import { ValidationError } from '@zarel-ai/core';
-import { ENTITY_ACTIONS, RESERVED_INTENT_NAMESPACES } from '../schemas/intent.js';
+import { iterateGrants, type AuthorizationConfig } from '../domain/types/authorization.js';
+import { UPDATE_REASON_KEY } from '../domain/update-reason.js';
+import { ACTION_VERBS, RESERVED_INTENT_NAMESPACES } from '../schemas/intent.js';
 import { aliasedRecordPairs, composedToolNames, recordToolName, type ContractShape } from '../schemas/mcp-tool-names.js';
+import { actionsOfTransitions } from './transition-actions.js';
 
 const RESERVED_NAMES = new Set<string>(RESERVED_INTENT_NAMESPACES);
-const VALID_VERBS = new Set<string>(ENTITY_ACTIONS);
+const VALID_VERBS = new Set<string>(ACTION_VERBS);
 
 /** What the action-surface rules read: the tool-composing shape, the fields and the writes. */
-export type ActionSurfaceShape = Omit<ContractShape, 'entities'> & {
+export type ActionSurfaceShape = Omit<ContractShape, 'entities' | 'authorization'> & {
+    readonly authorization?: AuthorizationConfig | undefined;
     readonly entities?: ReadonlyArray<{
         readonly name: string;
         readonly fields?: ReadonlyArray<{ readonly name: string; readonly compute?: unknown; readonly transitions?: ReadonlyArray<{ readonly as?: string | undefined; readonly writes?: ReadonlyArray<string> | undefined }> | undefined }>;
@@ -67,6 +72,7 @@ export function actionSurfaceViolations(contract: ActionSurfaceShape): string[] 
         ...actionDeclarationViolations(contract),
         ...actionAliasViolations(contract),
         ...actionWritesViolations(contract),
+        ...updateReasonViolations(contract),
     ];
 }
 
@@ -114,7 +120,7 @@ export function actionDeclarationViolations(contract: ContractShape): string[] {
         if (!VALID_VERBS.has(action.type)) {
             errors.push(
                 `Action '${action.name}' violates rule "valid-verb": ` +
-                `type '${action.type}' is not one of ${ENTITY_ACTIONS.join(', ')}. ` +
+                `type '${action.type}' is not one of ${ACTION_VERBS.join(', ')}. ` +
                 'The dispatcher synthesises an entity intent from this verb.',
             );
         }
@@ -236,6 +242,30 @@ export function actionWritesViolations(contract: ActionSurfaceShape): string[] {
                 refuse(action.name, `\`effects.writes\` names '${write.field}', which a state machine governs: a create is born at its initial state, and an update action moves it.`);
             }
         }
+    }
+    return errors;
+}
+
+/**
+ * `update-reason`: an update takes `reason` as why it takes its transition, never as a field, so a field of that name is
+ * written by a create alone. A contract that says an update writes it, by a grant or an action that names it, says what
+ * never happens: the value would be dropped, and a check asking for it would refuse every write.
+ */
+export function updateReasonViolations(contract: ActionSurfaceShape): string[] {
+    const holders = new Set((contract.entities ?? [])
+        .filter((entity) => (entity.fields ?? []).some((field) => field.name === UPDATE_REASON_KEY))
+        .map((entity) => entity.name));
+    const refusal = (who: string, entity: string): string =>
+        `${who} violates rule "update-reason": it names '${entity}.${UPDATE_REASON_KEY}', and an update takes \`${UPDATE_REASON_KEY}\` as why it takes its transition, never as a field. Give the field another name (\`decision_reason\`).`;
+    const errors: string[] = [];
+    for (const grant of iterateGrants(contract.authorization ?? [])) {
+        if (grant.kind === 'records' && grant.action === 'update' && holders.has(grant.name) && grant.fields?.includes(UPDATE_REASON_KEY) === true) {
+            errors.push(refusal(`The 'update' grant of role '${grant.role}'`, grant.name));
+        }
+    }
+    for (const action of [...(contract.actions ?? []), ...actionsOfTransitions(contract)]) {
+        const names = (action.effects?.writes ?? []).some((write) => write.entity === action.entity && write.field === UPDATE_REASON_KEY);
+        if (action.type === 'update' && holders.has(action.entity) && names) errors.push(refusal(`Action '${action.name}'`, action.entity));
     }
     return errors;
 }

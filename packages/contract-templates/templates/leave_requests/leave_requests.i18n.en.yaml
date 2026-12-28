@@ -1,0 +1,270 @@
+actions:
+  approve_leave:
+    description: Approve a request for days off
+  cancel_leave:
+    description: Cancel one's own request before it starts
+  close_leave:
+    description: Close a request whose last day has passed
+  reject_leave:
+    description: Reject a request for days off, saying why
+  state_leave_document:
+    description: State the reference of the document a request needs
+entities:
+  holidays:
+    checks:
+      falls_on_a_working_day:
+        description: A holiday on a weekend takes no working day, so it is not recorded.
+        label: From Monday to Friday
+    description: A day nobody of its calendar works, from Monday to Friday.
+    fields:
+      calendar:
+        label: Calendar
+      calendar_day:
+        description: "Computed: a calendar holds a day once."
+        label: Calendar and day
+      day:
+        label: Day
+      name:
+        label: Holiday
+    label: Holidays
+  leave_balances:
+    checks:
+      never_below_what_is_committed:
+        description: The days granted cannot be fewer than those already asked or taken.
+        label: Never below what is asked or taken
+    description: The days one person has for one year, and what is left of them.
+    fields:
+      days_committed:
+        description: "Computed: the days of its requests that are waiting, approved or taken."
+        label: Days asked or taken
+      days_granted:
+        label: Days granted
+      days_left:
+        description: "Computed: what is granted less what is asked or taken."
+        label: Days left
+      employee:
+        label: Employee
+      employee_year:
+        description: "Computed: a person has one balance per year."
+        label: Employee and year
+      is_mine:
+        description: "Computed: whether the balance is the reader's own."
+        label: Mine
+      is_my_team:
+        description: "Computed: whether the reader is this person's manager."
+        label: Of my team
+      year:
+        label: Year
+    label: Leave balances
+  leave_requests:
+    aliases:
+      - vacation
+      - holiday
+      - time off
+      - sick leave
+      - day off
+    checks:
+      a_reason_is_stated:
+        description: Rejecting a request states why.
+        label: A reason is stated
+      asked_for_oneself:
+        description: A person asks for their own days off only.
+        label: Asked for oneself
+      cancel_only_before_it_starts:
+        description: Approved days can be cancelled only before the first one.
+        label: Cancel before it starts
+      days_are_the_working_days:
+        description: The days must be the Mondays to Fridays of the range that are not holidays of the person's calendar.
+        label: The days are the working days
+      last_day_not_before_first:
+        description: The last day cannot be before the first.
+        label: The last day is not before the first
+      leave_type_is_active:
+        description: This leave type is no longer in use.
+        label: A leave type in use
+      needs_a_manager:
+        description: You have no manager on record, so nobody could decide this request. Ask human resources to set one.
+        label: Someone can decide it
+      never_ones_own_request:
+        description: Nobody approves their own days off.
+        label: Never one's own request
+      no_overlap:
+        description: These days overlap another request of the same person that is waiting, approved or taken.
+        label: Never away twice at once
+      short_notice_waits_for_hr:
+        description: These days start sooner than this leave type's notice allows, so human resources decides whether they may be asked.
+        label: Short notice waits for human resources
+      taken_only_after_the_last_day:
+        description: A request is closed only once its last day has passed.
+        label: Closed after the last day
+      the_balance_is_ones_own_of_that_year:
+        description: The balance must be the person's own, and both days must fall in its year. Ask for each year apart.
+        label: The person's balance of that year
+      the_document_is_stated:
+        description: This leave type needs a document's reference before it is approved.
+        label: The document is stated
+      what_was_decided_stands:
+        description: The document and the reason of a request change only while it is waiting for a decision.
+        label: What was decided stands
+      within_the_balance:
+        description: Not enough days are left in this year's balance.
+        label: Within the balance
+    description: Days a person asks to be away, and where the request stands.
+    fields:
+      away_from:
+        description: "Computed: the start of the first day."
+        label: Away from
+      away_until:
+        description: "Computed: the end of the last day."
+        label: Away until
+      balance:
+        description: The person's own, of the year the days fall in.
+        label: Balance
+      calendar:
+        description: The person's own.
+        label: Calendar
+      days:
+        description: The Mondays to Fridays of the range that are not holidays.
+        label: Working days
+      decision_reason:
+        description: Why the request was rejected.
+        label: Reason
+      document_reference:
+        description: Where the document is kept, never what it says.
+        label: Document reference
+      employee:
+        label: Employee
+      first_day:
+        label: First day
+      is_mine:
+        description: "Computed: whether the request is the reader's own."
+        label: Mine
+      is_my_team:
+        description: "Computed: whether the reader is this person's manager."
+        label: Of my team
+      is_over:
+        description: "Computed: whether the leave was approved and its last day has gone by."
+        label: Approved and over
+      is_over_undecided:
+        description: "Computed: whether the last day has gone by and nobody decided."
+        label: Over and never decided
+      last_day:
+        label: Last day
+      leave_type:
+        label: Leave type
+      note:
+        label: Note
+      range_days:
+        description: "Computed: every day of the range."
+        label: Calendar days
+      status:
+        label: Status
+        transitions:
+          approved->cancelled:
+            description: The person gives the days up before the first one; they go back to the balance.
+            label: Cancel
+          approved->taken:
+            description: The last day has passed.
+            label: Mark as taken
+          pending->approved:
+            description: The person's manager approves the days.
+            label: Approve
+          pending->cancelled:
+            description: The person withdraws it; the days go back to the balance.
+            label: Cancel
+          pending->lapsed:
+            description: Nobody decided before the last day passed; the days go back to the balance.
+            label: Lapse
+          pending->rejected:
+            description: The person's manager rejects it and says why; the days go back to the balance.
+            label: Reject
+        values:
+          approved: Approved
+          cancelled: Cancelled
+          lapsed: Never decided
+          pending: Waiting for the manager
+          rejected: Rejected
+          taken: Taken
+      uses_balance:
+        description: Equal to the leave type's own.
+        label: Uses the balance
+      weekdays_in_range:
+        description: "Computed: the weekdays of the range, holidays included."
+        label: Mondays to Fridays
+    label: Leave requests
+    operations:
+      create:
+        description: Ask for days off. Read the person's own record first, for their calendar, their balance of that year, the leave type, and the calendar's holidays in the range.
+  leave_types:
+    description: The kinds of leave, and the rules of each.
+    fields:
+      active:
+        label: In use
+      name:
+        label: Leave type
+      needs_document:
+        description: Whether a document's reference is stated before it is approved.
+        label: Needs a document
+      notice_days:
+        description: Asked with less notice than this, it waits for human resources.
+        label: Days of notice
+      uses_balance:
+        description: Whether its days come out of the yearly balance.
+        label: Uses the balance
+    label: Leave types
+  users:
+    checks:
+      not_ones_own_manager:
+        description: A person cannot be their own manager.
+        label: Nobody is their own manager
+    description: A person of the company, their manager and their calendar.
+    fields:
+      calendar:
+        description: The holidays that apply to this person.
+        label: Calendar
+      email:
+        label: Email
+      full_name:
+        label: Full name
+      manager:
+        description: Who decides this person's requests.
+        label: Manager
+      name:
+        label: User name
+    label: Users
+  work_calendars:
+    description: The public holidays of one country, city or office.
+    fields:
+      name:
+        label: Calendar
+    label: Work calendars
+flows:
+  finish_leave:
+    description: Marks an approved leave as taken, or lapses one nobody decided, once its last day has passed
+llm_services:
+  backup:
+    description: Answers when the assistant before it cannot.
+    label: Gemini Flash-Lite
+  primary:
+    description: The assistant that answers first.
+    label: Claude Sonnet
+metadata:
+  description: "Days off: asked against a yearly balance, decided by one's manager, and never twice at once."
+  label: Leave requests
+roles:
+  employee:
+    description: Asks for days off and follows their own requests and balance.
+    label: Employee
+  hr:
+    description: Sets balances, leave types, calendars and managers, and signs requests asked with short notice.
+    label: Human resources
+  leave_clock:
+    description: "Nobody holds it: the platform acts as it to close the requests whose last day has passed."
+    label: Leave clock
+  manager:
+    description: Decides the requests of the people whose manager they are.
+    label: Manager
+schedules:
+  every_night:
+    description: Closes the requests whose last day has passed.
+    label: Every night

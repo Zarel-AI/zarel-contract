@@ -1,6 +1,6 @@
 # @zarel-ai/contract-model
 
-The engine's internal contract model (`private`, never published): domain types, Zod validation schemas, the YAML parser and serializer. `@zarel-ai/contract` is its public face.
+The contract's model (`private`: `@zarel-ai/contract` and `@zarel-ai/contract-validate` bundle it): domain types, Zod validation schemas, the YAML parser and serializer. `@zarel-ai/contract` is its public face.
 
 **Layer:** 0 (Shared Kernel) · **Dependencies:** `core`
 

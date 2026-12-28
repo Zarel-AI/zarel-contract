@@ -2,14 +2,12 @@
 // Copyright 2026 Nicolas Moreno
 import { declaredIfAny, DomainError, rowValue, ownValue, ownerIdOf, isRecordOwner, type OwnerId, type OwnerIdentitySource } from '@zarel-ai/core';
 /**
- * Uniform fail-closed evaluation of policy `conditions`, plus the first real
- * keys (Cat-2 provider gating), shape-scoped
- * vocabulary, evaluation attributes, and envelope-containment helper.
+ * Uniform fail-closed evaluation of policy `conditions` and their shape-scoped
+ * vocabulary.
  *
- * `conditions` is the optional JSON object carried by every policy shape
- * (contract-section, entity, flow, runtime-system). This module is the ONLY
- * legal consumer of `policy.conditions` for a grant verdict and the
- * write-time vocabulary check every persistence seam runs.
+ * `conditions` is the optional JSON object a records grant's `when` is stored
+ * as. This module is the ONLY legal consumer of `policy.conditions` for a grant
+ * verdict and the write-time vocabulary check every persistence seam runs.
  *
  * Semantics: absent/empty conditions ⇒ unconstrained (the policy
  * matches as if no conditions were declared); otherwise EVERY key must be in
@@ -18,8 +16,8 @@ import { declaredIfAny, DomainError, rowValue, ownValue, ownerIdOf, isRecordOwne
  * (fail-closed, per-policy: sibling policies are still evaluated).
  *
  * Condition keys are additionally SHAPE-SCOPED at write time — a key
- * declares which policy shapes may carry it (`runtime_system` only for the
- * provider keys), and the seam guard rejects it elsewhere. Read-time
+ * declares which policy shapes may carry it, and the seam guard rejects it
+ * elsewhere. Read-time
  * evaluation stays shape-blind by design: the write seams + zod belt prevent
  * wrong-shape persistence, and the census-pinned readers stay untouched.
  * The optional `registry` parameter is the test seam for exercising the
@@ -28,46 +26,14 @@ import { declaredIfAny, DomainError, rowValue, ownValue, ownerIdOf, isRecordOwne
  */
 
 /** Policy shapes that may carry `conditions`. */
-export type PolicyConditionShape = 'section' | 'entity' | 'flow' | 'runtime_system';
+export type PolicyConditionShape = 'section' | 'entity' | 'flow';
 
 export interface ConditionEvaluationContext {
     readonly tenant_name: string;
     readonly user_name: string;
-    /**
-     * Optional request attributes for keys whose predicate needs more than
-     * the acting identity (the requested provider at credential-write
-     * and use-time sites). Absent attributes leave attribute-keyed predicates
-     * SATISFIED — they constrain only attributed evaluations; the
-     * provider-attribution census pins that every
-     * provider-specific mutation/use site threads its attribute.
-     */
-    readonly attributes?: Readonly<Record<string, string>>;
 }
 
 export type ConditionPredicate = (value: unknown, ctx: ConditionEvaluationContext) => boolean;
-
-/** Evaluation-context attribute carrying the requested LLM provider. */
-export const LLM_PROVIDER_ATTRIBUTE = 'llm_provider';
-/** Evaluation-context attribute carrying the requested embedding provider. */
-export const EMBEDDING_PROVIDER_ATTRIBUTE = 'embedding_provider';
-
-/**
- * Provider allow-list predicate (Cat-2): the condition value must be an array
- * of strings (else NON-MATCH, malformed is fail-closed); when the evaluation
- * carries the family attribute the requested provider must be in the list;
- * an unattributed evaluation is satisfied (see ConditionEvaluationContext).
- */
-const providerListPredicate = (attribute: string): ConditionPredicate =>
-    (value, ctx) => {
-        if (!Array.isArray(value) || !value.every((entry) => typeof entry === 'string')) {
-            return false;
-        }
-        const requested = ownValue(ctx.attributes ?? {}, attribute);
-        if (requested === undefined) {
-            return true;
-        }
-        return (value as ReadonlyArray<string>).includes(requested);
-    };
 
 /** The condition key a records grant's `when: <field>` is stored under: `{ field: "<name>" }`. */
 export const RECORD_CONDITION_KEY = 'field';
@@ -77,6 +43,16 @@ export const RECORD_CONDITION_KEY = 'field';
  * entry qualifies taking THAT transition only; the grant itself still matches record-free, so this key is satisfied there.
  */
 export const TRANSITION_CONDITIONS_KEY = 'transition_fields';
+
+/**
+ * What a records grant's `conditions` column holds, and all it holds: the field its `when` names and the field each
+ * conditional transition names. Closed: the column's CHECK (`chk_rp_conditions`) admits these keys with these shapes
+ * and no other, held equal to this type by a data-access fitness test.
+ */
+export type StoredRecordConditions = Readonly<{
+    [RECORD_CONDITION_KEY]?: string;
+    [TRANSITION_CONDITIONS_KEY]?: Readonly<Record<string, string>>;
+}>;
 
 /** Why `value` is not a map of transition references to the boolean field each one is judged by, or `undefined` when it is one. */
 export function transitionConditionsIssue(value: unknown): string | undefined {
@@ -90,12 +66,8 @@ export function transitionConditionsIssue(value: unknown): string | undefined {
     return undefined;
 }
 
-/** The condition keys whose value is a list of provider names (`providerListPredicate`). */
-export const PROVIDER_LIST_CONDITION_KEYS: ReadonlyArray<string> = ['llm_providers', 'embedding_providers'];
-
 /**
- * Closed condition-key vocabulary. The first real keys are the
- * Cat-2 provider allow-lists. Keys arrive with their consumers as registry
+ * Closed condition-key vocabulary. Keys arrive with their consumers as registry
  * entries, never as resolver special cases.
  */
 export const SUPPORTED_CONDITION_KEYS: Readonly<Record<string, ConditionPredicate>> = Object.freeze({
@@ -105,8 +77,6 @@ export const SUPPORTED_CONDITION_KEYS: Readonly<Record<string, ConditionPredicat
     [RECORD_CONDITION_KEY]: () => false,
     // A transition's `when` narrows taking that transition only (`transitionOpenOnRow`); the grant matches record-free. Malformed is a non-match.
     [TRANSITION_CONDITIONS_KEY]: (value) => transitionConditionsIssue(value) === undefined,
-    llm_providers: providerListPredicate(LLM_PROVIDER_ATTRIBUTE), // keep in step with PROVIDER_LIST_CONDITION_KEYS
-    embedding_providers: providerListPredicate(EMBEDDING_PROVIDER_ATTRIBUTE),
 });
 
 /**
@@ -118,15 +88,13 @@ export const SUPPORTED_CONDITION_KEYS: Readonly<Record<string, ConditionPredicat
 const CONDITION_KEY_SHAPES: Readonly<Record<string, ReadonlySet<PolicyConditionShape>>> = Object.freeze({
     [RECORD_CONDITION_KEY]: new Set<PolicyConditionShape>(['entity']),
     [TRANSITION_CONDITIONS_KEY]: new Set<PolicyConditionShape>(['entity']),
-    llm_providers: new Set<PolicyConditionShape>(['runtime_system']),
-    embedding_providers: new Set<PolicyConditionShape>(['runtime_system']),
 });
 
 // Fail-LOUD coupling: every production vocabulary key
 // MUST declare its shape applicability — a key added to the registry without
 // a shapes entry would otherwise default to shape-unrestricted silently
 // (the default exists only for synthetic test-seam keys in custom
-// registries). Cat-1 keys arriving later hit this at module load.
+// registries). A key arriving later hits this at module load.
 for (const key of Object.keys(SUPPORTED_CONDITION_KEYS)) {
     if (!Object.prototype.hasOwnProperty.call(CONDITION_KEY_SHAPES, key)) {
         throw new Error(`authorization-conditions: supported key '${key}' has no CONDITION_KEY_SHAPES entry — declare its applicable shapes`);
@@ -152,24 +120,18 @@ export type AuthoredTransition = Readonly<{ transition: string; when?: string }>
 
 /**
  * The qualifier a records grant carries as `when: <field>` and `transitions: [{ transition, when }]` in a contract, stored as the
- * conditions `{ field, transition_fields }`: the one place the two forms meet. `undefined` for neither; a `when` that is not a field
- * name is kept as it is, for the schema to refuse.
+ * conditions `{ field, transition_fields }`: the one place the two forms meet. `undefined` for neither.
  */
-export function conditionsOfWhen(when: unknown, transitions?: ReadonlyArray<AuthoredTransition>): Readonly<Record<string, unknown>> | undefined {
-    const own = when === undefined || when === null ? undefined : typeof when === 'string' ? { [RECORD_CONDITION_KEY]: when } : (when as Readonly<Record<string, unknown>>);
+export function conditionsOfWhen(when: string | undefined, transitions?: ReadonlyArray<AuthoredTransition>): StoredRecordConditions | undefined {
+    const own = when === undefined ? undefined : { [RECORD_CONDITION_KEY]: when };
     const perTransition = Object.fromEntries((transitions ?? []).flatMap((entry) => (entry.when === undefined ? [] : [[entry.transition, entry.when] as const])));
     if (Object.keys(perTransition).length === 0) return own;
     return { ...own, [TRANSITION_CONDITIONS_KEY]: perTransition };
 }
 
 /** The inverse of {@link conditionsOfWhen} for the grant's own `when`: the `when: <field>` a stored `{ field }` condition is written as in a contract. */
-export function whenOfConditions(conditions: Readonly<Record<string, unknown>> | undefined): string | Readonly<Record<string, unknown>> | undefined {
-    if (conditions === undefined) return undefined;
-    const own = Object.fromEntries(Object.entries(conditions).filter(([key]) => key !== TRANSITION_CONDITIONS_KEY));
-    const keys = Object.keys(own);
-    if (keys.length === 0) return undefined;
-    const field = keys.length === 1 && keys[0] === RECORD_CONDITION_KEY ? ownValue(own, RECORD_CONDITION_KEY) : undefined;
-    return typeof field === 'string' ? field : own;
+export function whenOfConditions(conditions: StoredRecordConditions | undefined): string | undefined {
+    return conditions === undefined ? undefined : ownValue(conditions, RECORD_CONDITION_KEY) as string | undefined;
 }
 
 /** The per-transition `when` of stored conditions: transition reference → field name. Empty when none. A malformed value is never read here: the key's predicate makes such a grant a non-match. */
@@ -279,20 +241,6 @@ function normalizeConditions(
         return undefined;
     }
     return value as Readonly<Record<string, unknown>>;
-}
-
-/**
- * The provider names a stored provider allow-list (`llm_providers`, `embedding_providers`) holds: `null` when the
- * conditions carry no such key (no bound), `undefined` when the value there is not a list of names (malformed: a
- * bound nothing satisfies). Read by a judge naming the list, never by a verdict, which asks
- * {@link evaluatePolicyConditions}.
- */
-export function providerListOf(conditions: unknown, key: (typeof PROVIDER_LIST_CONDITION_KEYS)[number]): ReadonlyArray<string> | null | undefined {
-    const normalized = normalizeConditions(conditions);
-    if (normalized === undefined) return undefined;
-    if (normalized === null || !Object.prototype.hasOwnProperty.call(normalized, key)) return null;
-    const list = ownValue(normalized, key);
-    return Array.isArray(list) && list.every((entry) => typeof entry === 'string') ? list as ReadonlyArray<string> : undefined;
 }
 
 export function evaluatePolicyConditions(
@@ -416,88 +364,6 @@ export function assertSupportedConditionKeys(
     if (offending.length > 0) {
         throw new UnsupportedConditionKeysError(offending, where);
     }
-}
-
-/**
- * Envelope containment for the plan ceiling: may a
- * tenant-defined grant carrying `tenant` conditions pass under an envelope
- * grant carrying `envelope` conditions?
- *
- * Conditions are containment BOUNDS here, not grant identity: the ceiling
- * surfaces first match the `(kind, target, action)` identity, then call this.
- *
- * Rules (fail-closed):
- * - envelope absent/`{}` ⇒ true (an unconstrained envelope allows any tenant
- *   conditions — self-narrowing is always legal);
- * - malformed envelope or tenant conditions ⇒ false;
- * - every envelope key must appear in the tenant conditions with a
- *   string-array value that is a SUBSET of the envelope's string-array value
- *   (absent tenant conditions, a missing key, or a non-array value on either
- *   side ⇒ false);
- * - tenant-only extra keys ⇒ allowed (further narrowing).
- */
-/**
- * Canonical conditions EQUIVALENCE (the converge updated-leg
- * diff and any future change detection). Lives here so the "absent/null/`{}`
- * ⇒ unconstrained" rule has exactly one home (same normalization as the
- * evaluator; deep key-sort because jsonb does not preserve key order).
- * Malformed values compare by their raw JSON identity — two equally-malformed
- * payloads are "equal" (no spurious update legs), but never equal to a valid
- * object.
- */
-export function canonicalConditionsKey(value: unknown): string {
-    const normalized = normalizeConditions(value);
-    if (normalized === null) return 'null';
-    if (normalized === undefined) return `malformed:${JSON.stringify(value)}`;
-    if (Object.keys(normalized).length === 0) return 'null';
-    const sortDeep = (v: unknown): unknown => {
-        if (Array.isArray(v)) return v.map(sortDeep);
-        if (v !== null && typeof v === 'object') {
-            return Object.fromEntries(
-                Object.keys(v as Record<string, unknown>).sort()
-                    .map((k) => [k, sortDeep(ownValue(v as Record<string, unknown>, k))]),
-            );
-        }
-        return v;
-    };
-    return JSON.stringify(sortDeep(normalized));
-}
-
-export function conditionsEquivalent(a: unknown, b: unknown): boolean {
-    return canonicalConditionsKey(a) === canonicalConditionsKey(b);
-}
-
-export function conditionsWithinBounds(tenant: unknown, envelope: unknown): boolean {
-    const bounds = normalizeConditions(envelope);
-    if (bounds === null) {
-        return true;
-    }
-    if (bounds === undefined) {
-        return false;
-    }
-    const boundKeys = Object.keys(bounds);
-    if (boundKeys.length === 0) {
-        return true;
-    }
-    const declared = normalizeConditions(tenant);
-    if (declared === null || declared === undefined) {
-        return false;
-    }
-    return boundKeys.every((key) => {
-        const allowed = ownValue(bounds, key);
-        if (!Array.isArray(allowed) || !allowed.every((entry) => typeof entry === 'string')) {
-            return false;
-        }
-        if (!Object.prototype.hasOwnProperty.call(declared, key)) {
-            return false;
-        }
-        const requested = ownValue(declared, key);
-        if (!Array.isArray(requested) || !requested.every((entry) => typeof entry === 'string')) {
-            return false;
-        }
-        const allowedSet = new Set(allowed as ReadonlyArray<string>);
-        return (requested as ReadonlyArray<string>).every((entry) => allowedSet.has(entry));
-    });
 }
 
 /** The condition keys no `when` is written with: they are the stored form of another qualifier (a grant's `transitions: [{ transition, when }]`). */

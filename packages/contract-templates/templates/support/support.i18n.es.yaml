@@ -1,0 +1,69 @@
+entities:
+  tickets:
+    aliases:
+      - caso
+      - solicitud
+      - pedido de ayuda
+      - consulta
+    description: Una solicitud de soporte que un cliente abre cuando algo anda mal.
+    fields:
+      category:
+        description: De qué trata la solicitud
+        label: Categoría
+        values:
+          billing: Facturación
+          general: General
+          technical: Técnica
+      description:
+        description: Explicación detallada del problema que requiere soporte
+        label: Descripción del Problema
+      priority:
+        description: Qué tan urgente es la solicitud, según lo dice el cliente
+        label: Prioridad
+        values:
+          high: Alta
+          low: Baja
+          medium: Media
+      status:
+        description: Estado actual de resolución del ticket de soporte
+        label: Estado del Ticket
+        values:
+          assigned: Asignado
+          completed: Completado
+          pending: Pendiente
+    label: Ticket de Soporte
+  users:
+    description: Perfil de usuario con información de contacto
+    fields:
+      email:
+        description: Correo principal para notificaciones y actualizaciones de tickets
+        label: Correo Electrónico
+      full_name:
+        description: Nombre completo del cliente para correspondencia de soporte
+        label: Nombre Completo
+      name:
+        description: Nombre de usuario único para autenticación
+        label: Nombre de Usuario
+      phone:
+        description: Número de contacto para comunicaciones urgentes de soporte
+        label: Número de Teléfono
+    label: Perfil de Usuario
+llm_services:
+  backup:
+    description: Responde cuando el asistente anterior no puede.
+    label: Gemini Flash-Lite
+  primary:
+    description: El asistente que responde primero.
+    label: Claude Sonnet
+metadata:
+  label: Gestión de Tickets de Soporte
+roles:
+  client:
+    description: Cliente que abre solicitudes y pregunta cómo van
+    label: Cliente
+  support_lead:
+    description: "Dirige el servicio de soporte: ve y corrige cada solicitud y los datos de cada persona"
+    label: Líder de Soporte
+  technician:
+    description: Toma las solicitudes y las pasa de pendiente a asignada a completada
+    label: Técnico de Servicio

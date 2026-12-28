@@ -22,12 +22,16 @@ export type ErrorCode =
     | 'INFRASTRUCTURE_ERROR'
     // A transition that requires a reason, named by the wire's own code (`gateOutcomeForCode`).
     | 'reason_required'
+    // An anonymous visitor's source has no write left for now (`http-surface` §2).
+    | 'ANONYMOUS_WRITE_LIMIT'
     | 'OWNER_ROLE_PROTECTED'
     | 'ASSIGNMENT_USER_NOT_FOUND'
     | 'ASSIGNMENT_ROLE_NOT_FOUND'
     // ZA006 — a secret keyed to a declaration that is not there.
     | 'SECRET_DECLARATION_NOT_FOUND'
     | 'DECLARATION_HAS_LIVE_DEPENDENTS'
+    // ZA020 — a loan of a service its lender has not to lend.
+    | 'LENT_LLM_SERVICE_UNAVAILABLE'
     // ZA008 — a field cannot take `constraints.unique` while live records share a value.
     | 'UNIQUE_DECLARATION_BLOCKED'
     // ZA009 — a `users` field an identity upstream links people by stops being unique, or a string.
@@ -50,6 +54,8 @@ export type ErrorCode =
     | 'PENDING_PERSON_DECISION'
     // A confirm guard fired on a write nobody present can consent to, and names nobody who could decide it.
     | 'NO_DECIDER'
+    // A write of a state field an approval request already waits on: refused until that request is decided, rejected or expired.
+    | 'APPROVAL_REQUEST_PENDING'
     // ADR-0149 D5: what a write's verdict read changed before the write could commit.
     | 'WORLD_CHANGED'
     // A record write whose `If-Match` the row moved past: `412`, and nothing written.
@@ -322,6 +328,22 @@ export interface SecretDeclarationRefusal {
     readonly tenant?: string | undefined;
 }
 
+export interface PinnedLlmServiceRefusal {
+    /** The service the session was to be pinned to, which is not in force. */
+    readonly name?: string | undefined;
+    readonly tenant?: string | undefined;
+}
+
+export interface LentLlmServiceRefusal {
+    /** The service that was to be lent, and the provider it was named with. */
+    readonly name?: string | undefined;
+    readonly provider?: string | undefined;
+    /** The tenant it was to be lent to. */
+    readonly tenant?: string | undefined;
+    /** What the lender has not: a service of its own by that name and provider, or its credential. */
+    readonly lacks?: 'service' | 'credential' | undefined;
+}
+
 export interface IdentityLinkRefusal {
     /** The identity upstream, a declaration. */
     readonly upstream?: string | undefined;
@@ -467,6 +489,51 @@ export class SecretDeclarationNotFoundError extends DomainError {
             tenant: rowValueIfAny(refused.tenant),
         });
         this.name = 'SecretDeclarationNotFoundError';
+        this.cause = cause;
+    }
+}
+
+/**
+ * ZA019 — a conversation would be pinned to an LLM service that is not in force
+ * (`runtime.za_require_pinned_llm_service`, FR-B05).
+ *
+ * The write-time inverse of {@link DeclarationHasLiveDependentsError}'s conversation arm: a service
+ * withdrawn after the request read it and before its session was written. The same fact the doors'
+ * own check of the service answers, so it carries that answer's code. `serviceName` is the tenant's
+ * configuration, for a door to release or withhold by who asks; the logged context never writes it.
+ */
+export class PinnedLlmServiceNotFoundError extends DomainError {
+    declare readonly code: 'UNKNOWN_LLM_SERVICE';
+    readonly serviceName: string | undefined;
+    readonly cause?: Error;
+
+    constructor(refused: PinnedLlmServiceRefusal = {}, cause?: Error) {
+        super('UNKNOWN_LLM_SERVICE', 'the conversation names no llm service in force', {
+            name: rowValueIfAny(refused.name),
+            tenant: rowValueIfAny(refused.tenant),
+        });
+        this.name = 'PinnedLlmServiceNotFoundError';
+        this.serviceName = refused.name;
+        this.cause = cause;
+    }
+}
+
+/**
+ * ZA020 — a tenant would be lent an LLM service its lender has not to lend (`contract.za_require_lent_llm_service`):
+ * it declares none of its own by that name and provider, or holds no credential for it. `refused` is what the
+ * door that lends says of it.
+ */
+export class LentLlmServiceUnavailableError extends DomainError {
+    readonly cause?: Error;
+
+    constructor(readonly refused: LentLlmServiceRefusal = {}, cause?: Error) {
+        super('LENT_LLM_SERVICE_UNAVAILABLE', 'the lender has no such llm service of its own to lend', {
+            name: rowValueIfAny(refused.name),
+            provider: rowValueIfAny(refused.provider),
+            tenant: rowValueIfAny(refused.tenant),
+            lacks: declaredIfAny(refused.lacks),
+        });
+        this.name = 'LentLlmServiceUnavailableError';
         this.cause = cause;
     }
 }
@@ -707,4 +774,15 @@ export class TurnRefusedErasedError extends DomainError {
 }
 
 /** The codes a turn's durability join rejects with — each goes up as itself, never as an apology. */
-export const TURN_DURABILITY_CODES: ReadonlySet<string> = new Set<string>([TURN_NOT_PERSISTED, TURN_REFUSED_ERASED]);
+const TURN_DURABILITY_CODES: ReadonlySet<string> = new Set<string>([TURN_NOT_PERSISTED, TURN_REFUSED_ERASED]);
+
+/**
+ * Whether `error` already says that the store did not keep a turn, and why: a durability code, or the
+ * database's refusal of the session's pin, whose code a resolution refused before any write answers too.
+ */
+export function saysTurnNotKept(error: unknown): boolean {
+    const code = (error as { readonly code?: unknown } | null | undefined)?.code;
+    if (typeof code === 'string' && TURN_DURABILITY_CODES.has(code)) return true;
+    // By name and not `instanceof`, which answers no across this package's two builds.
+    return isDomainError(error) && error.name === 'PinnedLlmServiceNotFoundError';
+}

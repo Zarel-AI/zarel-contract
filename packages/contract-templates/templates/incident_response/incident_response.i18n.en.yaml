@@ -1,0 +1,107 @@
+actions:
+  create_incident:
+    description: Register a new production incident
+    label: Create Incident
+  diagnose_incident:
+    description: Analyze logs and metrics to identify root cause
+    label: Diagnose Incident
+  escalate_incident:
+    description: Escalate incident to human engineer
+    label: Escalate Incident
+  execute_resolution:
+    description: Execute remediation action
+    label: Execute Resolution
+  select_resolution:
+    description: Select remediation action
+    label: Select Resolution
+  triage_incident:
+    description: Classify incident severity and impact
+    label: Triage Incident
+entities:
+  incidents:
+    checks:
+      confirm_resolution_execution:
+        description: This will run the selected remediation against production. Confirm you want to proceed.
+        label: Confirm Resolution Execution
+      sign_resolution_execution:
+        description: This will run the selected remediation against production. Another person signs it first, because nobody is present to confirm it.
+        label: Sign Resolution Execution
+    description: Production incident detected via monitoring systems
+    fields:
+      confidence:
+        description: Confidence level in the root-cause analysis
+        label: Confidence
+      escalation_reason:
+        description: Reason this incident was escalated to a human engineer
+        label: Escalation Reason
+      execution_result:
+        description: Outcome of the executed remediation
+        label: Execution Result
+      root_cause:
+        description: Identified underlying cause
+        label: Root Cause
+      selected_action:
+        description: Remediation action chosen for execution
+        label: Selected Action
+      severity:
+        description: Incident severity classification
+        label: Severity
+        values:
+          critical: Critical
+          high: High
+          low: Low
+          medium: Medium
+      status:
+        description: Current incident lifecycle phase
+        label: Status
+        values:
+          detected: Detected
+          diagnosing: Diagnosing
+          escalated: Escalated
+          failed: Failed
+          resolved: Resolved
+          resolving: Resolving
+          triaged: Triaged
+      title:
+        description: Short incident summary
+        label: Title
+    label: Incident
+  users:
+    description: User profile with identity and contact information for incident responders
+    fields:
+      email:
+        description: Primary email for incident notifications
+        label: Email Address
+      full_name:
+        description: Complete name of the responder
+        label: Full Name
+      name:
+        description: Unique username for authentication
+        label: User Name
+      team:
+        description: Team or organizational unit
+        label: Team
+        values:
+          oncall: On-Call
+          platform: Platform
+          reliability: Reliability
+    label: User Profile
+llm_services:
+  backup:
+    description: Answers when the assistant before it cannot.
+    label: Gemini Flash-Lite
+  primary:
+    description: The assistant that answers first.
+    label: Claude Sonnet
+metadata:
+  label: Autonomous Incident Response
+roles:
+  oncall:
+    description: Engineer responsible for urgent incident handling
+    label: On-call Engineer
+  sre:
+    description: Human engineer responsible for infrastructure and escalation
+    label: SRE Engineer
+  system:
+    description: Autonomous runtime system executing incident workflows
+    label: System

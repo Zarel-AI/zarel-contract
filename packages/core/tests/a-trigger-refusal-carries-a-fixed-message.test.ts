@@ -9,6 +9,8 @@ import {
     DomainError,
     IdentityLinkFieldBrokenError,
     OwnerRoleProtectedError,
+    LentLlmServiceUnavailableError,
+    PinnedLlmServiceNotFoundError,
     SecretDeclarationNotFoundError,
     ContributedRoleProtectedError,
     ProducedElsewhereError,
@@ -40,6 +42,8 @@ describe('a trigger\'s refusal carries a fixed message and typed parts', () => {
         ['ZA014', (p): AuditTrailOverrideNotInForceError => new AuditTrailOverrideNotInForceError(p ? { tenant: 'acme' } : {}), {}, ['tenant']],
         ['ZA015', (p): ContributedRoleProtectedError => new ContributedRoleProtectedError(p ? { role: 'payments' } : {}), { role: 'payments' }, []],
         ['ZA017', (p): ProducedElsewhereError => new ProducedElsewhereError(p ? { table: 'contract.channels', producer: 'capability', name: 'desk' } : {}), { table: 'contract.channels', producer: 'capability', name: 'desk' }, []],
+        ['ZA019', (p): PinnedLlmServiceNotFoundError => new PinnedLlmServiceNotFoundError(p ? { name: 'primary', tenant: 'acme' } : {}), {}, ['name', 'tenant']],
+        ['ZA020', (p): LentLlmServiceUnavailableError => new LentLlmServiceUnavailableError(p ? { name: 'trial', provider: 'gemini', tenant: 'acme', lacks: 'credential' } : {}), { lacks: 'credential' }, ['name', 'provider', 'tenant']],
     ];
 
     it.each(cases)('%s: the message is the class\'s own whatever the parts, and the log withholds every row value', (_name, make, logged, withheld) => {

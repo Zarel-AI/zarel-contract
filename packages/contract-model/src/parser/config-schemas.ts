@@ -3,6 +3,7 @@
 import { z } from 'zod';
 import { CurrencyCodeSchema } from '../field-types/constraint-schemas.js';
 import { ChannelNameSchema, DEFAULT_CONFIDENCE_THRESHOLD } from '../schemas/intent-foundation.js';
+import { modelDirected } from '../schemas/text-kind.js';
 import type { CapMeasure, CapScope, CapWindow } from '../domain/types/tenant-contract.js';
 import { SlugSchema } from './common.js';
 import { PolicyRoleSchema } from './reserved-roles.js';
@@ -158,9 +159,9 @@ export const HardRefusalsDeclarationSchema = z.object({
 
 export const TopicScopeDeclarationSchema = z.object({
     strategy: TopicScopeStrategySchema.optional(),
-    description: z.string().trim().min(1).max(2000).optional(),
+    description: modelDirected(z.string().trim().min(1).max(2000).optional()),
     confidence_threshold: z.number().min(0).max(1).optional(),
-    off_topic_instruction: z.string().trim().min(1).max(1000).optional(),
+    off_topic_instruction: modelDirected(z.string().trim().min(1).max(1000).optional()),
     hard_refusals: HardRefusalsDeclarationSchema.optional(),
     /**
      * WHICH `embeddings.services[]` entry this gate embeds with. Required
@@ -190,8 +191,8 @@ export const DriftDetectionConfigSchema = z.object({
  * effect it has, not for the actor that has it — hence not `assistant`).
  */
 export const TreatmentBehaviorSchema = z.object({
-    persona: z.string().max(2000).optional(),
-    instructions: z.array(z.string().max(500)).max(20).optional(),
+    persona: modelDirected(z.string().max(2000).optional()),
+    instructions: z.array(modelDirected(z.string().max(500))).max(20).optional(),
     topic_scope: TopicScopeDeclarationSchema.optional(),
     drift_detection: DriftDetectionConfigSchema.optional(),
 });

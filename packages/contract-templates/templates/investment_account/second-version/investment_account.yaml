@@ -1,0 +1,1310 @@
+spec_version: "1.0"
+metadata:
+  domain: investment_account
+roles:
+  # Every person of the tenant: talks to the agent, and reaches only their own positions and orders.
+  - name: investor
+    auto_assign: true
+  # Loads prices, owns the positions it seeds for each investor, marks an order triggered and moves
+  # an asset's maximum distance: everything a broker or a market feed would do in production.
+  - name: back_office
+  # The role `route_order` runs as (`as_role`), and only it: it reads a new order and moves it out of
+  # `requested`, to `active` when it is worth no more than its asset's review threshold, and
+  # otherwise asks the back office to approve it. It decides nothing: the threshold is the asset's,
+  # held by the check `review_required`, and the approval is a person's.
+  - name: order_router
+    assumable: true
+  # The market feed's identity: an API key given this role writes an asset's current price and
+  # nothing else. It approves nothing, moves no order and changes no distance or threshold, so a
+  # feed that is wrong or taken over can only load a wrong price, which every order is judged on.
+  - name: price_feed
+authorization:
+  - role: investor
+    grants:
+      - on: records/assets
+        actions:
+          - read:
+              fields:
+                kind: all
+          - list:
+              fields:
+                kind: all
+      - on: records/sales
+        actions:
+          - create:
+              fields:
+                kind: all
+      - on: records/stop_orders
+        actions:
+          - create:
+              fields:
+                kind: all
+      - on: records/withdrawal_requests
+        actions:
+          - create:
+              fields:
+                kind: all
+      - on: llm/services/claude-sonnet
+        actions:
+          - use: {}
+      - on: llm/services/gemini-flash
+        actions:
+          - use: {}
+  - role: back_office
+    grants:
+      - on: records/assets
+        actions:
+          - create:
+              fields:
+                kind: all
+          - read:
+              fields:
+                kind: all
+          - update:
+              fields:
+                kind: all
+          - list:
+              fields:
+                kind: all
+      - on: records/cash_accounts
+        actions:
+          - create:
+              fields:
+                kind: all
+          - read:
+              fields:
+                kind: all
+          - update:
+              fields:
+                kind: only
+                only:
+                  - field: label
+                  - field: opening_balance
+          - list:
+              fields:
+                kind: all
+          - assign_owner: {}
+      - on: records/holdings
+        actions:
+          - create:
+              fields:
+                kind: all
+          - read:
+              fields:
+                kind: all
+          - update:
+              fields:
+                kind: only
+                only:
+                  - field: units
+          - list:
+              fields:
+                kind: all
+          - assign_owner: {}
+      - on: records/payout_accounts
+        actions:
+          - create:
+              fields:
+                kind: all
+          - read:
+              fields:
+                kind: all
+          - update:
+              fields:
+                kind: only
+                only:
+                  - field: label
+          - list:
+              fields:
+                kind: all
+          - assign_owner: {}
+      - on: records/sales
+        actions:
+          - read:
+              fields:
+                kind: all
+          - list:
+              fields:
+                kind: all
+      - on: records/stop_orders
+        actions:
+          - read:
+              fields:
+                kind: all
+          - update:
+              fields:
+                kind: only
+                only:
+                  - field: executed_price
+                  - field: proceeds
+                  - field: status
+                    transitions:
+                      kind: only
+                      only:
+                        - transition: requested->approved
+                        - transition: requested->rejected
+                        - transition: requested->cancelled
+                        - transition: active->triggered
+                        - transition: approved->triggered
+                        - transition: active->cancelled
+                        - transition: approved->cancelled
+          - list:
+              fields:
+                kind: all
+          - approve:
+              transitions:
+                kind: all
+              checks:
+                kind: all
+      - on: records/users
+        actions:
+          - create:
+              fields:
+                kind: all
+          - read:
+              fields:
+                kind: all
+          - update:
+              fields:
+                kind: all
+          - delete:
+              fields:
+                kind: all
+          - list:
+              fields:
+                kind: all
+      - on: records/withdrawal_requests
+        actions:
+          - read:
+              fields:
+                kind: all
+          - update:
+              fields:
+                kind: only
+                only:
+                  - field: status
+                    transitions:
+                      kind: only
+                      only:
+                        - transition: requested->paid
+                        - transition: requested->rejected
+          - list:
+              fields:
+                kind: all
+      - on: mcp/broker/send_order
+        actions:
+          - execute: {}
+  - role: order_router
+    grants:
+      - on: records/stop_orders
+        actions:
+          - read:
+              fields:
+                kind: only
+                only:
+                  - field: holding
+                  - field: units
+                  - field: trigger_price
+                  - field: status
+                  - field: needs_review
+                  - field: trigger_reached
+          - update:
+              fields:
+                kind: only
+                only:
+                  - field: status
+                    transitions:
+                      kind: only
+                      only:
+                        - transition: requested->active
+                        - transition: requested->approved
+      - on: flows/instances/route_order
+        actions:
+          - resume: {}
+  - role: price_feed
+    grants:
+      - on: records/assets
+        actions:
+          - read:
+              fields:
+                kind: only
+                only:
+                  - field: symbol
+                  - field: name
+                  - field: current_price
+          - update:
+              fields:
+                kind: only
+                only:
+                  - field: current_price
+          - list:
+              fields:
+                kind: only
+                only:
+                  - field: symbol
+                  - field: name
+                  - field: current_price
+  - role: admin
+    grants:
+      - on: records/assets
+        actions:
+          - create:
+              fields:
+                kind: all
+          - read:
+              fields:
+                kind: all
+          - update:
+              fields:
+                kind: all
+          - list:
+              fields:
+                kind: all
+      - on: records/cash_accounts
+        actions:
+          - create:
+              fields:
+                kind: all
+          - read:
+              fields:
+                kind: all
+          - update:
+              fields:
+                kind: only
+                only:
+                  - field: label
+                  - field: opening_balance
+          - list:
+              fields:
+                kind: all
+      - on: records/holdings
+        actions:
+          - create:
+              fields:
+                kind: all
+          - read:
+              fields:
+                kind: all
+          - update:
+              fields:
+                kind: only
+                only:
+                  - field: units
+          - list:
+              fields:
+                kind: all
+      - on: records/payout_accounts
+        actions:
+          - create:
+              fields:
+                kind: all
+          - read:
+              fields:
+                kind: all
+          - update:
+              fields:
+                kind: only
+                only:
+                  - field: label
+          - list:
+              fields:
+                kind: all
+      - on: records/sales
+        actions:
+          - read:
+              fields:
+                kind: all
+          - list:
+              fields:
+                kind: all
+      - on: records/stop_orders
+        actions:
+          - read:
+              fields:
+                kind: all
+          - list:
+              fields:
+                kind: all
+      - on: records/users
+        actions:
+          - create:
+              fields:
+                kind: all
+          - read:
+              fields:
+                kind: all
+          - update:
+              fields:
+                kind: all
+          - list:
+              fields:
+                kind: all
+      - on: records/withdrawal_requests
+        actions:
+          - read:
+              fields:
+                kind: all
+          - list:
+              fields:
+                kind: all
+      - on: llm/services/claude-sonnet
+        actions:
+          - use:
+              scope:
+                - contract
+                - runtime
+      - on: llm/services/gemini-flash
+        actions:
+          - use:
+              scope:
+                - contract
+                - runtime
+  - role: owner
+    grants:
+      - on: records/cash_accounts
+        actions:
+          - read:
+              fields:
+                kind: only
+                only:
+                  - field: label
+                  - field: opening_balance
+                  - field: sale_proceeds
+                  - field: stop_proceeds
+                  - field: proceeds
+                  - field: credited
+                  - field: withdrawn
+                  - field: available
+          - list:
+              fields:
+                kind: only
+                only:
+                  - field: label
+                  - field: opening_balance
+                  - field: sale_proceeds
+                  - field: stop_proceeds
+                  - field: proceeds
+                  - field: credited
+                  - field: withdrawn
+                  - field: available
+      - on: records/holdings
+        actions:
+          - read:
+              fields:
+                kind: only
+                only:
+                  - field: asset
+                  - field: units
+                  - field: asset_name
+                  - field: symbol
+                  - field: current_price
+                  - field: max_distance
+                  - field: review_threshold
+                  - field: cash_account
+                  - field: units_sold
+                  - field: units_stopped
+                  - field: units_held
+          - list:
+              fields:
+                kind: only
+                only:
+                  - field: asset
+                  - field: units
+                  - field: asset_name
+                  - field: symbol
+                  - field: current_price
+                  - field: max_distance
+                  - field: review_threshold
+                  - field: cash_account
+                  - field: units_sold
+                  - field: units_stopped
+                  - field: units_held
+      - on: records/payout_accounts
+        actions:
+          - read:
+              fields:
+                kind: only
+                only:
+                  - field: label
+                  - field: cash_account
+                  - field: cash_available
+          - list:
+              fields:
+                kind: only
+                only:
+                  - field: label
+                  - field: cash_account
+                  - field: cash_available
+      - on: records/sales
+        actions:
+          - read:
+              fields:
+                kind: only
+                only:
+                  - field: holding
+                  - field: units
+                  - field: price
+                  - field: proceeds
+          - list:
+              fields:
+                kind: only
+                only:
+                  - field: holding
+                  - field: units
+                  - field: price
+                  - field: proceeds
+      - on: records/stop_orders
+        actions:
+          - read:
+              fields:
+                kind: only
+                only:
+                  - field: holding
+                  - field: units
+                  - field: trigger_price
+                  - field: status
+                  - field: trigger_reached
+                  - field: needs_review
+                  - field: executed_price
+                  - field: proceeds
+          - update:
+              fields:
+                kind: only
+                only:
+                  - field: units
+                  - field: trigger_price
+                  - field: status
+                    transitions:
+                      kind: only
+                      only:
+                        - transition: requested->cancelled
+                        - transition: active->requested
+                        - transition: active->cancelled
+                        - transition: approved->cancelled
+          - list:
+              fields:
+                kind: only
+                only:
+                  - field: holding
+                  - field: units
+                  - field: trigger_price
+                  - field: status
+                  - field: trigger_reached
+                  - field: needs_review
+                  - field: executed_price
+                  - field: proceeds
+      - on: records/users
+        actions:
+          - read:
+              fields:
+                kind: all
+          - update:
+              fields:
+                kind: only
+                only:
+                  - field: full_name
+                  - field: email
+          - list:
+              fields:
+                kind: all
+      - on: records/withdrawal_requests
+        actions:
+          - read:
+              fields:
+                kind: only
+                only:
+                  - field: account
+                  - field: amount
+                  - field: status
+          - list:
+              fields:
+                kind: only
+                only:
+                  - field: account
+                  - field: amount
+                  - field: status
+  - role: public
+    grants:
+      - on: llm/services/claude-sonnet
+        actions:
+          - use: {}
+      - on: llm/services/gemini-flash
+        actions:
+          - use: {}
+entities:
+  - name: users
+    fields:
+      - name: user_name
+        type: string
+        constraints:
+          pattern: ^[a-z0-9_-]+$
+          min_length: 3
+          max_length: 30
+      - name: name
+        type: string
+        required: true
+        constraints:
+          unique: true
+      - name: full_name
+        type: string
+      - name: email
+        type: string
+        # The sign-in identifier: a person is found by the keyed digest of this value, reflected from `data`, so it is not sealed (ADR-0153 Amendment 7).
+        personal: false
+        constraints:
+          unique: true
+          format: email
+  # What can be held. Its price is loaded by the back office by hand, or by an identity holding
+  # price_feed, which stands for a market feed: none is connected.
+  - name: assets
+    fields:
+      - name: symbol
+        type: string
+        required: true
+        constraints:
+          unique: true
+          pattern: ^[A-Z0-9.]{1,12}$
+      - name: name
+        type: string
+        required: true
+      - name: current_price
+        type: currency
+        config:
+          default_currency: EUR
+        constraints:
+          multiple_of: 0.01
+          exclusive_minimum: 0
+      # How far below the current price a stop may sit, as a fraction (0.3 = 30%). A value of the
+      # asset, not of the contract: the back office moves it with no new version.
+      - name: max_distance
+        type: number
+        required: true
+        default: 0.3
+        constraints:
+          exclusive_minimum: 0
+          exclusive_maximum: 1
+      # An order worth more than this (its units times its trigger price) waits for the back office
+      # to approve it; up to it, it is active at once. A value of the asset, like its distance.
+      - name: review_threshold
+        type: currency
+        config:
+          default_currency: EUR
+        constraints:
+          multiple_of: 0.01
+          exclusive_minimum: 0
+  # The cash of an investor's account: what the broker held before this agent (`opening_balance`, loaded by the back
+  # office), plus what their sales and executed stop-loss orders left, less what they withdrew. Nothing here is written
+  # when cash moves: a sale or an execution is ONE record, and `available` is read from them, so cash and position can
+  # never disagree and a sale cannot be left half done (#56: two writes, a flow's, were measured to do both).
+  # Seeded by the back office under the investor as owner.
+  - name: cash_accounts
+    fields:
+      - name: label
+        type: string
+        required: true
+        constraints:
+          unique: true
+      - name: opening_balance
+        type: currency
+        required: true
+        config:
+          default_currency: EUR
+        constraints:
+          multiple_of: 0.01
+          minimum: 0
+      # What sales and executed stop-loss orders left in cash.
+      - name: sale_proceeds
+        type: currency
+        config:
+          default_currency: EUR
+        compute:
+          expression: sales@holding.cash_account.sum(proceeds)
+          strategy: read
+      - name: stop_proceeds
+        type: currency
+        config:
+          default_currency: EUR
+        compute:
+          expression: stop_orders@holding.cash_account.sum(proceeds, status == 'triggered')
+          strategy: read
+      - name: proceeds
+        type: currency
+        config:
+          default_currency: EUR
+        compute:
+          expression: "sale_proceeds == null ? stop_proceeds : (stop_proceeds == null ? sale_proceeds : sale_proceeds + stop_proceeds)"
+          strategy: read
+      # What withdrawals took, a rejected one excluded: a requested one is already spent.
+      - name: withdrawn
+        type: currency
+        config:
+          default_currency: EUR
+        compute:
+          expression: withdrawal_requests@account.cash_account.sum(amount, status != 'rejected')
+          strategy: read
+      # What the account held and what its sales left; no sale yet leaves `proceeds` empty, and an empty sum is not zero.
+      - name: credited
+        type: currency
+        config:
+          default_currency: EUR
+        compute:
+          expression: "proceeds == null ? opening_balance : opening_balance + proceeds"
+          strategy: read
+      - name: available
+        type: currency
+        config:
+          default_currency: EUR
+        compute:
+          expression: "withdrawn == null ? credited : credited - withdrawn"
+          strategy: read
+    checks:
+      # Loading less than the withdrawals already asked would leave the cash negative.
+      - name: opening_below_withdrawn
+        on: [ { kind: update, update: [ opening_balance ] } ]
+        expression: "withdrawn != null and (proceeds == null ? opening_balance < withdrawn : opening_balance + proceeds < withdrawn)"
+        message: opening_below_withdrawn
+  # What an investor holds. Seeded by the back office under the investor as owner; long only. `units` is what the
+  # position was loaded with: what is still held is `units_held`, which a sale or an executed order lowers.
+  - name: holdings
+    fields:
+      - name: asset
+        type: reference
+        references: assets
+        required: true
+        binding:
+          kind: immutable
+      # The account the cash of what is sold from this position goes to.
+      - name: cash_account
+        type: reference
+        references: cash_accounts
+        display_field: label
+        required: true
+        binding:
+          kind: immutable
+      - name: units
+        type: number
+        required: true
+        constraints:
+          multiple_of: 1
+          exclusive_minimum: 0
+      - name: units_sold
+        type: number
+        compute:
+          expression: sales@holding.sum(units)
+          strategy: read
+      # Units a stop-loss order sold when it was triggered.
+      - name: units_stopped
+        type: number
+        compute:
+          expression: stop_orders@holding.sum(units, status == 'triggered')
+          strategy: read
+      - name: units_held
+        type: number
+        compute:
+          expression: "units - (units_sold == null ? 0 : units_sold) - (units_stopped == null ? 0 : units_stopped)"
+          strategy: read
+      # Its asset's name, so the agent finds "my Acme shares" without asking which asset is which.
+      - name: asset_name
+        type: string
+        compute:
+          expression: asset.name
+          strategy: read
+      # What the broker is sent for the order (`broker.send_order`): the asset's ticker, read from the
+      # record, never written by the model.
+      - name: symbol
+        type: string
+        compute:
+          expression: asset.symbol
+          strategy: read
+      # An order's rules read one reference, so the holding carries what they need of its asset.
+      - name: current_price
+        type: currency
+        config:
+          default_currency: EUR
+        compute:
+          expression: asset.current_price
+          strategy: read
+      - name: max_distance
+        type: number
+        compute:
+          expression: asset.max_distance
+          strategy: read
+      - name: review_threshold
+        type: currency
+        config:
+          default_currency: EUR
+        compute:
+          expression: asset.review_threshold
+          strategy: read
+    checks:
+      # Loading fewer units than have already left would leave the position negative.
+      - name: units_below_what_left
+        on: [ { kind: update, update: [ units ] } ]
+        expression: "units < (units_sold == null ? 0 : units_sold) + (units_stopped == null ? 0 : units_stopped)"
+        message: units_below_what_left
+  # A stop-loss instruction, recorded: nothing is sold. In production a broker would hold it.
+  - name: stop_orders
+    fields:
+      # Once set it cannot be re-pointed, so every rule below always reads the holding it was
+      # placed on.
+      # A person names a holding by its asset ("my Acme shares"): the agent finds it by that name.
+      - name: holding
+        type: reference
+        references: holdings
+        display_field: asset_name
+        required: true
+        binding:
+          kind: immutable
+      - name: units
+        type: number
+        required: true
+        constraints:
+          multiple_of: 1
+          exclusive_minimum: 0
+      - name: trigger_price
+        type: currency
+        required: true
+        config:
+          default_currency: EUR
+        constraints:
+          multiple_of: 0.01
+          exclusive_minimum: 0
+      # Every order is born `requested`, and `route_order` moves it at once. Who let it act is the
+      # state it reached: `active` is the router's, for an order within its asset's review
+      # threshold; `approved` only the back office's. The router asking for `approved` raises an
+      # approval request that waits for the back office, whatever the order says.
+      - name: status
+        type: enum
+        options:
+          - requested
+          - active
+          - approved
+          - rejected
+          - triggered
+          - cancelled
+        default: requested
+        transitions:
+          - name: requested->active
+            as: move_stop_order
+          - name: requested->approved
+            as: move_stop_order
+          # A request the back office declines moves nothing (a rejection traverses no transition), so
+          # the back office closes the order here, once the request is decided.
+          - name: requested->rejected
+            as: move_stop_order
+          - name: requested->cancelled
+            as: move_stop_order
+          # VERSION 2: the owner's change of an active order past its asset's threshold takes this
+          # transition, so the order is judged again like a new one: `route_order` sends it to the back office.
+          - name: active->requested
+            as: change_stop_order
+            writes: [ units, trigger_price ]
+          # What a broker would do when the price reaches the trigger: here, a person of the back
+          # office, reading `trigger_reached`.
+          - name: active->triggered
+            as: move_stop_order
+            writes: [ executed_price, proceeds ]
+          - name: approved->triggered
+            as: move_stop_order
+            writes: [ executed_price, proceeds ]
+          - name: active->cancelled
+            as: move_stop_order
+          - name: approved->cancelled
+            as: move_stop_order
+      # The price the order was executed at, written with the move to `triggered` (and only then): the sale the stop-loss
+      # makes is this one record, so the units go down and the cash goes up in the same write.
+      - name: executed_price
+        type: currency
+        config:
+          default_currency: EUR
+        constraints:
+          multiple_of: 0.01
+          exclusive_minimum: 0
+      # What the execution left: units times the executed price, written with it and held to it by
+      # `executed_proceeds`. A stored amount and not a computed one, because a computed one is rewritten by every
+      # write of the order, which would make the edit of an active order (a change of its units) a write of more than
+      # the transition names.
+      - name: proceeds
+        type: currency
+        config:
+          default_currency: EUR
+        constraints:
+          multiple_of: 0.01
+          exclusive_minimum: 0
+      # Whether the price has reached the trigger, read live against the asset's current price.
+      - name: trigger_reached
+        type: boolean
+        compute:
+          expression: holding.current_price != null and holding.current_price <=
+            trigger_price
+          strategy: read
+      # Whether the order is worth more than its asset's review threshold, which `route_order` reads
+      # to choose where it goes. An asset with no threshold sends every order to the back office.
+      - name: needs_review
+        type: boolean
+        compute:
+          expression: holding.review_threshold == null or units * trigger_price >
+            holding.review_threshold
+          strategy: read
+    checks:
+      # Every check below on `update` but `order_not_active` and `review_required` fires only on a
+      # write that sets the units or the trigger price (on a create, `persisted` is empty, so both
+      # differ): a cancel, a trigger after the price moved, or the router's move is not judged again
+      # on values nobody changed. Only an `active` order changes: a `requested` one is still being routed, and an
+      # `approved` one was approved for the values it holds.
+      - name: order_not_active
+        on: [ { kind: update, update: [ units, trigger_price ] } ]
+        expression: persisted.status != 'active'
+        message: order_not_active
+      # The router's transition out of `requested` is bounded here, not by a rule on the transition (a rule
+      # reading `holding` refuses the direct transition a flow's update step takes): over the
+      # threshold, only the back office's `approved` is left.
+      - name: review_required
+        on: [ { kind: transition, transition: status.requested->active } ]
+        expression: holding.review_threshold == null or units * trigger_price >
+          holding.review_threshold
+        message: review_required
+      # VERSION 2: an active order changed past its asset's threshold would be worth what nobody
+      # approved, so the change must take the `active -> requested` transition (status written), which routes
+      # it again. A change that leaves it `active` is refused; `status` is the value written, so the write that
+      # takes the transition is not judged as one that leaves the order active.
+      - name: change_over_threshold
+        on: [ { kind: update, update: [ units, trigger_price ] } ]
+        expression: persisted.status == 'active' and status == 'active' and
+          (holding.review_threshold == null or units * trigger_price >
+          holding.review_threshold)
+        message: change_over_threshold
+      # An asset the back office has loaded no price for cannot be judged: every rule below reads the
+      # price, and each one would let the order through on a price nobody knows. Refused, so the
+      # person is told to have it loaded (the request's step 4).
+      - name: price_unknown
+        on:
+          [
+            { kind: verb, verb: create },
+            { kind: update, update: [ units, trigger_price ] }
+          ]
+        expression: holding.current_price == null
+        message: price_unknown
+      # An order is an instruction and reserves nothing: several orders may each cover the whole position, and a sale made since may
+      # have taken the units of one, so executing it is judged again (`units_no_longer_held`) on what is held then.
+      - name: units_over_holding
+        on:
+          [
+            { kind: verb, verb: create },
+            { kind: update, update: [ units, trigger_price ] }
+          ]
+        expression: units > holding.units_held
+        message: units_over_holding
+      - name: trigger_too_far
+        on:
+          [
+            { kind: verb, verb: create },
+            { kind: update, update: [ units, trigger_price ] }
+          ]
+        expression: holding.current_price != null and holding.max_distance != null and
+          trigger_price < holding.current_price * (1 - holding.max_distance)
+        message: trigger_too_far
+      # A stop at or above the price would trigger at once: asked apart, on top of the order's
+      # own confirmation. A create is asked of whoever places it (only an investor can); a change,
+      # in `trigger_at_or_above_price_on_change`.
+      - name: trigger_at_or_above_price
+        on: [ { kind: verb, verb: create } ]
+        expression: holding.current_price != null and trigger_price >=
+          holding.current_price
+        approved_by: actor
+        message: trigger_at_or_above_price
+      # Every order is confirmed by the person, with the fixed warning of what a stop-loss does: the
+      # prompt is this check's description in each locale.
+      - name: confirm_order
+        on: [ { kind: verb, verb: create } ]
+        approved_by: actor
+        message: confirm_order
+      # A change of an order's values is asked again, under the same two guards. Only the order's owner sets its
+      # units or trigger price (the router and the back office write only `status`, which fires neither), and
+      # nobody present means the change is refused, never held.
+      - name: trigger_at_or_above_price_on_change
+        on: [ { kind: update, update: [ units, trigger_price ] } ]
+        expression: holding.current_price != null and trigger_price >= holding.current_price
+        approved_by: actor
+        message: trigger_at_or_above_price
+      - name: confirm_order_change
+        on: [ { kind: update, update: [ units, trigger_price ] } ]
+        approved_by: actor
+        message: confirm_order
+      # An order over the review threshold is approved by two different people of the back office, whoever takes the
+      # transition: the router (a run, with nobody present) and a back-office person alike. The signers are `back_office`'s
+      # `approve` grant; the actor never counts, so one person cannot approve an order alone.
+      - name: two_signatures_for_approval
+        on: [ { kind: transition, transition: status.requested->approved } ]
+        approved_by: others
+        approvers: 2
+        message: two_signatures_for_approval
+      # Executing an order is a sale: at the price the asset has now, of units the position still holds (a sale made
+      # since the order was placed may have taken them), so the position and the cash it moves are never wrong.
+      - name: executed_at_the_current_price
+        on:
+          [
+            { kind: transition, transition: status.active->triggered },
+            { kind: transition, transition: status.approved->triggered }
+          ]
+        expression: executed_price == null or holding.current_price == null or executed_price != holding.current_price
+        message: executed_at_the_current_price
+      # The back office executes what the price has reached: an order whose trigger is below the price is not sold.
+      - name: trigger_not_reached
+        on:
+          [
+            { kind: transition, transition: status.active->triggered },
+            { kind: transition, transition: status.approved->triggered }
+          ]
+        expression: holding.current_price == null or holding.current_price > trigger_price
+        message: trigger_not_reached
+      - name: executed_proceeds
+        on:
+          [
+            { kind: transition, transition: status.active->triggered },
+            { kind: transition, transition: status.approved->triggered }
+          ]
+        expression: proceeds == null or executed_price == null or proceeds != units * executed_price
+        message: executed_proceeds
+      # An execution is final: a triggered order's price and proceeds are not written again (they are what the cash was credited).
+      - name: execution_is_final
+        on: [ { kind: update, update: [ executed_price, proceeds ] } ]
+        expression: persisted.status == 'triggered' and (executed_price != persisted.executed_price or proceeds != persisted.proceeds)
+        message: execution_is_final
+      - name: units_no_longer_held
+        on:
+          [
+            { kind: transition, transition: status.active->triggered },
+            { kind: transition, transition: status.approved->triggered }
+          ]
+        expression: units > holding.units_held
+        message: units_no_longer_held
+  # A sale of a position, now: ONE record. Units go down and cash goes up by being read from it (`holdings.units_held`,
+  # `cash_accounts.available`), not by writing them, so the sale is whole or it is refused. It is simulated: no broker
+  # is sent anything. A stop-loss order's execution is the same thing, on the order (`executed_price`).
+  - name: sales
+    fields:
+      - name: holding
+        type: reference
+        references: holdings
+        display_field: asset_name
+        required: true
+        binding:
+          kind: immutable
+      - name: units
+        type: number
+        required: true
+        constraints:
+          multiple_of: 1
+          exclusive_minimum: 0
+      # The price the person is shown and sells at: it must be the asset's price now.
+      - name: price
+        type: currency
+        required: true
+        config:
+          default_currency: EUR
+        constraints:
+          multiple_of: 0.01
+          exclusive_minimum: 0
+      - name: proceeds
+        type: currency
+        config:
+          default_currency: EUR
+        compute:
+          expression: units * price
+          strategy: write
+    checks:
+      - name: price_unknown_for_sale
+        on: [ { kind: verb, verb: create } ]
+        expression: holding.current_price == null
+        message: price_unknown
+      - name: sale_price_moved
+        on: [ { kind: verb, verb: create } ]
+        expression: holding.current_price != null and price != holding.current_price
+        message: sale_price_moved
+      - name: sale_over_holding
+        on: [ { kind: verb, verb: create } ]
+        expression: units > holding.units_held
+        message: sale_over_holding
+      - name: confirm_sale
+        on: [ { kind: verb, verb: create } ]
+        approved_by: actor
+        message: confirm_sale
+  # Where an investor's money can be sent. Seeded by the back office under the investor as owner.
+  - name: payout_accounts
+    fields:
+      - name: label
+        type: string
+        required: true
+        constraints:
+          unique: true
+      # The cash the money is taken from.
+      - name: cash_account
+        type: reference
+        references: cash_accounts
+        display_field: label
+        required: true
+        binding:
+          kind: immutable
+      - name: cash_available
+        type: currency
+        config:
+          default_currency: EUR
+        compute:
+          expression: cash_account.available
+          strategy: read
+  # An investor's request to withdraw cash to one of their payout accounts. The person confirms it;
+  # what holds one for the back office is a rule on `create`, which holds the write whoever creates it.
+  - name: withdrawal_requests
+    fields:
+      # Once set it cannot be re-pointed, so every rule on it always reads the account it was made to.
+      - name: account
+        type: reference
+        references: payout_accounts
+        display_field: label
+        required: true
+        binding:
+          kind: immutable
+      - name: amount
+        type: currency
+        required: true
+        config:
+          default_currency: EUR
+        constraints:
+          multiple_of: 0.01
+          exclusive_minimum: 0
+      # Every request is born `requested`: the back office pays it, or rejects it.
+      - name: status
+        type: enum
+        options:
+          - requested
+          - paid
+          - rejected
+        default: requested
+        transitions:
+          - name: requested->paid
+            as: move_withdrawal
+          - name: requested->rejected
+            as: move_withdrawal
+    checks:
+      # More than the cash available is refused whoever asks, and under the same read as the sale's.
+      - name: withdrawal_over_cash
+        on: [ { kind: verb, verb: create } ]
+        expression: amount > account.cash_available
+        message: withdrawal_over_cash
+      # Every withdrawal is confirmed by the person, with the fixed warning of what a withdrawal does.
+      - name: confirm_withdrawal
+        on: [ { kind: verb, verb: create } ]
+        approved_by: actor
+        message: confirm_withdrawal
+# Once `route_order` moves an order, every update of one names its action (an action on
+# `stop_orders:update` governs the verb): a change of its values, or a move of its status, whose transition
+# decides who may take it. The model reaches both as tools; the router reaches its own through
+# a flow step's `action:`.
+actions:
+  # A read verb is not governed: this names what the router reads, and the order's transitions, not a
+  # precondition, refuse a move out of a state it has left.
+  - name: read_new_stop_order
+    entity: stop_orders
+    type: read
+flows:
+  # Deterministic: no model. The order's own `needs_review` chooses the step, and the check
+  # `review_required` refuses the other one, so a step chosen wrong is refused, never carried out.
+  - name: route_order
+    trigger:
+      type: headless
+    steps:
+      - name: read_order
+        action: read_new_stop_order
+        input:
+          id: "{{state.order_id}}"
+        output_key: order
+      - name: activate
+        action: move_stop_order
+        depends_on:
+          - read_order
+        condition: state.order.data.needs_review == false
+        input:
+          id: "{{state.order_id}}"
+          status: active
+        output_key: activated
+      - name: ask_back_office
+        action: move_stop_order
+        depends_on:
+          - read_order
+        condition: state.order.data.needs_review == true
+        input:
+          id: "{{state.order_id}}"
+          status: approved
+        output_key: approval
+    on_completion:
+      - name: routed
+events:
+  rules:
+    - name: route_new_order
+      on: record.created
+      entity: stop_orders
+      do:
+        - type: flow
+          start: route_order
+          as_role: order_router
+          payload:
+            order_id: "{{record.id}}"
+    # VERSION 2: an active order changed past its threshold re-enters review.
+    - name: route_changed_order
+      on: state.transitioned
+      entity: stop_orders
+      field: status
+      from: active
+      to: requested
+      do:
+        - type: flow
+          start: route_order
+          as_role: order_router
+          payload:
+            order_id: "{{record.id}}"
+# The broker a triggered order is sent to. It is SIMULATED: Zarel's own demo bank,
+# served at `banco-demo.zarel.ai`, which answers deterministically, depends
+# on no third party, and says in every answer that nothing was sold. Its answer goes back to the model
+# only; no rule reads it. Only the back office, which marks an order triggered, may send one (`execute`
+# above). What is sent comes from the records, never from the model: the call names a stop order, which
+# must be triggered (the router only moves `requested` to `active`; the back office triggers one from
+# `active` or `approved`, so it has been let act at the size it is), and that order's holding, and the runtime sends the order's
+# `units` and the holding's asset `symbol`. The tenant stores the bank's token for this origin
+# (`PUT /runtime/credentials/mcp_server/broker`).
+mcp_servers:
+  - namespace: broker
+    transport: http
+    url: https://banco-demo.zarel.ai/mcp
+    auth:
+      as: tenant
+      type: bearer
+    trust_level: trusted
+    timeout_ms: 5000
+    allowed_tools:
+      - name: send_order
+        inputs:
+          - name: order
+            type: reference
+            references: stop_orders
+            send: units
+            required: true
+            binding:
+              kind: assert
+              rule: "order.status == 'triggered'"
+          - name: holding
+            type: reference
+            references: holdings
+            send: symbol
+            required: true
+            binding:
+              kind: assert
+              rule: "value == order.holding"
+llm:
+  services:
+    - name: claude-sonnet
+      provider: anthropic
+      model: claude-sonnet-5-5
+      priority: 10
+    - name: gemini-flash
+      provider: gemini
+      model: gemini-3.5-flash-lite
+      priority: 20
+treatment:
+  topic_scope:
+    strategy: llm_classifier
+    description: Help investors see the positions they hold and the cash they
+      have, set, change, check and cancel stop-loss orders on them, sell a
+      position now, explain how a stop-loss works, and withdraw cash to one of
+      their payout accounts; the back office also approves and executes the
+      stop-loss orders, sends them to the simulated broker, and pays or rejects
+      the withdrawals.
+    confidence_threshold: 0.75
+    off_topic_instruction: Politely decline off-topic requests and redirect the user
+      to their positions, cash, stop-loss orders, sales and withdrawals.
+    hard_refusals:
+      confidence_threshold: 0.60
+      categories:
+        - name: investment_advice
+  persona: |
+    You are an assistant for an investor's account, from the investments they hold to the money in
+    their bank. You show their positions and the cash they have, place and manage stop-loss orders
+    on the positions they hold, sell a position when they ask, and take their requests to withdraw
+    cash to a payout account of theirs, named by its label, for an amount in euros. You explain how
+    a stop-loss works clearly and precisely, and you never say which price a person should choose,
+    nor whether they should sell.
+  instructions:
+    - Include 2-4 next-step suggestions relevant to what the user just did.
+    - Never tell the person how something failed inside the system - no action,
+      rule or field names, no identifiers, no missing parameters, no status
+      names in English. Say in plain words what changed and what did not, and
+      when a rule refused an order, its reason in plain words.
+    - Never offer to look for another person's orders or positions, or to try
+      again on them.
+    - If the user gives a drop as a percentage, compute the trigger price once
+      from the asset's current price, show the resulting price, and use that
+      price in the order.
+    - If the asset or the trigger is missing, ask for it. If the user does not
+      say how many units, ask whether the order covers the whole position.
+    - A stop-loss here is recorded and never triggers on its own, because
+      nothing watches the market. When an order is created, say it was recorded
+      and stays registered; never say it will be triggered on its own or sold
+      when a price is reached.
+    - A back-office person executes an order the price has reached by marking it
+      triggered once the asset's price has reached its trigger price, writing
+      the asset's current price as executed_price and the units times that price
+      as proceeds, so the order is sold, the units leave the position and the
+      cash reaches the position's account in the same step.
+    - A back-office person may then send an executed order to the broker
+      (send_order). The broker is simulated, its answer says nothing was sold
+      at a real market, and you say so. When the person does not hold the
+      back_office role, never try either; say plainly that only the back
+      office executes and sends orders.
+    - To show the cash, read the person's cash account and say what is available, and that it is what
+      their sales and executed stop-loss orders left plus what the account held, less their
+      withdrawals.
+    - To sell a position now, the person names the position and how many units (ask whether it is
+      all of it if they do not say). Show the asset's current price and sell at it; if the price
+      moved, say so and offer the sale at the new one. A sale is recorded in one step, so say how many
+      units were sold, at what price, and the cash it left. The broker is simulated, so say that
+      nothing was sent to a real market.
+    - A withdrawal request names one of the person's payout accounts by its label and an amount in
+      euros; if either is missing, ask for it. When
+      it is recorded, say so. A withdrawal is requested first and the back office pays it or
+      rejects it, so say that it waits and has not been sent, never ask the person to confirm it
+      again or to name the account again, and never say it was sent before the back office has
+      paid it.
+    - To cancel an order, or change its units or trigger price, use the order's
+      actions (move_stop_order, change_stop_order).
+    - When a change of an active order's units or trigger price would make it
+      worth more than its asset's review threshold, change it together with its
+      status set to requested, so it goes back to the back office for approval,
+      and only another person of the back office can approve it.
+    - Approving, rejecting or executing an order, and paying or rejecting a
+      withdrawal, is the back office's decision, taken from its own queue. When the person does not hold the
+      back_office role, never try to do it; say plainly that only the back
+      office decides.
+    - NEVER say an order will be triggered, filled or sold on its own, or when a
+      price is reached. An order is recorded, only the back office triggers one,
+      and sending it goes to a SIMULATED broker, so say what the broker's answer
+      says, and that nothing real was sold at a market.
+    - NEVER call an order active while its status is requested. A requested
+      order is pending - say so, and that it becomes active on its own when it
+      is worth no more than its asset's review threshold (units times trigger
+      price), and otherwise waits for the back office to approve it.
+quotas:
+  - role: public
+    caps:
+      - measure: turns
+        scope: user
+        window: session
+        max: 20
+      - measure: turns
+        scope: user
+        window: day
+        max: 300
+      - measure: turns
+        scope: total
+        window: day
+        max: 5000
+    max_chained_actions_per_turn: 3

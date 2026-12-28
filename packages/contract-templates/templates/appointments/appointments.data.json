@@ -1,0 +1,22 @@
+{
+  "metadata": {
+    "format_version": "1.0",
+    "tenant": "appointments",
+    "description": "What the studio sets up before it opens: its policy (the notice a change needs) and its services. Its professionals, their hours, its customers and the reception are the sample."
+  },
+
+  "users": [],
+
+  "records": {
+    "studio_policy": [
+      { "id": 1, "data": {"change_notice_hours": 24} }
+    ],
+    "services": [
+      { "id": 1, "data": {"name": "Haircut", "duration_minutes": 45, "price": {"amount": 25, "currency_code": "EUR"}, "active": true} },
+      { "id": 2, "data": {"name": "Colour", "duration_minutes": 90, "price": {"amount": 60, "currency_code": "EUR"}, "active": true} },
+      { "id": 3, "data": {"name": "Relaxing massage", "duration_minutes": 60, "price": {"amount": 50, "currency_code": "EUR"}, "active": true} },
+      { "id": 4, "data": {"name": "Deep tissue massage", "duration_minutes": 60, "price": {"amount": 55, "currency_code": "EUR"}, "active": true} },
+      { "id": 5, "data": {"name": "Physiotherapy session", "duration_minutes": 45, "price": {"amount": 45, "currency_code": "EUR"}, "active": true} }
+    ]
+  }
+}

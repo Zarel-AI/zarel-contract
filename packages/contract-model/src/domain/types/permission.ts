@@ -34,8 +34,8 @@ import type { RecordPredicate } from './authorization-conditions.js';
 // owned by someone else) but NOT an operation: it has no tool and no record intent, so the tool
 // catalog skips it and the introspection route asks the operation verbs only.
 // `sync` likewise: the sync door's authority over a synced entity (ADR-0152 D6), and no tool's.
-// `availability` likewise: the authority over the free-times read, which no tool performs.
-export const POLICY_ACTIONS = ['create', 'read', 'update', 'delete', 'list', 'import', 'export', 'assign_owner', 'sync', 'availability'] as const;
+// `erase` likewise: the erasure door's authority over the data subject entity (ADR-0153 D7, ADR-0157), and no tool's.
+export const POLICY_ACTIONS = ['create', 'read', 'update', 'delete', 'list', 'import', 'export', 'assign_owner', 'sync', 'availability', 'erase'] as const;
 
 export type PolicyAction = (typeof POLICY_ACTIONS)[number];
 
@@ -55,11 +55,11 @@ export type PolicyAction = (typeof POLICY_ACTIONS)[number];
 export type RecordAccessScope = 'full' | 'owner' | 'record' | 'none';
 
 /**
- * The verbs a bare `<entity>.<verb>` record intent can carry — the five the runtime dispatcher
- * routes. A subset of {@link PolicyAction}: `import`/`export` are grantable but have no record
+ * The verbs a bare `<entity>.<verb>` record intent can carry — the ones the runtime dispatcher
+ * routes, `availability` (an entity's free times) among them. A subset of {@link PolicyAction}: `import`/`export` are grantable but have no record
  * intent form.
  */
-export type RecordOperationVerb = 'create' | 'read' | 'update' | 'delete' | 'list';
+export type RecordOperationVerb = 'create' | 'read' | 'update' | 'delete' | 'list' | 'availability';
 
 /**
  * One record operation an actor MAY invoke, and at what scope.
@@ -98,7 +98,6 @@ export interface UserContext {
     readonly tenant_name: string;
     /** The identity's declared preferences, from the token. Absent when the identity declares none, and on a headless actor. */
     readonly preferences?: PersonPreferences;
-    readonly ip_address?: string;
     readonly user_agent?: string;
     /**
      * Definer-rights: a single assumed role that AUTHORIZES
@@ -121,6 +120,14 @@ export interface UserContext {
      */
     readonly channel_name?: string;
     readonly party_ref?: string;
+    /**
+     * WHERE AN ANONYMOUS VISITOR CAME FROM: their network address as the keyed pseudonym the network edge
+     * that minted their party token put on it (`deriveSourceRef`), never the address. A visitor opens
+     * a new party at will and cannot open a new source, so the anonymous write limit is counted by
+     * this. Present only beside the party pair, and absent when the party is its own source (a phone
+     * number). Provenance: it decides how much is admitted, never what.
+     */
+    readonly source_ref?: string;
     /**
      * Locale via the resolution chain (`?locale=` → JWT claim → canonical), resolved at
      * the HTTP edge and carried here so server-RENDERED text reaches the actor in
@@ -204,10 +211,9 @@ export interface UserContext {
 
 /**
  * What a session holds a write for: a person's confirmation, or a prerequisite they must finish first.
- * `direct_challenge` is the write an external MCP client's call raised a challenge on: no
- * session asked it, so it is held on the same ledger under a slot of its own ({@link directChallengeAddress}).
+ * What another person is waited for is an approval request, not a hold.
  */
-export type ConversationHoldKind = 'confirmation' | 'prerequisite' | 'direct_challenge';
+export type ConversationHoldKind = 'confirmation' | 'prerequisite';
 
 /** One hold of one session: at most one of each kind, addressed by the id minted with it. */
 export interface ConversationHoldAddress {
@@ -226,39 +232,23 @@ export function conversationHoldOf(value: unknown): ConversationHold | undefined
     const v = value as Record<string, unknown>;
     if (v.kind === 'stashes') return { kind: 'stashes' };
     if (v.kind !== 'replays' || typeof v.session_key !== 'string' || v.session_key.length === 0
-        || (v.hold_kind !== 'confirmation' && v.hold_kind !== 'prerequisite' && v.hold_kind !== 'direct_challenge')
+        || (v.hold_kind !== 'confirmation' && v.hold_kind !== 'prerequisite')
         || typeof v.hold_id !== 'string' || v.hold_id.length === 0) {
         return undefined;
     }
     return { kind: 'replays', session_key: v.session_key, hold_kind: v.hold_kind, hold_id: v.hold_id };
 }
 
-/**
- * Where a challenge raised on the direct transport is held. A client there has no session, and the
- * ledger holds one write per slot, so the challenge's own id is its slot.
- */
-export function directChallengeAddress(id: string): ConversationHoldAddress {
-    return { session_key: `direct/${id}`, hold_kind: 'direct_challenge', hold_id: id };
-}
+/** The slot prefix of a confirmation a client's write raised: no conversation's session key begins with it. */
+export const CLIENT_CONFIRMATION_SLOT_PREFIX = 'client-confirmation/';
 
 /**
- * What a held direct challenge says in the clear: whom it may be decided by, which the store
- * asks before it opens a write, and the version the challenge cites. A role name and a party
- * pseudonym, and no value of the write.
+ * Where the confirmation a client's write raised is held. A client acting for a person has no session, and the ledger
+ * holds one write per slot, so the confirmation's own id is its slot: it is a `confirmation` hold of no conversation,
+ * and only the person it acts for decides it.
  */
-export interface DirectChallengeTerms {
-    /** Each guard's approvers (the roles granted `approve` on it): someone else decides only by holding one of EVERY guard's. */
-    readonly guard_approver_roles: ReadonlyArray<readonly string[]>;
-    /** How many distinct deciders each guard needs, in the order of `guard_approver_roles` (its `approval.quorum`, {@link quorumOf}). */
-    readonly guard_quorums: readonly number[];
-    /**
-     * A guard asks OTHERS to sign (`approved_by: others`): the person the write acts for never decides it, alone or
-     * as one of the signers (four-eyes), whoever they are and however they were present.
-     */
-    readonly signed_by_others?: true;
-    readonly channel_name?: string;
-    readonly party_ref?: string;
-    readonly policy_version: string;
+export function clientConfirmationAddress(id: string): ConversationHoldAddress {
+    return { session_key: `${CLIENT_CONFIRMATION_SLOT_PREFIX}${id}`, hold_kind: 'confirmation', hold_id: id };
 }
 
 /**
@@ -270,74 +260,10 @@ export interface DirectChallengeTerms {
  * consent no better, so it reads the same, and nothing fails open on a fourth kind of identity.
  *
  * The one predicate for "this actor cannot consent": the floor reads it to hold such a write for a
- * person rather than hand it a token, and {@link mayDecideDirectChallenge} to refuse its decision.
+ * person rather than hand it a token.
  */
 export function isMachineIdentity(actor: { readonly user_name: string; readonly party_ref?: string }): boolean {
     return actor.party_ref === undefined && !isPersonIdentity(actor.user_name);
-}
-
-/**
- * Whether `decider` may decide a direct challenge held for `actor`. The person the write acts for may.
- * Anyone else only as the guards' approvers say, holding one of every guard's. Neither is open to
- * an identity that is no person: an API key holds roles to act as a machine, and a machine's decision
- * is the agent consenting to itself (`regulatory`). A party token's `user_name` is `anonymous` for every
- * visitor, so a party is its pair.
- */
-export function mayDecideDirectChallenge(
-    held: { readonly actor: string; readonly terms: DirectChallengeTerms },
-    decider: DirectChallengeDecider,
-): boolean {
-    const alone = decidesAlone(held, decider);
-    if (alone !== false) return alone ?? false;
-    return held.terms.guard_approver_roles.length > 0 && heldGuardsOf(held.terms, [decider]).every(({ holders }) => holders.length > 0);
-}
-
-/** Someone who decides, as `mayDecideDirectChallenge` reads them. */
-export interface DirectChallengeDecider {
-    readonly user_name: string;
-    readonly channel_name?: string;
-    readonly party_ref?: string;
-    readonly roles: readonly string[];
-}
-
-/**
- * Whether `decider` decides the hold by themselves: the party whose pair it is held for, or the person
- * the write acts for (`true`); an identity that cannot decide it at all (`undefined`); anyone else is
- * judged by the guards' roles (`false`).
- */
-function decidesAlone(held: { readonly actor: string; readonly terms: DirectChallengeTerms }, decider: DirectChallengeDecider): boolean | undefined {
-    const { terms } = held;
-    const isTheParty = terms.party_ref !== undefined && decider.party_ref === terms.party_ref && decider.channel_name === terms.channel_name;
-    // A check asking `others` is signed by someone else: the party it was held for never decides it, however they were present.
-    if (terms.party_ref !== undefined && terms.signed_by_others !== true) return isTheParty ? true : undefined;
-    if (isTheParty || decider.party_ref !== undefined || isMachineIdentity(decider)) return undefined;
-    if (terms.signed_by_others === true) return decider.user_name === held.actor ? undefined : false;
-    return decider.user_name === held.actor ? true : false;
-}
-
-/** Each guard with the DISTINCT deciders of `deciders` that hold one of its roles. */
-function heldGuardsOf(terms: DirectChallengeTerms, deciders: readonly DirectChallengeDecider[]): ReadonlyArray<{ readonly holders: readonly string[]; readonly quorum: number }> {
-    return terms.guard_approver_roles.map((roles, index) => ({
-        holders: [...new Set(deciders.filter((d) => roles.some((role) => d.roles.includes(role))).map((d) => d.user_name))],
-        // A guard with no stated quorum is one nobody can satisfy, never a quorum of 1: the first decider would carry the write out.
-        quorum: terms.guard_quorums[index] ?? Number.POSITIVE_INFINITY,
-    }));
-}
-
-/**
- * Whether the approvals given decide the challenge: one of them is from someone who decides it
- * alone, or EVERY guard has its `quorum` of distinct deciders holding one of its roles. One decider
- * holding the roles of two guards counts for each; the same decider twice counts once. It is the count
- * a headless hold's request makes (`approvalsRequiredOf`), over the challenge's own approvals.
- */
-export function directChallengeIsDecided(
-    held: { readonly actor: string; readonly terms: DirectChallengeTerms },
-    approvals: readonly DirectChallengeDecider[],
-): boolean {
-    if (approvals.some((approval) => decidesAlone(held, approval) === true)) return true;
-    if (held.terms.guard_approver_roles.length === 0) return false;
-    const eligible = approvals.filter((approval) => decidesAlone(held, approval) === false);
-    return heldGuardsOf(held.terms, eligible).every(({ holders, quorum }) => holders.length >= quorum);
 }
 
 /**
@@ -350,23 +276,12 @@ export function directChallengeIsDecided(
 export interface HeldWritePlan {
     readonly mints: readonly string[];
     readonly subjects: ReadonlyArray<{ readonly entity_name: string; readonly record_id: number }>;
-    /** Each fired guard's approvers, as the floor read them: who else a direct challenge may be decided by. */
-    readonly guard_approver_roles?: ReadonlyArray<readonly string[]>;
-    /** Each fired guard's quorum, in the same order. */
-    readonly guard_quorums?: readonly number[];
-    /** The strictest `approval.timeout_seconds` among them: a direct challenge's hold ends that long after it is raised, if the token has not expired first. */
-    readonly hold_timeout_seconds?: number;
 }
 
 /** The plan a tool result carries, or `undefined` when what arrived is not one. */
 export function heldWritePlanOf(value: unknown): HeldWritePlan | undefined {
     if (value === null || typeof value !== 'object') return undefined;
-    const { mints, subjects, guard_approver_roles: guardApproverRoles, guard_quorums: guardQuorums, hold_timeout_seconds: holdTimeoutSeconds } = value as Record<string, unknown>;
-    if (holdTimeoutSeconds !== undefined && !(typeof holdTimeoutSeconds === 'number' && Number.isInteger(holdTimeoutSeconds) && holdTimeoutSeconds >= 1)) return undefined;
-    if (guardQuorums !== undefined && !(Array.isArray(guardQuorums)
-        && guardQuorums.every((q) => typeof q === 'number' && Number.isInteger(q) && q >= 1))) return undefined;
-    if (guardApproverRoles !== undefined && !(Array.isArray(guardApproverRoles)
-        && guardApproverRoles.every((roles) => Array.isArray(roles) && roles.every((role) => typeof role === 'string')))) return undefined;
+    const { mints, subjects } = value as Record<string, unknown>;
     if (!Array.isArray(mints) || !mints.every((m) => typeof m === 'string')) return undefined;
     if (!Array.isArray(subjects)) return undefined;
     const parsed: Array<{ entity_name: string; record_id: number }> = [];
@@ -379,32 +294,32 @@ export function heldWritePlanOf(value: unknown): HeldWritePlan | undefined {
     return {
         mints: mints as string[],
         subjects: parsed,
-        ...(guardApproverRoles !== undefined ? { guard_approver_roles: guardApproverRoles as string[][] } : {}),
-        ...(guardQuorums !== undefined ? { guard_quorums: guardQuorums as number[] } : {}),
-        ...(holdTimeoutSeconds !== undefined ? { hold_timeout_seconds: holdTimeoutSeconds } : {}),
     };
 }
 
 /**
- * the unattended run a write belongs to, and, when the run is carrying out a write an
- * approver approved, which request that is: the seam admits the write only as that request holds it.
+ * Nobody present can consent to this write, and it is carrying out what an approver approved, or is held for one. Two
+ * shapes, one meaning: a flow's run (`flow_instance_id`), which waits on the request it raised and carries the write out
+ * on resume, and the engine's own carry-out of a write held for another person that no run waits on, as the
+ * person, key or client that asked, which names only the request it carries out.
+ *
+ * When it is carrying out a write an approver approved, `approved_request_id` is that request: the seam admits the write
+ * only as that request holds it.
  */
-export interface UnattendedRun {
-    readonly flow_instance_id: string;
-    readonly approved_request_id?: string;
-}
+export type UnattendedRun =
+    | { readonly flow_instance_id: string; readonly approved_request_id?: string }
+    | { readonly flow_instance_id?: undefined; readonly approved_request_id: string };
 
 /** An `UnattendedRun` read defensively off the transport; `undefined` when absent or malformed. */
 export function unattendedRunOf(value: unknown): UnattendedRun | undefined {
     if (value === null || typeof value !== 'object') return undefined;
     const v = value as Record<string, unknown>;
-    if (typeof v.flow_instance_id !== 'string' || v.flow_instance_id.length === 0) return undefined;
-    if (v.approved_request_id !== undefined && (typeof v.approved_request_id !== 'string' || v.approved_request_id.length === 0)) {
-        return undefined;
-    }
-    return typeof v.approved_request_id === 'string'
-        ? { flow_instance_id: v.flow_instance_id, approved_request_id: v.approved_request_id }
-        : { flow_instance_id: v.flow_instance_id };
+    const run = v.flow_instance_id;
+    const approved = v.approved_request_id;
+    if (approved !== undefined && (typeof approved !== 'string' || approved.length === 0)) return undefined;
+    if (run === undefined) return typeof approved === 'string' ? { approved_request_id: approved } : undefined;
+    if (typeof run !== 'string' || run.length === 0) return undefined;
+    return typeof approved === 'string' ? { flow_instance_id: run, approved_request_id: approved } : { flow_instance_id: run };
 }
 
 /**
@@ -514,6 +429,37 @@ export function samePrincipal(a: ApprovalPrincipal, b: ApprovalPrincipal): boole
     if (a.kind === 'user' && b.kind === 'user') return a.user_name === b.user_name;
     if (a.kind === 'party' && b.kind === 'party') return a.party_ref === b.party_ref && a.channel_name === b.channel_name;
     return false;
+}
+
+/**
+ * THROUGH WHAT a person's decision reached the system — a consent to a confirmation challenge, or an
+ * approval request's approval or rejection (`regulatory.md` §3). One vocabulary for every chain that
+ * records a decision, so a verifier reads the surface of each the same way:
+ *
+ * - `decision_endpoint` — a structured decision sent to the runtime's API, under the decider's own token;
+ * - `code_reply` — a confirmation code typed into the conversation, which only a confirmation takes;
+ * - `channel_action` — a channel's structured action bound to the decision (a button press), under the
+ *   token the channel minted for the pressing party.
+ */
+export type DecisionVia = 'decision_endpoint' | 'code_reply' | 'channel_action';
+
+/**
+ * The surface a decision is chained with: how it arrived and, when a channel carried it, the channel and the
+ * party pseudonym it came from (a pseudonym may ride a chain, `channels.md` §6).
+ */
+export interface DecisionSurface {
+    readonly via: DecisionVia;
+    readonly channel_name?: string;
+    readonly party_ref?: string;
+}
+
+/** The surface as the keys a decision's chained payload carries it in: `channel_name`, `party_ref` and `via`. */
+export function decisionSurfaceRecordOf(surface: DecisionSurface): Readonly<Record<string, string>> {
+    return {
+        ...(surface.channel_name !== undefined ? { channel_name: surface.channel_name } : {}),
+        ...(surface.party_ref !== undefined ? { party_ref: surface.party_ref } : {}),
+        via: surface.via,
+    };
 }
 
 // ============================================================================

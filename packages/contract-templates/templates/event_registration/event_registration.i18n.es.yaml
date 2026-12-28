@@ -1,0 +1,267 @@
+actions:
+  cancel_payment:
+    description: Anular un pago que todavía no se acreditó
+  cancel_registration:
+    description: Dar de baja una inscripción que no se pagó
+  check_in:
+    description: Registrar la entrada de una persona
+  mark_no_show:
+    description: Registrar que una persona no vino
+  pay_registration:
+    description: Pagar una inscripción, que reserva un lugar mientras el pago está abierto
+  refund_registration:
+    description: Renunciar a un lugar pagado y recuperar el dinero
+  register_for_event:
+    description: Inscribirse a un evento, lo que todavía no reserva un lugar; antes, leer el evento, por su precio y su día
+  take_free_place:
+    description: Tomar un lugar en un evento gratuito
+entities:
+  events:
+    aliases:
+      - charla
+      - taller
+      - conferencia
+      - curso
+    checks:
+      a_reason_is_stated:
+        description: Cancelar un evento exige decir por qué.
+        label: Se indica el motivo
+      finished_when_all_is_told:
+        description: El evento no empezó, o la inscripción de alguien sigue abierta.
+        label: La asistencia de todos está registrada
+      never_fewer_places_than_taken:
+        description: El cupo no puede ser menor que los lugares ya ocupados.
+        label: Nunca menos cupo que lo ocupado
+      opens_before_it_starts:
+        description: Un evento que ya empezó no puede recibir inscripciones.
+        label: Se abre antes de que empiece
+      settled_when_nobody_is_owed:
+        description: Alguien todavía tiene un lugar en este evento, o dinero en él.
+        label: A nadie se le debe nada
+      the_reason_stands_once_cancelled:
+        description: El motivo de una cancelación se indica con ella y no cambia después.
+        label: El motivo queda fijo al cancelar
+      what_was_offered_stands:
+        description: El día, el precio y los días para reembolso no pueden cambiar una vez abierta la inscripción.
+        label: Lo ofrecido queda firme
+    description: Un evento con su día, su precio y su cupo.
+    fields:
+      cancellation_reason:
+        label: Por qué se canceló
+      capacity:
+        label: Cupo
+      description:
+        label: Descripción
+      is_announced:
+        description: "Calculado: si las personas pueden leerlo. Un borrador es solo de quienes organizan."
+        label: Anunciado
+      places_left:
+        description: "Calculado: el cupo menos los lugares ocupados."
+        label: Lugares libres
+      places_taken:
+        description: "Calculado: las inscripciones que ocupan un lugar, incluidas las que se están pagando."
+        label: Lugares ocupados
+      price:
+        description: 0 si es gratuito.
+        label: Precio
+      refund_days:
+        description: Hasta estos días antes de que empiece, una persona recupera su dinero sin pedir permiso.
+        label: Días para reembolso
+      starts_at:
+        label: Empieza
+      status:
+        label: Estado
+        transitions:
+          cancelled->settled:
+            description: Ya nadie tiene un lugar ni dinero en él.
+            label: Saldar
+          closed->cancelled:
+            description: El evento no se hará; quien pagó recupera su dinero.
+            label: Cancelar el evento
+          closed->finished:
+            description: El evento se hizo y la asistencia de todos quedó registrada.
+            label: Terminar
+          closed->open:
+            description: Las personas pueden inscribirse de nuevo.
+            label: Reabrir la inscripción
+          draft->open:
+            description: Las personas pueden inscribirse desde ahora.
+            label: Abrir la inscripción
+          open->cancelled:
+            description: El evento no se hará; quien pagó recupera su dinero.
+            label: Cancelar el evento
+          open->closed:
+            description: Nadie más puede inscribirse.
+            label: Cerrar la inscripción
+        values:
+          cancelled: Cancelado, por saldar
+          closed: Inscripción cerrada
+          draft: Borrador
+          finished: Terminado
+          open: Abierto
+          settled: Cancelado y saldado
+      title:
+        label: Título
+      unsettled:
+        description: "Calculado: las inscripciones que todavía esperan un lugar, un resultado o su dinero."
+        label: Pendientes
+      venue:
+        label: Lugar
+      waiting:
+        description: "Calculado: las inscripciones que todavía no tienen lugar."
+        label: En espera
+    label: Eventos
+  registrations:
+    aliases:
+      - entrada
+      - reserva
+      - lugar
+      - inscripción
+    checks:
+      a_free_place_is_not_charged:
+        description: "Este evento es gratuito: tome el lugar sin pagar."
+        label: Un lugar gratuito no se cobra
+      a_late_refund_waits_for_the_organizer:
+        description: Falta muy poco para el evento para un reembolso automático, así que lo decide un organizador.
+        label: Un reembolso tardío espera al organizador
+      a_paid_place_is_paid:
+        description: Este evento tiene precio, así que su lugar se toma pagando.
+        label: Un lugar con precio se paga
+      absent_only_afterwards:
+        description: Nadie está ausente de un evento que no empezó o que se canceló.
+        label: Ausente solo después
+      check_in_on_the_day:
+        description: La entrada se registra desde doce horas antes de que empiece el evento, y nunca en uno cancelado.
+        label: La entrada se registra ese día
+      confirm_the_refund:
+        description: Se renuncia al lugar y se devuelve el dinero, lo que no se puede deshacer. Confírmelo.
+        label: Confirmar el reembolso
+      event_is_open:
+        description: Este evento no está recibiendo inscripciones.
+        label: El evento recibe inscripciones
+      no_refund_once_it_started:
+        description: No se puede renunciar a un lugar cuando el evento ya empezó.
+        label: No una vez empezado
+      registers_oneself:
+        description: Una persona se inscribe solo a sí misma.
+        label: Cada quien se inscribe a sí mismo
+      there_is_a_place:
+        description: No queda lugar en este evento. La inscripción sigue en la lista de espera.
+        label: Hay un lugar
+    description: "Una persona en un evento: si tiene un lugar, y qué pasó."
+    fields:
+      attendee:
+        label: Asistente
+      event:
+        label: Evento
+      event_attendee:
+        description: "Calculado: una persona tiene una sola inscripción vigente por evento."
+        label: Evento y asistente
+      event_title:
+        description: "Calculado: el título del evento."
+        label: Título del evento
+      is_absent:
+        description: "Calculado: si el evento ya pasó y nadie registró la entrada de la persona."
+        label: Sin entrada registrada
+      is_left_without_a_place:
+        description: "Calculado: si el evento ya pasó y la inscripción nunca tuvo un lugar."
+        label: Se quedó sin lugar
+      is_mine:
+        description: "Calculado: si la inscripción es de quien lee."
+        label: Mía
+      paid_amount:
+        description: Lo que se cobró, según lo confirmó el proveedor.
+        label: Monto pagado
+      price:
+        description: El del evento.
+        label: Precio
+      starts_at:
+        description: Lo mismo que el evento.
+        label: Empieza
+      status:
+        label: Estado
+        transitions:
+          awaiting_payment->refunding_charge:
+            description: Devuelve un cobro que todavía no se acreditó y libera el lugar.
+            label: Reembolsar este pago
+          confirmed->attended:
+            description: La persona vino.
+            label: Registrar la entrada
+          confirmed->cancelled:
+            description: Libera un lugar que no se pagó.
+            label: Renunciar al lugar
+          confirmed->no_show:
+            description: La persona no vino.
+            label: Registrar la ausencia
+          paid->attended:
+            description: La persona vino.
+            label: Registrar la entrada
+          paid->no_show:
+            description: La persona no vino.
+            label: Registrar la ausencia
+          paid->refunding:
+            description: Devuelve el dinero y libera el lugar.
+            label: Renunciar al lugar y reembolsar
+          requested->awaiting_payment:
+            description: Reserva un lugar y abre la página de pago.
+            label: Pagar
+          requested->cancelled:
+            description: Se da de baja la inscripción.
+            label: Salir de la lista de espera
+          requested->confirmed:
+            description: La persona toma un lugar en un evento gratuito.
+            label: Tomar el lugar
+        values:
+          attended: Asistió
+          awaiting_payment: Esperando el pago, lugar reservado
+          cancelled: Dada de baja
+          confirmed: Confirmada
+          no_show: No vino
+          paid: Pagada y confirmada
+          refunded: Reembolsada
+          refunding: En reembolso
+          refunding_charge: Reembolsando el cobro
+          requested: En espera, todavía sin lugar
+    label: Inscripciones
+  users:
+    description: Una persona que se inscribe, o una de la organización.
+    fields:
+      email:
+        label: Correo electrónico
+      full_name:
+        label: Nombre completo
+      name:
+        label: Nombre de usuario
+    label: Usuarios
+flows:
+  record_absence:
+    description: Registra como ausente a quien nadie le registró la entrada, un día después de empezado el evento
+  release_waiting:
+    description: Cierra la inscripción de quien seguía esperando un lugar cuando empieza el evento
+llm_services:
+  backup:
+    description: Contesta cuando el asistente anterior no puede.
+    label: Gemini Flash-Lite
+  primary:
+    description: El asistente que contesta primero.
+    label: Claude Sonnet
+metadata:
+  description: "Eventos con cupo: las personas se inscriben, pagan si tiene precio, y asisten."
+  label: Inscripción a eventos
+roles:
+  attendee:
+    description: Se inscribe a eventos y sigue sus propias inscripciones.
+    label: Asistente
+  door:
+    description: Registra la entrada de las personas el día del evento.
+    label: Acceso
+  event_clock:
+    description: "Nadie lo tiene: la plataforma actúa con él para registrar ausencias y cerrar la lista de espera."
+    label: Reloj de eventos
+  organizer:
+    description: Lleva los eventos y decide los reembolsos tardíos.
+    label: Organizador
+schedules:
+  every_night:
+    description: Cierra las inscripciones que dejó atrás un evento del día anterior.
+    label: Cada noche

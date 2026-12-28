@@ -1,0 +1,15 @@
+{
+  "metadata": {
+    "format_version": "1.0",
+    "tenant": "rental_management",
+    "description": "What a property manager sets up before its first lease: the policy (the estimate limit and the days a rent may be late)."
+  },
+
+  "users": [],
+
+  "records": {
+    "rental_policy": [
+      { "id": 1, "data": {"estimate_limit": 300, "late_rent_days": 5} }
+    ]
+  }
+}

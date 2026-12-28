@@ -1,0 +1,23 @@
+{
+  "metadata": {
+    "format_version": "1.0",
+    "tenant": "food-delivery",
+    "description": "Four fictional people of a restaurant: a customer, its manager and a driver."
+  },
+
+  "users": [
+    { "user_name": "admin-001", "roles": ["customer", "restaurant_manager"] },
+    { "user_name": "customer-001", "roles": ["customer"] },
+    { "user_name": "manager-001", "roles": ["restaurant_manager"] },
+    { "user_name": "driver-001", "roles": ["driver"] }
+  ],
+
+  "records": {
+    "users": [
+      { "owner_name": "admin-001", "data": {"name": "admin-001", "full_name": "Sofia Martinez", "phone": "+15550203", "delivery_address": "789 Pine Rd"} },
+      { "owner_name": "customer-001", "data": {"name": "customer-001", "full_name": "Maria Lopez", "phone": "+15550200", "delivery_address": "123 Main St, Apt 4B"} },
+      { "owner_name": "manager-001", "data": {"name": "manager-001", "full_name": "Roberto Chen", "phone": "+15550201", "delivery_address": ""} },
+      { "owner_name": "driver-001", "data": {"name": "driver-001", "full_name": "Diego Fernandez", "phone": "+15550202", "delivery_address": "456 Oak Ave"} }
+    ]
+  }
+}

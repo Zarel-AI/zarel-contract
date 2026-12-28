@@ -19,7 +19,8 @@
  *
  * What `fail-closed` preserves from the shipped rules evaluator, exactly:
  *  - **strict resolution** — an absent field is an error, not `null` (the adapter enforces this)
- *  - **numeric coercion that throws** — `'abc' > 0` is a rule error, not `false`
+ *  - **numeric coercion that throws** — `'abc' > 0` is a rule error, not `false`, and so is a text that only starts with a number
+ *  - **temporal operands by when they are** — two stored dates, date-times or times are compared as milliseconds, never as text or numbers
  *  - **division by zero throws** rather than yielding `null`
  *  - **loose equality for non-null operands** (`==`, not `===`), so transition rules comparing a
  *    numeric string to a number are unaffected
@@ -33,7 +34,7 @@
  * them — and are retained only for the function's totality.
  */
 
-import { ValidationError } from '@zarel-ai/core';
+import { STRICT_DATETIME_RE, STRICT_DATE_RE, ValidationError, timeToMs } from '@zarel-ai/core';
 import type { BinaryOperator } from './expression-ast.js';
 import { magnitudeApplies, applyMagnitude } from './coded-magnitude.js';
 import type { CodedMagnitude } from './ports.js';
@@ -50,10 +51,33 @@ export type EvaluationMode = 'fail-closed' | 'engine';
 export function toNumber(value: unknown, label: string): number {
     if (typeof value === 'number') return value;
     if (typeof value === 'string') {
-        const n = parseFloat(value);
+        // The whole text or nothing: a number read off the start of `2026-12-21` is its year.
+        const n = value.trim() === '' ? Number.NaN : Number(value);
         if (!Number.isNaN(n)) return n;
     }
     throw new ValidationError([`Cannot convert ${label} (${kindOf(value)}) to number`]);
+}
+
+/** A stored temporal value as the milliseconds it is ordered by: an instant for a date or a date-time, the time of day for a time. */
+function temporalOf(value: unknown): { readonly kind: 'instant' | 'time-of-day'; readonly ms: number } | null {
+    if (typeof value !== 'string') return null;
+    const time = timeToMs(value);
+    if (time !== null) return { kind: 'time-of-day', ms: time };
+    // A stored date-time states its offset, and its zone's name after it says nothing more of when it is. One with no offset names no instant.
+    const zoned = STRICT_DATETIME_RE.exec(value);
+    if (zoned === null ? !STRICT_DATE_RE.test(value) : zoned[8] === undefined) return null;
+    const ms = Date.parse(value.split('[', 1)[0] ?? '');
+    return Number.isNaN(ms) ? null : { kind: 'instant', ms };
+}
+
+/**
+ * Two temporal operands of one kind, as the numbers they are compared by. A rule site hands a record's values over as they are stored, so
+ * its dates arrive as text; publish has already held the two to one type. `null` when the operands are not such a pair.
+ */
+function temporalPair(left: unknown, right: unknown): readonly [number, number] | null {
+    const l = temporalOf(left);
+    const r = l === null ? null : temporalOf(right);
+    return l === null || r === null || l.kind !== r.kind ? null : [l.ms, r.ms];
 }
 
 /** What `toNumber`'s refusal says of an operand: its kind, which carries none of its value. */
@@ -113,6 +137,9 @@ export const strictlyEqual = (a: unknown, b: unknown): boolean => a === b;
 /** `fail-closed`'s equality of two scalars: loose, so a numeric string equals its number. */
 export const looselyEqual = (a: unknown, b: unknown): boolean => a == b;
 
+/** What two dates can be asked: which comes first, whether they are one, and how long lies between them. */
+const TEMPORAL_OPERATORS: ReadonlySet<BinaryOperator> = new Set<BinaryOperator>(['<', '<=', '>', '>=', '==', '!=', '-']);
+
 /**
  * The fail-closed binary operator semantics, over already-evaluated operands.
  *
@@ -135,6 +162,8 @@ export function failClosedBinary(
     // that condition, which is exactly how a fail-open got in.
     const coded = magnitudeApplies(codedMagnitude, left, right);
     if (coded) return applyMagnitude(coded, op, left, right);
+    const temporal = TEMPORAL_OPERATORS.has(op) ? temporalPair(left, right) : null;
+    if (temporal) return failClosedBinary(op, temporal[0], temporal[1], null);
     switch (op) {
     case '+': return toNumber(left, 'left') + toNumber(right, 'right');
     case '-': return toNumber(left, 'left') - toNumber(right, 'right');

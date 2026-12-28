@@ -103,6 +103,22 @@ adds nothing, and the publish warns (`alias_duplicates_label`); one that is anot
 or alias tells the model one word means two entities, and the publish warns too
 (`alias_names_another_entity`).
 
+**What a generic record verb is for is `operations.<verb>.description`**, in the same sibling and per locale — the one sentence
+the verb's MCP tool and the conversation prompt carry for it. Say there when to use it, when not to, and what to read first:
+
+```yaml
+# appointments.i18n.en.yaml
+entities:
+  appointments:
+    operations:
+      create:
+        description: Book an appointment once the service, the professional, the day and the time are known; read the professional's free times first.
+```
+
+The verbs are `create`, `read`, `list`, `update`, `delete` and `availability`; each is optional, and a verb with none keeps the tool's
+generic sentence. A verb an action governs (an action whose `entity` and `type` name it) has the ACTION's `description` instead, and the
+publish refuses a text beside it, naming the action. A rule of conduct for the model is `treatment.instructions`, never an operation's text.
+
 ## Naming rules
 
 - All `name` fields are lowercase slugs: `^[a-z][a-z0-9_]*$` (entity/field/role/flow/etc.).
@@ -126,8 +142,13 @@ or alias tells the model one word means two entities, and the publish warns too
 
 ## Entities & fields
 
-Every entity needs `name` and `fields`. Optional: `semantic_triggers`,
-`tool_hints`, `checks`, `default_sort` — the order a list comes back in when
+**Declare `users` in every contract**: the platform gives every person a `users` record, and a publish that omits the entity is refused
+(`cannot be removed while live rows still reference it`). Declare the identity fields the people need and nothing else:
+`name` (required, `unique`), and `full_name`, `email` (`unique`, `format: email`, `personal: false` when it is the sign-in identifier). A record points at a person with
+`references: users`. `users` is born with no data subject and **cannot declare `data_subject: true`**: the subject of personal data is another entity (a `clients` or `suppliers` one) that
+holds the personal fields.
+
+Every entity needs `name` and `fields`. Optional: `checks`, `default_sort` — the order a list comes back in when
 its caller names none, as `[{field, dir: asc|desc}]`, first entry deciding first.
 Each `field` must be a stored, non-JSON field of the entity, or `created_at` /
 `updated_at`.
@@ -153,6 +174,10 @@ Field `type` is one of:
     **calendar** span (ISO-8601 `P1M`/`P2W`, **no** time part, non-uniform — authored directly, no
     bounds, only structural `==`). Rule of thumb: `datetime + period` keeps the **wall-clock** across
     DST ("same time next month"); `datetime + duration` moves the exact **instant** ("N ms later").
+  - **Joined to a text with `+`, a `date`/`time`/`datetime` reads as the text its field stores** (`'Due ' + due_on` →
+    `Due 2026-12-10`; a `time` is `09:00:00`), decided by its type; a `duration` joins as its millisecond number, a
+    `period` as `P1M`. A `datetime` joined to a text must be a field or literal, and a `? :` whose branches differ in
+    type (one temporal) cannot be joined — both are publish errors.
   - There is **no interval/range/timeslot type** — compose one from scalars (two `time`s, or
     `datetime` + `duration`, etc.). Full algebra: `docs/contract-reference/yaml_contract_reference.md` §4.6.
   - **Temporal functions (NG-002)** in `compute`/`checks` expressions: clock `now()`→`datetime`,
@@ -162,7 +187,11 @@ Field `type` is one of:
     casts/ctors `date(dt)`|`date(y,m,d)`, `time(dt)`|`time(h,m,s[,ms])`, `datetime(date,time)`,
     `period(y,m,w,d)`, `duration(d,h,m,s)`; plus `abs/ceil/floor/round/min/max` (dimension-preserving).
     A wall-clock extractor over a `datetime` needs a **field / literal / `now()`** operand (not a
-    computed datetime). Unknown or ill-typed calls are publish errors. Full catalog: §4.7.
+    computed datetime). `today()`, `datetime(date,time)` and `hour(now())` read the contract's root `timezone:`, and publish
+    refuses them without it. Unknown or ill-typed calls are publish errors. Full catalog: §4.7.
+- **`as_of`** is the day a computed field is read for, a `date` the engine supplies, because `now()` and `today()` are refused in one:
+  the slot's date in an event rule that follows a `schedule`, today anywhere else, in the root `timezone:`, which it requires. A field
+  that reads it (`last_day < as_of`, `due_day == day(as_of)`) has one value per day, so it is `strategy: read` with `cache: false`.
 - Computed fields: `compute: { expression, strategy: write|read, cache: true|false }`. A computed
   field must not be `required`, and computed expressions must not form cycles across entities. A
   `strategy: write` field reads only its own record: to read another record, declare it `read`. A
@@ -195,6 +224,9 @@ entities:
         type: enum
         options: [low, high]
         default: low
+      - name: is_high_priority
+        type: boolean
+        compute: { expression: "priority == 'high'", strategy: read, cache: false }
 ```
 
 ### Field value constraints
@@ -235,7 +267,11 @@ details?: [{ label, expression }] }`. The `expression` uses the computed-field g
 navigation, forward `coll.count()` aggregation over a `reference[]` field, comparisons, `and` /
 `or`), plus `persisted.<field>` — the value BEFORE this write — on any check that is not
 `create`-only, and `actor.user_name` / `actor.tenant_name` — who makes the write, `null` for a writer
-with no identity, so a rule held to the writer says `actor.user_name == null or …`. **Never a reverse aggregation** (`entity@backRef.count()`) in a check or in a composed
+with no identity, so a rule held to the writer says `actor.user_name == null or …`. `actor.user_name` is the platform's opaque reference to
+a person, never what a field of `users` holds: to ask "is this record mine", declare a computed boolean over the reference,
+`is_mine: { compute: { expression: "employee == actor", strategy: read, cache: false } }`, and read it in the check (`is_mine != true` refuses
+a request for somebody else, `is_mine != false` a decision on one's own) and in a grant's `when`. An amount of `currency` compares with
+money only, so "is it zero" is `price <= price * 0`. **Never a reverse aggregation** (`entity@backRef.count()`) in a check or in a composed
 computed expression — publish refuses it, because only a computed field whose WHOLE expression it is
 can read another entity's rows. Declare it as that computed field (`clients.app_count:
 apps@client.count()`) and read the field (`client.app_count >= 5`). That field is one SQL aggregate,
@@ -256,6 +292,10 @@ scalar `reference` (never computed, never `reference[]`, never `personal`), and 
 links; publish refuses a longer path, naming the limit. It is still one SQL aggregate, the same
 placement rules apply (a read-computed field, never a check), and the filter and a lookup's
 `<reference>.` root work as with one link.
+
+**An aggregate of no rows is empty, not zero** — by the language's design: `count` of none is `0`, but `sum`, `min` and `max` of none
+are `null`, so `total > limit` is not true over no rows and a check on it does not fire. Write the empty case where it matters:
+`rows.count() == 0 or rows.sum(amount) <= limit`.
 
 **TRIGGER POLARITY — the single most important thing to get right.** A check's `expression`
 describes the situation you are guarding AGAINST, and the `effect` fires when it is **TRUE**. Write
@@ -279,11 +319,12 @@ must hold") now fires on exactly the writes it used to allow.
   `409 confirmation_required` with a prompt and a consent token; re-sending the identical write with the token
   commits it. Every actor who reached the check is asked (the grants have already decided who may write); to spare a
   role or a state, say so in the check's `expression` (`... and not actor.has_role('system')`). With nobody present to
-  ask (an unattended run, an API key) the write is refused, never held.
+  ask (an unattended run, an API key) the write is refused, never held. Beside a fired `others` on the same write it asks nothing more:
+  the write is held, and the signature carries it out.
 - **`approved_by: others`** — other people decide. The write is HELD for an approval request whoever acts, a present person
   included, who never counts among the signers. Who may sign is a role granted `approve` on the entity, whose `checks` selector names the check (or whose `transitions` selector names the transition, for an explicit transition request). `approvers: N` (≥ 1, default 1, only with `others`)
   needs N DISTINCT deciders, one rejection rejects, the originator never counts; `approval_timeout_seconds` and
-  `approval_reminder_seconds` (≥ 300, shorter than the deadline) bound the request.
+  `approval_reminder_seconds` (≥ 300, shorter than the deadline) bound the request. Absent, the hold stands seven days; at most 30 days (`approval_timeout_seconds: 172800` for two days).
 
 `approvers`, `approval_timeout_seconds` and `approval_reminder_seconds` beside any other `approved_by` are refused. The retired keys
 `confirmation`, `approval`, `effect`, `confirm_roles`, `timeout_seconds` and `remind_every_seconds` are refused, naming their successor.
@@ -367,12 +408,22 @@ position a schema can only describe the *shape* of a key, never the closed set o
 permitted values. A role may therefore be named anything, including `role`, `on`,
 `grants` or `actions`, with no escaping.
 
+**The tenant's owner holds the role `admin`, which no contract declares, and it holds only what the contract grants it.** Always write an `admin` entry:
+`use` with `scope: [contract, runtime]` on every `llm/services/<name>` (the Dashboard's assistant is the contract plane's), and `create`, `read` and `list` with
+`fields: { kind: all }` on every entity of the contract. A restore of sample data creates each row as the importer, and a value the importer's grant does not let it create is
+dropped from the row, with only "The item was refused." to say so. The owner's own person is `users` id 1, so sample people start at 2, and a row that
+references another of its entity (a person's `manager`) comes after it.
+
+**A field computed from records the role cannot read whole is granted by name.** A `read` or `list` of `{ kind: all }` over such a field (a count of other
+people's registrations, the sum of lines not shown yet) is refused at publish: list the fields instead, with it if the role should see it, without it if not.
+When the role should see it only from some state on, leave it out and grant a computed field that is `null` until then (`was_sent ? total : null`).
+
 ### On-paths
 
 **Config sections** — gate editing the contract itself. Actions `read` / `update`.
 
 <!-- BEGIN GENERATED: authorization-spec-sections -->
-`metadata`, `entities`, `roles`, `actions`, `schemas`, `capabilities`, `flows`, `constraints`, `events`, `schedules`, `llm`, `embeddings`, `payments`, `treatment`, `channels`, `channels/credentials`, `api_keys`, `mcp_servers`, `quotas`, `timezone`, `identity`, `labels`, `authorization`
+`metadata`, `entities`, `roles`, `actions`, `schemas`, `capabilities`, `flows`, `constraints`, `events`, `schedules`, `llm`, `embeddings`, `payments`, `treatment`, `channels`, `channels/keys`, `mcp_servers`, `quotas`, `timezone`, `identity`, `identity/keys`, `labels`, `authorization`
 <!-- END GENERATED: authorization-spec-sections -->
 
 Use declared tenant roles only on config on-paths — no pseudo-roles.
@@ -380,27 +431,49 @@ Use declared tenant roles only on config on-paths — no pseudo-roles.
 **Operational roots** — gate operating the running app:
 
 - `records/<entity>` — actions `create`, `read`, `update`, `delete`, `list`,
-  `assign_owner`, `availability` (free intervals only; needs an exclusion declaring `within`; never `owner`) (a `read` grant implicitly grants `list`). Every statement is a map and writes each qualifier the action takes: `fields: { kind: all }` or `fields: { kind: only, only: [{ field: <name> }, …] }`
+  `assign_owner`, `erase` (the `data_subject` entity only: erases a data subject; no qualifier; never `owner` or `public`), `availability` (free intervals only; needs an exclusion declaring `within`; never `owner`; it is also the assistant's tool
+  `availability_<entity>`, so grant it to every role that books in a conversation). `read` opens one record by its id and `list` the collection: a role that does both holds both. Every statement is a map and writes each qualifier the action takes: `fields: { kind: all }` or `fields: { kind: only, only: [{ field: <name> }, …] }`
   (`assign_owner` names no field; `approve` has no `fields`: it writes `transitions` and `checks` selectors, both required). `owner` scopes to
   records the actor owns. `assign_owner` lets a role create records of that entity
   owned by someone else (an invitation shell); without it a create's owner is the actor.
-- `flows/instances/<flow>` — actions `trigger`, `resume`, `inspect`.
+- `flows/instances/<flow>` — actions `trigger`, `resume`, `inspect` (a caller's own runs), and `read`, `answer`
+  (the runs other people started; see the runtime resources below).
 - `llm/services/<service>` — action `use`, optionally scoped
   `scope: [contract, runtime]` (a bare `use` means `[runtime]`).
-- `system` — tenant-wide capabilities: `view_traces`, `view_flows`,
-  `manage_credentials`, `manage_role_assignments`, `manage_webhooks`,
-  `manage_plugins`, `manage_mcp_server`, `edit_persona`, `manage_ip_allowlist`,
-  `manage_credit_topups`, `manage_sso`, `verify_channel_binding`,
-  `assign_record_owner` (the tenant-wide form of `assign_owner`: create a record
-  of any entity owned by someone else — what restoring or seeding needs),
-  `import_tenant_data` (import a tenant snapshot at all), `read_checkpoints` (the
-  chains' signed heads, never an event) and `read_coverage` (how many recorded
-  writes a chain attests), and `answer_flow_callbacks` (answer a flow callback
-  of a run the caller did not start — the grant of the API key an external system
-  answers an `event_request` with; it reads nothing, which `view_flows` does).
-  `assign_record_owner`, `import_tenant_data` and `answer_flow_callbacks` are
-  never a pseudo-role's; granting `read_checkpoints` or `read_coverage` to
+**Runtime resources** — what the runtime keeps, each a path with its own verbs. A grant names the path and a
+standard verb; a path or a verb outside this table is refused:
+
+| `on` | Verbs | What they admit |
+| --- | --- | --- |
+| `audit/traces` | `read` | every trace, its events and its evidence bundle, refused writes included |
+| `audit/refusals` | `update` | mark a refused write as a case every later proposal of the contract is run against |
+| `audit/checkpoints` | `read` | the chains' signed heads, never an event |
+| `audit/coverage` | `read` | how many recorded writes a chain attests |
+| `flows/instances` | `read`, `answer` | every flow's runs: read them, or answer a callback of a run the caller did not start |
+| `flows/instances/<flow>` | `read`, `answer` | the same, for that flow's runs alone |
+| `schedules/firings` | `read` | each schedule's firings, what they ran and its next slots |
+| `roles/assignments` | `update` | grant, change and revoke a person's role |
+| `credentials/<kind>` | `read`, `update` | a credential of that kind: `llm_service`, `embedding_service`, `mcp_server`, `payment_service`, `identity_upstream`, `channel` |
+| `identity/codes` | `create` | issue the code that sets another person's password |
+| `events/subscriptions` | `update` | create, change and remove a webhook subscription |
+| `channels/bindings` | `verify` | attest that a channel account is the person it is bound to |
+| `channels/directives` | `read` | the channel egress outbox, metadata only |
+| `payments/issues` | `read` | what payments left unsettled |
+| `payments/transactions` | `retry` | run a refused payment outcome again |
+| `records` | `assign_owner` | the tenant-wide form of `assign_owner`: create a record of any entity owned by someone else (a restore, a seed) |
+| `system` | `import_tenant_data`, `promote_contract` | the tenant as a whole: import a snapshot of its data; ask for the attested contract of a tenant that granted this one a copy |
+
+- Each node is matched on its own: `flows/instances/refund_flow` reaches that flow's runs and no other flow's, and
+  implies nothing on `flows/instances`. Grant the narrowest node the role needs.
+- `update` on `credentials/llm_service` and `credentials/embedding_service` writes `providers`:
+  `{ kind: all }` or `{ kind: only, only: [anthropic] }`. No other runtime verb takes a qualifier: write `{}`.
+- Never a pseudo-role's: `update` on `audit/refusals`, `answer`, `create` on `identity/codes`, `verify`,
+  `assign_owner` on `records`, `import_tenant_data`. Granting `read` on `audit/checkpoints` or `audit/coverage` to
   `public` is how a tenant publishes evidence a third party checks with no account.
+- `answer` on a flow's runs is the grant of the API key an external system answers an `event_request` with; it
+  reads nothing, which `read` does.
+- `on: system` takes only its two verbs. `view_traces`, `manage_credentials` and the other actions it once held
+  are refused, naming the path and verb that replaced each.
 
 There is **no `spec` / `runtime` split**: a grant is `(role, on-path)`, and the
 plane is not a structural axis.
@@ -413,8 +486,10 @@ authorization:
     grants:
       - on: entities
         actions: [{ read: {} }, { update: {} }]
-      - on: system
-        actions: [{ view_traces: {} }]
+      - on: audit/traces
+        actions: [{ read: {} }]
+      - on: credentials/llm_service
+        actions: [{ read: {} }, { update: { providers: { kind: all } } }]
   - role: agent
     grants:
       - on: records/tickets
@@ -442,6 +517,43 @@ Rules: a role appears at most once; an `on`-path appears at most once within a
 role's grants; an action appears at most once within a grant; `grants` and
 `actions` are non-empty.
 
+### Letting each person read the rows that concern them
+
+A record has ONE owner (`owner_name`), so an `owner` grant serves one person per row. A row that concerns several people (a lease its
+renter and its property's owner both read, an appointment its customer and its professional both read) carries a reference to each of
+them, and each role's grant says which rows it opens with `when`: the name of ONE boolean field of the record, on `read`, `list`, `update`
+and `delete` (and `create`, over the values written). A computed boolean may read `actor`, the person acting, so it has a value per reader:
+
+```yaml
+entities:
+  - name: leases
+    fields:
+      - { name: renter, type: reference, references: users, required: true }
+      - { name: property_owner, type: reference, references: users, required: true }
+      - name: is_my_lease_as_renter
+        type: boolean
+        compute: { expression: renter == actor, strategy: read, cache: false }   # one value per reader: read strategy, never cached
+      - name: is_my_lease_as_owner
+        type: boolean
+        compute: { expression: property_owner == actor, strategy: read, cache: false }
+authorization:
+  - role: renter
+    grants:
+      - on: records/leases
+        actions:
+          - read: { fields: { kind: all }, when: is_my_lease_as_renter }
+          - list: { fields: { kind: all }, when: is_my_lease_as_renter }
+  - role: property_owner
+    grants:
+      - on: records/leases
+        actions:
+          - read: { fields: { kind: all }, when: is_my_lease_as_owner }
+          - list: { fields: { kind: all }, when: is_my_lease_as_owner }
+```
+
+A row the `when` leaves out does not exist for that reader (`404`, and absent from a list). `when` narrows and never widens; `false`, `null`
+or a field that cannot be computed is no match. A transition inside an `update` grant may carry its own `when` besides.
+
 ## State transitions (field-level)
 
 A field of any type may declare `transitions` (a state machine on that field). Each transition:
@@ -452,7 +564,9 @@ A field of any type may declare `transitions` (a state machine on that field). E
   is taken by no named action (see `actions` below).
 
 - The field must have a `default` (the initial state), and the default must appear as a `from` in
-  at least one transition.
+  at least one transition. **A record is born at that state**: a create or an import states no other value for the field (it is
+  dropped from an import by a role that may not create it, and refused from a create), so data that must stand later in the cycle
+  is created at the initial state and taken through its transitions.
 - For `enum` fields, every `from`/`to` must be a declared option.
 - **A transition names no role.** Who takes it is the `update` grants of `authorization:` on
   `records/<entity>`: the transitions live INSIDE the `fields` entry of the state field they move,
@@ -483,11 +597,19 @@ A field of any type may declare `transitions` (a state machine on that field). E
 #   agent `{ field: status, transitions: { kind: only, only: [{ transition: 'submitted->closed' }] } }`
 ```
 
-A transition may carry `requires_reason: true` (forces a non-empty justification). It carries no go-ahead: to pause a state change for a
+A transition may carry `requires_reason: true`: the write must send a non-empty `reason`, or it is refused. The reason is checked
+and then kept only on the approval request the transition raises; it is NOT stored on the record, so a contract that must keep why a
+record was rejected declares a field for it (`decision_reason`) and a check that refuses the transition while it is empty (and, where a record can be
+decided twice, while it equals `persisted.decision_reason`, the words an earlier step left). That field is never called `reason`: an update
+takes `reason` as this argument, so publish refuses an update grant or action that names such a field. It carries no go-ahead: to pause a state change for a
 human, declare a check on the transition, `on: [{ kind: transition, transition: status.submitted->closed }]` with `approved_by: actor` (consent of the person
 taking it) or `others` (held for approvers). Since a headless `system` actor holds no human role, a transition only `system` takes
 must not be asked of a person with `actor` — nothing could ever satisfy it. The prompt is the check's
 i18n `description`.
+
+A check on a transition runs only when the state moves, so it does not protect a field afterwards: whoever may write `payment_reference` while paying may
+rewrite it once paid. Hold it with a check on the field, `on: [{ kind: update, update: [payment_reference] }]` and
+`expression: "persisted.status != 'approved'"`.
 
 A check on a transition confirms a state change; a check on `delete` or `update` confirms the rest (a delete,
 or a condition over values). A guard fires on a CONDITION, never on an action's name — an action
@@ -497,7 +619,7 @@ that writes no field has nothing to guard.
 
 `llm` is the LLM **ENGINE** only: `services` is a non-empty array of LLM services (there
 is no scalar `provider`/`model`, and — per ADR-0133 — no nested `assistant`). Each service:
-`{ name, provider (a slug naming a provider the deployment installed; the validator cannot know which, so ask for the list), model, priority (lower = preferred), temperature?, max_tokens? }` (no root-level `llm.temperature` or `llm.max_tokens`). **API keys are never in the contract** — they come from
+`{ name, provider (a slug naming a provider the deployment installed: `anthropic` and `gemini` ship with the engine), model, priority (lower = preferred), temperature?, max_tokens? }` (no root-level `llm.temperature` or `llm.max_tokens`). **API keys are never in the contract** — they come from
 environment/credentials.
 
 `treatment` is the baseline conversation **TREATMENT** (behavior + presentation), lifted
@@ -735,10 +857,13 @@ platform's (5 attempts, exponential backoff, then dead-lettered), and the key is
 
 ### Rules
 
-Each rule is `{ on, <trigger bindings>, condition?, do: [...] }`. The `on` field discriminates the
+Each rule is `{ on, <trigger bindings>, when?, do: [...] }`. The `on` field discriminates the
 trigger. Every rule needs a **unique** `name` (a dotted-slug identifier, `^[a-z][a-z0-9_]*(\.…)*$`)
-and a non-empty `do` list. `condition` (optional) is a rules-DSL boolean over the record's fields,
-evaluated fail-closed at the sink — when it does not evaluate true, the rule's effects don't fire.
+and a non-empty `do` list. `when` (optional) is the name of ONE boolean field of the rule's `entity`, stored or computed,
+never an expression: declare the logic as a computed field (`strategy: read`, `cache: false`) and name it, as a grant's `when` does.
+The rule takes the record only when the field is `true`. The field may not read `actor`, since a rule has no reader, and on `record.deleted` it reads the deleted record alone. To react to a
+change, use `state.transitioned` or `fields:`: a rule reads the record as it is, never the value it held before. Only a
+`system.event` rule takes a `condition`, an expression over its payload; `approval.*` rules take neither.
 
 The triggers (`on` values), each with its own binding fields (`record.due` and `system.event` are under *The rest of the language*):
 
@@ -751,7 +876,7 @@ The triggers (`on` values), each with its own binding fields (`record.due` and `
 - `approval.requested` — `{ entity, field, from?, to? }` OR `{ entity, verb }` (exactly one of
   `field` and `verb`): an approval became pending (an approval request was raised, on any door).
   `field` reaches requests for a transition on that state field; `verb` (`create` | `update` |
-  `delete`) reaches writes a headless flow held for a human. No `condition`; webhook effects only.
+  `delete`) reaches writes a headless flow held for a human. No `when`; webhook effects only.
   A `field` rule's `payload.include` may name only `approval_request_id`, `id`, `entity`, `field`,
   `from`, `to`, `required_roles`, `link` (the dashboard page of that request — not a
   credential), `reminder` (`n` on a re-announcement, absent on the raise). A `verb` rule's may name
@@ -810,7 +935,7 @@ events:
       field: status
       from: open
       to: closed
-      condition: "priority == 'high'"
+      when: is_high_priority          # a boolean field of `tickets`, computed: priority == 'high'
       do:
         - type: webhook
           emit: ticket.closed
@@ -845,37 +970,47 @@ authority it has.
 `{{variable}}` markers), `variables` (a list of `{ name, example? }`, one for each marker) and an optional `category`. The text in another
 locale is a `channel_template` element of the locale sidecar, with the same variables. The fields a template must or may carry beyond these are
 its transport's, and publish refuses a template that omits or adds one; `node scripts/validate.mjs` refuses them first, against the descriptors of the transports the engine installs.
-`channels/credentials` is a separate authorizable section from `channels`: a grant on one confers nothing on the other.
+`channels/keys` is a separate authorizable section from `channels`: a grant on one confers nothing on the other.
 
 ```yaml
 channels:
   - name: whatsapp
-    transport: whatsapp
+    transport: whatsapp-cloud            # one the engine installs, below
     audience: human
     modality: asynchronous
     templates:
       - id: appointment-reminder
         version: 1
+        category: utility                # whatsapp-cloud requires one: utility | marketing | authentication
         body: "Hi {{name}}, your appointment is at {{starts_at}}."
         variables: [{ name: name }, { name: starts_at }]
 ```
+
+The engine installs `smtp` (only delivers codes and notices: **a channel cannot name it**), `smtp-relay` (reaches an `email`-format address), `whatsapp-cloud` (reaches a `phone`-format address) and `telegram-bot` (reaches
+no one by an address: a party must have written first), and the built-in `web-session` and `principal-direct`, which answer in the response and send nothing.
+A `message` effect needs `smtp-relay`, `whatsapp-cloud` or `telegram-bot`, and a `to` of the kind it reaches; `node scripts/validate.mjs` refuses the rest, and WARNS of a transport it does not know, since
+only the installation can say whether it has it.
 
 ### Schedules and the other events
 
 `schedules[]` are named cadences: `{ name, cron, timezone? }`. `cron` has **five** fields (minute, hour, day-of-month, month,
 day-of-week; each `*`, a number, `a-b`, `a,b` or a step `*/n`), with no seconds, no `@` macros and no names. `timezone` is an IANA zone,
 absent meaning the contract's root `timezone:`; with neither the document is refused. A cron that never fires, or whose slots come
-within five minutes of each other, is refused. A schedule does nothing by itself: a rule reacts to it with
-`on: system.event`, `event: schedule.fired`, `schedule: <name>` (its `{{event.<key>}}` payload keys are `schedule`, `slot`, `slot_local`, `timezone`,
-`missed`).
+within five minutes of each other, is refused. Label each in the sidecars, under `schedules.<name>` (`label`, `description`). A schedule does nothing by itself: a rule reacts to it with
+`on: system.event`, `event: schedule.fired`, `schedule: <name>` (its `{{event.<key>}}` payload keys are `schedule`, `slot`, `slot_local`, `slot_date`,
+`slot_day`, `timezone`, `missed`), once per slot, or with `on: record.due`, `entity`, `schedule: <name>`, once per slot for each record.
 
 The triggers (`on:`) the Events section lists as bindings are not all: besides them,
 
 - **`record.due`** — `{ entity, field, offset }` fires once per record at a time relative to one of its fields: `offset` is a **signed**
-  fixed-length ISO-8601 span (`-PT24H` is 24 hours before, `PT1H` or `+P1D` after, `PT0S` none; a month or a year has no fixed length),
+  fixed-length ISO-8601 span (`-PT24H` is 24 hours before, `PT1H` or `+P1D` after; it must last longer than nothing, so `PT0S` is refused — `PT1S` is the nearest to the moment itself; a month or a year has no fixed length),
   and `field` a stored `datetime` or `date` (a `date` is due from its UTC midnight), never a `personal` or a read-strategy computed one. A
-  write that moves the field re-arms the rule; a moment already past when it is armed does not fire. A `flow` effect on it must declare
-  `as_role`, since a due moment has no actor.
+  write that moves the field re-arms the rule; a moment already past when it is armed does not fire.
+  **`{ entity, schedule }`** in place of `field` and `offset` fires at every slot of that declared schedule, once for each live record its
+  `when` is true on, judged for the slot's date (`as_of`). Use it for whatever repeats over records (the rent of every active lease, a weekly nudge on every open ticket): never a
+  flow that lists records and loops, nor a record that arms the next one. `when: is_rent_due`, a
+  computed field `status == 'active' and due_day == day(as_of)`; the payloads read the slot beside the record: `payload: { due_date: "{{event.slot_date}}" }`. Each record is owed its
+  effects once per slot, and one that fails holds no other back. A `flow` effect on either must declare `as_role`, since a time has no actor.
 - **`system.event`** — `{ event }`, one of the platform's events, whose whole set is `events.rules[].event` in
   [`references/vocabularies.md`](references/vocabularies.md). `flow.completed` and `flow.failed` also take `flow`, and `schedule.fired` takes
   `schedule`. A `flow` effect on a `system.event` rule must declare `as_role`, as a slot has no actor.
@@ -893,11 +1028,11 @@ events:
       entity: appointments
       field: starts_at
       offset: -PT24H
-      condition: "status == 'booked'"
+      when: is_booked                    # a boolean field of `appointments`
       do:
         - type: message
           as_role: notifier              # a role declared with assumable: true that holds `use` on channels/whatsapp
-          to: client.phone               # owner | role:<name> | <reference field>.<personal field with a phone/email format>
+          to: client.phone               # owner | role:<name> | <reference field>.<personal field whose `format` the channel's transport reaches>
           channel: whatsapp              # a declared channel on an adapter transport
           template: appointment-reminder # a template that channel declares
           variables:                     # one entry per variable the template declares, and no other
@@ -911,7 +1046,6 @@ events:
 ### Entities and fields: the rest of what they declare
 
 - `display_field` (on an entity, and on a `reference` field): the field a reference is labelled by; never a `personal` one.
-- `tool_hints: { when_to_use, when_not_to_use, prerequisites }` — guidance the LLM reads about the entity's tools, each a sentence.
 - `constraints.unique_where: '<condition>'` beside `unique: true` — a record claims its value only while the condition holds for it, so a
   cancelled booking frees its slot: `constraints: { unique: true, unique_where: 'status != "cancelled"' }`.
 - `options_from: <entity>.fields` — an `enum` / `enum[]` field whose options are the NAMES of an entity's fields, derived at publish, in place of
@@ -919,7 +1053,7 @@ events:
 - **Personal data.** A field declared `personal: true` is sealed under the key of its data subject. One entity declares `data_subject: true`
   (at most one); an entity whose records hold a subject's data names the `required` `reference` field to it as `subject_field`. A
   `personal` field may only live on the subject entity or on one with a `subject_field`, and never carries `unique`, a `reference`, a state
-  machine, a sort or a `display_field`. Erasing a subject is the system action `erase_subject`.
+  machine, a sort or a `display_field`. Erasing a subject is `erase` on the subject entity's `records/<entity>`, never an `owner` or `public` grant.
 
 ```yaml
 entities:
@@ -947,9 +1081,17 @@ default 60) how long a checkout stays payable. A payment is **a state transition
   of the record, or `<entity>@<reference field>`), `quantity` a `number` and `unit_amount` a `currency`. `outcomes` maps `succeeded`, `failed` and `expired` to a state.
 - `operation: payments.refund` — `with: { service, amount }` where `amount` is a block `{ kind: full }`, `{ kind: from, from: <currency field> }` or
   `{ kind: lines, lines: {…} }`; `outcomes` maps `refunded`, `partially_refunded` and `failed`. It needs a `check` with `approved_by: actor` (or `others`) on its transition.
+- `operation: payments.subscribe` — on a `recurring` service, `with: { service, item, amount, interval, payer }`: `item` a `reference` field (the plan),
+  `amount` a `currency` field charged each `interval` (an ISO 8601 period of one unit, e.g. `P1M`). `outcomes` maps `activated`, `failed` and `expired`, and what is reported while it
+  lives: `renewed`, `past_due` and `canceled`, which lead the record from whichever state it is in by then.
+- `operation: payments.change` — `with: { service, item, amount, quantity, effective }`, `effective` being `immediately` or `period_end` and `quantity`
+  `{ kind: current }` (the default) or `{ kind: from, from: <number field> }`; `outcomes` maps `changed` and `failed`.
+- `operation: payments.cancel` — `with: { service, effective }`; `outcomes` maps `canceled` and `failed`. A change and a cancellation act on the record's one live
+  subscription of the service, need a check asking a person as a refund does, and their `failed` returns to the state they were opened from. A `set` may read `subscription.<field>`.
 
-The transitions out of the waiting state (one per outcome) and the grants of the role `payments` are **derived: write neither**. A checkout also needs a
-confirmed refund transition out of the state it enters. Amounts are always `currency` fields, never literals.
+The transitions the outcomes lead through and the grants of the role `payments` are **derived: write neither**. A checkout also needs a
+confirmed refund transition out of the state it enters. A state an outcome leads to is entered by payments alone, so a record that
+gets there both ways has a state for each: `paid` beside `confirmed` for a free one, `payment_failed` beside `accepted`. Amounts are always `currency` fields, never literals.
 
 ```yaml
 payments:
@@ -1025,15 +1167,17 @@ identity:
     - { name: partner, kind: oidc, issuer: https://login.partner.example }
 ```
 
-### Grants: `conditions`, `locales` and the system actions
+### Grants: `locales`, `providers` and the runtime verbs
 
-On a grant, the qualifier `locales` (`{ kind: all }` or `{ kind: only, only: [es] }`) says which locale sidecars a `labels` `update` may write, and `conditions` is a
-map of keys from a closed vocabulary (today `llm_providers` and `embedding_providers`) that only a `system` grant takes: a records grant refuses it, and so does any key
-the root does not admit. The `system` actions beyond `view_traces`, `view_flows`, `manage_credentials` and `manage_role_assignments` are each a gate on one runtime surface: `erase_subject`
-(destroys a data subject's key, which nothing undoes), `promote_contract` (asks for the attested contract of a tenant that granted this one a copy, to publish it here),
-`issue_credential_codes` (sets another person's password), `retry_payment_outcome` (runs a refused payment outcome again), `answer_flow_callbacks` (answers an
-`event_request`'s callback, and reads none), `view_payment_issues` and
-`view_channel_directives` (read the payment issues and the channel egress outbox). `sync`, unlike them, is an action of a `records/<entity>` grant: the integration that
+On a grant, the qualifier `locales` (`{ kind: all }` or `{ kind: only, only: [es] }`) says which locale sidecars a `labels` `update` may write, and `providers`
+(the same selector) which providers an `update` on `credentials/llm_service` or `credentials/embedding_service` may write a credential for; no other grant takes either.
+Each runtime verb is a gate on one runtime surface: `erase` on the data subject entity's `records/<entity>`
+(destroys a data subject's key, which nothing undoes), `promote_contract` on `system` (asks for the attested contract of a tenant that granted this one a copy, to publish it here),
+`create` on `identity/codes` (sets another person's password), `retry` on `payments/transactions` (runs a refused payment outcome again), `answer` on a flow's runs (answers an
+`event_request`'s callback, and reads none), `update` on `audit/refusals` (marks a refused write as a case of the contract's later changes), `read` on `payments/issues` and on
+`channels/directives` (the payment issues and the channel egress outbox) and `read` on `schedules/firings` (each schedule on the runtime plane:
+its cron and zone, the rules that react to it with the flows, webhooks and messages they name, its latest firings with what each ran, and its next slots; it needs no
+`read` of the `schedules` or `events` sections, which gate the contract plane). `sync` is an action of a `records/<entity>` grant: the integration that
 writes a synced entity (`records: { writer: sync, … }`) holds it. The full list is `authorization[].grants[].actions[].<key>` in [`references/vocabularies.md`](references/vocabularies.md).
 
 ### Conversation: `messages` ceilings, `embedding_service` and `rails`
@@ -1070,26 +1214,21 @@ warnings still exits `0` and deploys — but addressing them yields a cleaner co
 
 Always run the validator on any contract you author or modify before handing it back.
 
-### What the validator cannot know — find it before you publish
+### What the validator cannot know — and what you write meanwhile
 
-The validator reads one document. Five things belong to the deployment you publish to, and a contract
-that validates can still be refused for them, one refusal per `contract spec apply` attempt:
+Never ask a question and never leave a placeholder in the document: decide, and say the decision in one sentence beside the YAML. Four things belong to the
+deployment you publish to, and a contract that validates can still be refused for them:
 
-- **`metadata.name` is the target tenant.** A tenant-bound contract names the tenant it is applied to and
-  publish refuses any other; ask which tenant (omit `metadata.name` only for a fragment or template).
-- **The `payments` role, and the entities the payments capability adds (`payment_transactions`, …), are
-  contributed by the platform.** Never declare them: the validator refuses a document that does, and
-  grants to the `payments` role are written against a role you do not declare.
-- **A channel template's `category` is a value its channel's transport accepts, and only a transport that takes one accepts one.** The language names no value: a publish refuses a missing required category, a value the transport does not accept (naming the accepted ones) and a category on a transport that takes none. Ask which transport's templates you are writing.
-- **A `payments.services[].provider`, `llm.services[].provider` and `embeddings.services[].provider` name a provider the deployment has installed.** The validator cannot
-  know which: a development stack installs `fake`; production installs the real providers its operator lists.
-  Ask for the list rather than inventing an id. Each service also states the `currency` it charges, and a
-  field it charges holds that currency (`constraints.currency_codes`).
-- **The transition out of `awaiting_payment` is judged offline** (a check asking a person and a `refund` where the payments
-  model requires them), so the validator already tells you; the provider and the tenant above are what it
-  does not.
-- **The i18n siblings (`<name>.i18n.<locale>.yaml`) are not standalone contracts.** The validator refuses
-  one given on its own; it reads the base contract only.
+- **`metadata.name` is the target tenant.** Omit it (a template or a fragment names none); a contract written for one tenant is told which.
+- **The `payments` role, and the entities the payments capability adds (`payment_transactions`, …), are contributed by the platform.** Never declare them.
+- **A provider is one the deployment installed.** The engine ships `anthropic` and `gemini`: write `llm.services` as `primary` (`anthropic`, `claude-sonnet-5-5`, priority 10) and
+  `backup` (`gemini`, `gemini-3.5-flash-lite`, priority 20), `embeddings.services` as `primary` (`gemini`, `gemini-embedding-001`), and a `treatment.topic_scope` of
+  `strategy: embedding_similarity` with a `description` of what the assistant is for and an `off_topic_instruction`, so a contract with a conversation is never left with `fake`, one `default` service or no topic gate. A payments
+  `services[].provider` is the one the request names; a development stack installs `fake`.
+- **A transport is one the installation has.** The validator knows the engine's (see *Channels*) and warns of any other.
+
+`timezone` is the request's place if it names one, otherwise `UTC`: state which in the sentence beside the YAML. A channel template's `category` is one its transport accepts and only a transport that takes one accepts one:
+the validator judges both against the engine's transports. **The i18n siblings (`<name>.i18n.<locale>.yaml`) are not standalone contracts**: the validator refuses one given on its own.
 
 A field's `default` is judged as a value of its type: `default: cincuenta` on a `currency` field is refused,
 and a currency default is `{ amount, currency_code }` with an ISO 4217 code the field's `currency_codes` lists.
@@ -1099,7 +1238,7 @@ and a currency default is `{ amount, currency_code }` with an ISO 4217 code the 
 
 ## Authoring checklist
 
-1. The schema requires no section, but every granted role must be declared in the same document; use `metadata.name` for a tenant-bound contract (omit for fragments/templates).
+1. The schema requires no section, but every granted role must be declared in the same document (`admin` is the owner's, never declared, and always has its grants: see *Authorization*); omit `metadata.name`; declare `users`.
 2. All `name`s follow `^[a-z][a-z0-9_]*$` (entity names ≥ 2 chars, non-reserved).
 3. `enum` fields have `options`; `reference`/`reference[]` fields have a valid `references`; `currency` fields set `config.default_currency`.
 4. No inline `label`/`description` on structural nodes (they belong in the i18n sibling).
@@ -1110,6 +1249,6 @@ and a currency default is `{ amount, currency_code }` with an ISO 4217 code the 
 9. Names embedded in `records/<entity>` / `flows/instances/<flow>` on-paths reference defined entities/flows; config-section on-paths use declared roles only.
 10. `actions[].entity` references a defined name, and every name in an action's `effects.triggers` is emitted by a webhook in `events.rules` (`trigger-no-rule-emits`).
 11. Capability `schema_ref`s exist in `schemas`; flow steps reference defined capabilities and form a cycle-free DAG; conversational triggers set `intent`.
-12. Every `events.rules[]`, `constraints[]`, and `flows[].on_completion[]` entry has a unique `name`; each `events.rules[]` webhook `emit` is unique across rules, and every `flow` effect's `start` is a declared flow with any `as_role` naming an `assumable` role.
+12. Every `events.rules[]`, `constraints[]`, and `flows[].on_completion[]` entry has a unique `name`; each `events.rules[]` webhook `emit` is unique across rules, and every `flow` effect's `start` is a declared flow, named once per rule, with any `as_role` naming an `assumable` role.
 13. No computed-field cycles across entities.
 14. Run `node scripts/validate.mjs <file>` — exit 0.

@@ -10,8 +10,7 @@ export {
     extractDependencies,
     ExpressionParseError,
 } from '@zarel-ai/expression-core';
-export { readsActor } from './reads-actor.js';
-export { readFieldsReadBy, type ReadFieldsEntity } from './read-fields-read.js';
+export { readsActor, readsAsOf, type SuppliedValues } from './supplied-values.js';
 export type {
     ExpressionAST,
     LiteralNode,
@@ -30,17 +29,9 @@ export type {
     BinaryOperator,
     AggregationFunction,
     FieldDependency,
-} from '@zarel-ai/expression-core';
-
-export {
-    compileExpression,
-    ExpressionCache,
-} from './expression-compiler.js';
-export type { ExpressionScope } from './expression-cache.js';
-export type {
     ExecutionContext,
     CompiledExpression,
-} from './expression-compiler.js';
+} from '@zarel-ai/expression-core';
 
 export {
     validateExpression,

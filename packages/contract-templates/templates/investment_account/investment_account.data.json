@@ -1,0 +1,16 @@
+{
+  "metadata": {
+    "format_version": "1.0",
+    "tenant": "investment-account",
+    "description": "What an investment account sets up before its first order: the assets and their prices, distances and review thresholds. No market feed feeds the prices."
+  },
+
+  "users": [],
+
+  "records": {
+    "assets": [
+      { "id": 1, "data": {"symbol": "ACME", "name": "Acme", "current_price": {"amount": 50, "currency_code": "EUR"}, "max_distance": 0.3, "review_threshold": {"amount": 3000, "currency_code": "EUR"}} },
+      { "id": 2, "data": {"symbol": "GLBX", "name": "Globex", "current_price": {"amount": 120, "currency_code": "EUR"}, "max_distance": 0.25, "review_threshold": {"amount": 3000, "currency_code": "EUR"}} }
+    ]
+  }
+}

@@ -14,6 +14,7 @@ import { z } from 'zod';
 import { ACTOR_BASE } from '@zarel-ai/expression-core';
 import { CALL_BINDING_SOURCES, SUPPORTED_BINDING_SOURCES } from '../domain/types/binding.js';
 import type { McpToolInputBinding } from '../domain/type-modules/mcp-server.js';
+import { modelDirected } from '../schemas/text-kind.js';
 import { uniqueNames } from '../schemas/unique-names.js';
 import { FIELD_TYPE_DEFINITIONS } from '../field-types/index.js';
 import { PreconditionRuleSchema } from './actions-and-process-model-schemas.js';
@@ -418,7 +419,7 @@ export const McpToolPreconditionsSchema = z.array(McpToolPreconditionSchema).max
 
 export const McpToolDeclarationSchema = z.object({
     name: McpToolNameSchema,
-    description: z.string().trim().min(1).max(500).optional(),
+    description: modelDirected(z.string().trim().min(1).max(500).optional()),
     /** The arguments a call carries; none declared means the tool takes none. */
     inputs: McpToolInputsSchema.optional(),
     /** The members of the object the tool answers with; none declared means the answer is not read. */

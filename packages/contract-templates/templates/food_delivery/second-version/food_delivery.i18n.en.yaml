@@ -1,0 +1,225 @@
+actions:
+  cancel_order:
+    description: Customer cancels an order before preparation begins
+  close_undelivered_order:
+    description: The restaurant closes an order that could not be delivered, without a refund
+  pay_order:
+    description: Customer pays a placed order, or tries again after a failed payment
+  place_order:
+    description: Customer places a new food delivery order. Not for browsing the menu
+  refund_order:
+    description: Restaurant refunds an order, in part or its balance, by the amount it sets
+  refund_undelivered_order:
+    description: The restaurant refunds in full an order that could not be delivered
+  report_failed_delivery:
+    description: The driver says the order could not be delivered, and why
+  send_order_out_again:
+    description: The restaurant sends an order that could not be delivered out again
+  update_order_status:
+    description: Restaurant or driver updates the order status
+entities:
+  menu_items:
+    aliases:
+      - dish
+      - combo
+      - special
+    description: Food item available for order
+    fields:
+      name:
+        description: Name of the dish or food item
+        label: Item Name
+      price:
+        description: Price in US dollars
+        label: Price
+    label: Menu Item
+  order_items:
+    description: A line item in an order, linking a menu item with a quantity
+    fields:
+      is_in_the_kitchens_window:
+        description: "Computed: whether the order is in the kitchen's hands, so its manager may change this line"
+        label: In the Kitchen's Window
+      is_my_open_cart:
+        description: "Computed: whether the order is its customer's own open cart, so they may change this line"
+        label: In an Open Cart
+      menu_item:
+        description: Reference to the menu item being ordered
+        label: Menu Item
+      notes:
+        description: Special instructions for this item
+        label: Notes
+      order:
+        description: The order this line belongs to
+        label: Order
+      quantity:
+        description: Number of this item ordered
+        label: Quantity
+      subtotal:
+        description: "Computed: unit_price * quantity"
+        label: Line Item Subtotal
+      unit_price:
+        description: The menu item's price when the line was added; it is what the line is charged, and it must equal the menu's price at that moment
+        label: Unit Price
+    label: Order Line Item
+  orders:
+    aliases:
+      - basket
+      - cart
+      - checkout
+      - order
+    checks:
+      an_order_has_at_least_one_item:
+        description: An order with no line is not charged. Add at least one item before you pay.
+        label: An order has at least one item
+      confirm_awaiting_payment_to_refunding_charge:
+        description: Refunding this payment cannot be undone. Confirm you want the refund.
+        label: Refund Payment
+      confirm_delivery_failed_to_closed:
+        description: Closing the order without a refund cannot be undone. Confirm you want to close it.
+        label: Close Without a Refund
+      confirm_delivery_failed_to_refunding_undelivered:
+        description: Refunding the whole order cannot be undone. Confirm the refund.
+        label: Refund the Undelivered Order
+      confirm_paid_to_refunding:
+        description: Cancelling a paid order refunds all of it and cannot be undone. Confirm you want to cancel.
+        label: Cancel and Refund
+      confirm_partially_refunded_to_refunding_balance:
+        description: Refunding the balance cannot be undone. Confirm the refund.
+        label: Refund the Balance
+      confirm_placed_to_awaiting_payment:
+        description: Confirming opens the payment page for the total shown. Confirm you want to proceed to payment.
+        label: Confirm and Pay
+      confirm_placed_to_cancelled:
+        description: Cancelling this order cannot be undone. Confirm you want to cancel.
+        label: Cancel Order
+      confirm_preparing_to_refunding_partial:
+        description: Refunding the amount you set cannot be undone. Confirm the refund.
+        label: Refund Part of the Order
+      order_of_many_units_waits_for_the_manager:
+        description: This order has more units than the restaurant lets through without its manager's signature. It is not charged until the manager signs it.
+        label: Order of many units waits for the manager
+    description: A customer order for food delivery
+    fields:
+      delivery_failure_reason:
+        description: Why the delivery failed, as the driver wrote it
+        label: Delivery Failure Reason
+      driver:
+        description: The driver assigned to deliver this order
+        label: Driver
+      item_count:
+        description: "Computed: how many lines the order holds"
+        label: Number of Items
+      large_order_units:
+        description: The units above which the manager confirms an order before it is charged; the customer never writes it
+        label: Large Order Units
+      paid_amount:
+        description: What was charged for this order, as the provider confirmed it
+        label: Amount Paid
+      paid_at:
+        description: When the provider confirmed the payment
+        label: Paid At
+      paid_fee:
+        description: The provider's fee on this payment
+        label: Payment Fee
+      paid_net:
+        description: What the restaurant receives after the provider's fee
+        label: Net Received
+      refund_amount:
+        description: What the restaurant refunds once preparation has started
+        label: Refund Amount
+      status:
+        description: Current fulfillment stage of the order
+        label: Order Status
+        transitions:
+          awaiting_payment->refunding_charge:
+            description: Refunding this payment cannot be undone. Confirm you want the refund.
+            label: Refund Payment
+          delivery_failed->closed:
+            description: Closing the order without a refund cannot be undone. Confirm you want to close it.
+            label: Close Without a Refund
+          delivery_failed->refunding_undelivered:
+            description: Refunding the whole order cannot be undone. Confirm the refund.
+            label: Refund the Undelivered Order
+          paid->refunding:
+            description: Cancelling a paid order refunds all of it and cannot be undone. Confirm you want to cancel.
+            label: Cancel and Refund
+          partially_refunded->refunding_balance:
+            description: Refunding the balance cannot be undone. Confirm the refund.
+            label: Refund the Balance
+          placed->awaiting_payment:
+            description: Confirming opens the payment page for the total shown. Confirm you want to proceed to payment.
+            label: Confirm and Pay
+          placed->cancelled:
+            description: Cancelling this order cannot be undone. Confirm you want to cancel.
+            label: Cancel Order
+          preparing->refunding_partial:
+            description: Refunding the amount you set cannot be undone. Confirm the refund.
+            label: Refund Part of the Order
+        values:
+          awaiting_payment: Awaiting Payment
+          cancelled: Cancelled
+          closed: Closed
+          delivered: Delivered
+          delivery_failed: Could Not Be Delivered
+          paid: Paid
+          partially_refunded: Partly Refunded
+          payment_failed: Payment Failed
+          picked_up: Picked Up
+          placed: Placed
+          preparing: Preparing
+          refunded: Refunded
+          refunding: Refunding
+          refunding_balance: Refunding the Balance
+          refunding_charge: Refunding the Charge
+          refunding_partial: Refunding Part
+          refunding_undelivered: Refunding the Undelivered Order
+      total_amount:
+        description: "Computed: sum of all line item subtotals"
+        label: Order Total
+      unit_count:
+        description: "Computed: the units the order holds across its lines; the manager's check reads it"
+        label: Units in the Order
+      user:
+        description: Reference to the customer who placed this order
+        label: Customer
+    label: Delivery Order
+  users:
+    description: User profile with delivery and contact information
+    fields:
+      delivery_address:
+        description: Complete street address including apartment/unit number
+        label: Delivery Address
+      full_name:
+        description: Customer's complete legal name for delivery verification
+        label: Full Name
+      language:
+        description: The language the customer's notices are written in (for example en or es)
+        label: Language
+      name:
+        description: Unique username for authentication and identification
+        label: User Name
+      phone:
+        description: Contact number for delivery coordination and order updates
+        label: Phone Number
+    label: User Profile
+llm_services:
+  backup:
+    description: Answers when the assistant before it cannot.
+    label: Gemini Flash-Lite
+  primary:
+    description: The assistant that answers first.
+    label: Claude Sonnet
+metadata:
+  label: Food Delivery Core
+roles:
+  customer:
+    description: Hungry user ordering food
+    label: Customer
+  driver:
+    description: Delivery partner
+    label: Driver
+  notifier:
+    description: Sends the customer's notices on Telegram and does nothing else
+    label: Notifier
+  restaurant_manager:
+    description: Partner managing menu and orders
+    label: Restaurant Manager

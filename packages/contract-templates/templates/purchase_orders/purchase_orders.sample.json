@@ -1,0 +1,50 @@
+{
+  "metadata": {
+    "format_version": "1.0",
+    "tenant": "purchase-orders",
+    "description": "Seven fictional people, three suppliers and nine purchase requests at every point of the cycle, standing on the approval limit of the setup."
+  },
+
+  "users": [
+    { "user_name": "sofia-staff", "roles": ["user"] },
+    { "user_name": "diego-staff", "roles": ["user"] },
+    { "user_name": "marta-manager", "roles": ["user", "manager"] },
+    { "user_name": "luis-manager", "roles": ["user", "manager"] },
+    { "user_name": "fatima-finance", "roles": ["user", "finance"] },
+    { "user_name": "pablo-purchasing", "roles": ["user", "purchasing"] },
+    { "user_name": "wanda-warehouse", "roles": ["user", "warehouse"] }
+  ],
+
+  "records": {
+    "users": [
+      { "owner_name": "sofia-staff", "data": {"name": "sofia-staff", "full_name": "Sofia Reyes", "email": "sofia@example.com"} },
+      { "owner_name": "diego-staff", "data": {"name": "diego-staff", "full_name": "Diego Moreno", "email": "diego@example.com"} },
+      { "owner_name": "marta-manager", "data": {"name": "marta-manager", "full_name": "Marta Ibarra", "email": "marta@example.com"} },
+      { "owner_name": "luis-manager", "data": {"name": "luis-manager", "full_name": "Luis Ferrer", "email": "luis@example.com"} },
+      { "owner_name": "fatima-finance", "data": {"name": "fatima-finance", "full_name": "Fatima Haddad", "email": "fatima@example.com"} },
+      { "owner_name": "pablo-purchasing", "data": {"name": "pablo-purchasing", "full_name": "Pablo Duarte", "email": "pablo@example.com"} },
+      { "owner_name": "wanda-warehouse", "data": {"name": "wanda-warehouse", "full_name": "Wanda Okafor", "email": "wanda@example.com"} }
+    ],
+    "suppliers": [
+      { "id": 1, "owner_name": "pablo-purchasing", "data": {"name": "Northwind Office Supplies", "contact_person": "Helen Marsh", "email": "orders@northwind.example.com", "status": "active"} },
+      { "id": 2, "owner_name": "pablo-purchasing", "data": {"name": "Brightline Electronics", "contact_person": "Ravi Patel", "email": "sales@brightline.example.com", "status": "active"} },
+      { "id": 3, "owner_name": "pablo-purchasing", "data": {"name": "Old Harbor Furniture", "contact_person": "Greta Lund", "email": "info@oldharbor.example.com", "status": "retired"} }
+    ],
+    "purchase_requests": [
+      { "id": 1, "owner_name": "sofia-staff", "data": {"item": "A4 paper, 500-sheet reams", "quantity": 20, "estimated_amount": 120, "reason": "The print room is almost out.", "requester_name": "sofia-staff", "status": "pending_manager"} },
+      { "id": 2, "owner_name": "diego-staff", "data": {"item": "Laptops for the new hires", "quantity": 3, "estimated_amount": 3600, "reason": "Three people start on the first of next month.", "requester_name": "diego-staff", "status": "pending_finance"} },
+      { "id": 3, "owner_name": "sofia-staff", "data": {"item": "Ergonomic chairs", "quantity": 4, "estimated_amount": 640, "reason": "Replacing the chairs that were reported broken.", "requester_name": "sofia-staff", "status": "approved"} },
+      { "id": 4, "owner_name": "diego-staff", "data": {"item": "27-inch monitors", "quantity": 10, "estimated_amount": 2400, "reason": "A second screen for the design team.", "requester_name": "diego-staff", "status": "ordered", "supplier": 2} },
+      { "id": 5, "owner_name": "sofia-staff", "data": {"item": "Printer toner cartridges", "quantity": 5, "estimated_amount": 300, "reason": "Quarterly toner stock.", "requester_name": "sofia-staff", "status": "closed", "supplier": 1} },
+      { "id": 6, "owner_name": "diego-staff", "data": {"item": "Whiteboards", "quantity": 8, "estimated_amount": 480, "reason": "One for each meeting room.", "requester_name": "diego-staff", "status": "closed_short", "supplier": 1, "decision_reason": "The supplier discontinued the model; the last three will not be sent."} },
+      { "id": 7, "owner_name": "sofia-staff", "data": {"item": "Standing desk", "quantity": 1, "estimated_amount": 900, "reason": "My back hurts at the current desk.", "requester_name": "sofia-staff", "status": "rejected", "decision_reason": "Over the department budget this quarter; ask again next quarter."} },
+      { "id": 8, "owner_name": "diego-staff", "data": {"item": "Headsets", "quantity": 2, "estimated_amount": 150, "reason": "For the calls with the client.", "requester_name": "diego-staff", "status": "cancelled", "decision_reason": "No longer needed: the team moved to a quieter room."} },
+      { "id": 9, "owner_name": "sofia-staff", "data": {"item": "USB-C cables", "quantity": 30, "estimated_amount": 90, "reason": "Spare cables for the meeting rooms.", "requester_name": "sofia-staff", "status": "ordered", "supplier": 1} }
+    ],
+    "deliveries": [
+      { "id": 1, "owner_name": "wanda-warehouse", "data": {"request": 4, "quantity": 6, "note": "First pallet; the rest is in transit."} },
+      { "id": 2, "owner_name": "wanda-warehouse", "data": {"request": 5, "quantity": 5, "note": "Complete."} },
+      { "id": 3, "owner_name": "wanda-warehouse", "data": {"request": 6, "quantity": 5, "note": "Five whiteboards arrived."} }
+    ]
+  }
+}

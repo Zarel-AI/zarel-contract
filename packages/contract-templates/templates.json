@@ -1,0 +1,109 @@
+{
+    "templates": [
+        {
+            "name": "food_delivery",
+            "display_name": "Food delivery",
+            "kind": "solution",
+            "owner_roles": ["restaurant_manager", "driver"],
+            "engine": ">=0.4.0"
+        },
+        {
+            "name": "investment_account",
+            "display_name": "Investment account",
+            "kind": "solution",
+            "owner_roles": ["back_office"],
+            "engine": ">=0.4.0"
+        },
+        {
+            "name": "fintech_credit",
+            "display_name": "Fintech credit",
+            "kind": "template",
+            "owner_roles": ["credit_analyst", "risk_officer"],
+            "engine": ">=0.4.0"
+        },
+        {
+            "name": "health_claims",
+            "display_name": "Health claims",
+            "kind": "template",
+            "owner_roles": ["adjuster", "claims_manager"],
+            "engine": ">=0.4.0"
+        },
+        {
+            "name": "incident_response",
+            "display_name": "Incident response",
+            "kind": "template",
+            "owner_roles": ["sre", "oncall"],
+            "engine": ">=0.4.0"
+        },
+        {
+            "name": "shared_budget",
+            "display_name": "Shared budget",
+            "kind": "template",
+            "owner_roles": ["budget_owner"],
+            "engine": ">=0.4.0"
+        },
+        {
+            "name": "support",
+            "display_name": "Classic support",
+            "kind": "template",
+            "owner_roles": ["technician", "support_lead"],
+            "engine": ">=0.4.0"
+        },
+        {
+            "name": "support_triage",
+            "display_name": "Support triage",
+            "kind": "template",
+            "owner_roles": ["support_agent", "fraud_specialist"],
+            "engine": ">=0.4.0"
+        },
+        {
+            "name": "purchase_orders",
+            "display_name": "Purchase orders",
+            "kind": "template",
+            "owner_roles": ["manager", "finance", "purchasing", "warehouse"],
+            "engine": ">=0.4.0"
+        },
+        {
+            "name": "appointments",
+            "display_name": "Appointments",
+            "kind": "template",
+            "owner_roles": ["reception"],
+            "engine": ">=0.5.0"
+        },
+        {
+            "name": "rental_management",
+            "display_name": "Rental management",
+            "kind": "template",
+            "owner_roles": ["staff", "manager"],
+            "engine": ">=0.5.0"
+        },
+        {
+            "name": "quotes",
+            "display_name": "Quotes",
+            "kind": "template",
+            "owner_roles": ["sales", "sales_manager"],
+            "engine": ">=0.5.0"
+        },
+        {
+            "name": "expense_claims",
+            "display_name": "Expense claims",
+            "kind": "template",
+            "owner_roles": ["finance"],
+            "engine": ">=0.5.0"
+        },
+        {
+            "name": "leave_requests",
+            "display_name": "Leave requests",
+            "kind": "template",
+            "owner_roles": ["hr"],
+            "engine": ">=0.5.0"
+        },
+        {
+            "name": "event_registration",
+            "display_name": "Event registration",
+            "kind": "template",
+            "owner_roles": ["organizer", "door"],
+            "engine": ">=0.5.0"
+        }
+    ]
+}

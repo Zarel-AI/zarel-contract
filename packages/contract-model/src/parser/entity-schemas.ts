@@ -12,6 +12,7 @@ import { RESERVED_INTENT_NAMESPACES } from '../schemas/intent.js';
 import { SUPPORTED_BINDING_SOURCES, type FieldBinding } from '../domain/types/binding.js';
 import { checkVerbsOf, RECORD_WRITERS } from '../domain/types/schema.js';
 import type { Check, CheckTransitionTrigger, CheckVerb, CheckTrigger, CheckUpdateTrigger, ExclusionHoursMatch, LimitCheckTrigger } from '../domain/types/schema.js';
+import { modelDirected } from '../schemas/text-kind.js';
 import { uniqueNames } from '../schemas/unique-names.js';
 import { TransitionRefSchema } from './transition-ref-schema.js';
 import { EntityNameSchema, FieldNameSchema, SlugSchema } from './common.js';
@@ -288,7 +289,7 @@ export const FieldSchema = refineFieldDeclaration(z.object(FIELD_SHAPE).strict()
 export const ValueDeclarationSchema = refineFieldDeclaration(z.object({
     name: FIELD_SHAPE.name,
     type: FIELD_SHAPE.type,
-    description: z.string().optional(),
+    description: modelDirected(z.string().optional()),
     required: FIELD_SHAPE.required,
     options: FIELD_SHAPE.options,
     references: FIELD_SHAPE.references,
@@ -577,12 +578,6 @@ function limitTriggersOf(on: ReadonlyArray<CheckTrigger>): ReadonlyArray<LimitCh
 // ENTITY ENRICHMENT SCHEMAS
 // ============================================================================
 
-export const ToolHintsSchema = z.object({
-    when_to_use: z.string().optional(),
-    when_not_to_use: z.string().optional(),
-    prerequisites: z.string().optional(),
-}).strict();
-
 const _reservedEntityNames = new Set<string>(RESERVED_INTENT_NAMESPACES);
 
 /**
@@ -680,8 +675,6 @@ export const EntitySchema = z.object({
     // `label` / `description` moved to sibling i18n files.
     fields: uniqueNames(z.array(FieldSchema), 'field', 'within an entity'),
     display_field: FieldNameSchema.optional(), // The entity's primary label field (defaults to first `unique` field)
-    semantic_triggers: z.array(z.string()).optional(),
-    tool_hints: ToolHintsSchema.optional(),
     checks: z.array(CheckSchema).optional(), // Entity-level write-time cross-field/cross-record verdicts
     default_sort: DefaultSortSchema.optional(), // List order when the caller names none (absent: created_at desc)
     // ADR-0153 D2: this entity's records are the data subjects a `personal` value is sealed for. One per contract.

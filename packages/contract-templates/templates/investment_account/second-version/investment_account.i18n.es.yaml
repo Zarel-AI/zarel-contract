@@ -1,0 +1,354 @@
+actions:
+  change_stop_order:
+    description: Cambia las unidades o el precio de disparo de una orden activa
+  move_stop_order:
+    description: "Cambia el estado de una orden: cancelarla, marcarla disparada, o activarla, aprobarla o rechazarla mientras está pendiente"
+  move_withdrawal:
+    description: "Cambia el estado de un retiro: el back office lo paga o lo rechaza"
+  read_new_stop_order:
+    description: Lee una orden recién puesta para decidir a dónde va
+entities:
+  assets:
+    description: Lo que se puede tener en cartera. El back office carga el precio a mano; no hay datos de mercado.
+    fields:
+      current_price:
+        description: El último precio que cargó el back office
+        label: Precio Actual
+      max_distance:
+        description: Cuánto por debajo del precio actual puede quedar un stop, como fracción (0,3 = 30%)
+        label: Distancia Máxima
+      name:
+        label: Nombre
+      review_threshold:
+        description: Una orden que vale más que esto (unidades por precio de disparo) espera la aprobación del back office
+        label: Umbral de Revisión
+      symbol:
+        label: Símbolo
+    label: Activos
+  cash_accounts:
+    aliases:
+      - efectivo
+      - saldo
+    checks:
+      opening_below_withdrawn:
+        description: El saldo inicial quedaría por debajo de lo que ya tomaron los retiros.
+        label: Saldo inicial menor que lo retirado
+    description: "El efectivo de un inversor: lo que el broker tenía antes de este agente, más lo que dejaron sus ventas y sus órdenes stop-loss ejecutadas, menos lo que retiró. Se lee de esos registros, nunca se escribe."
+    fields:
+      available:
+        description: El efectivo que se puede retirar ahora
+        label: Efectivo disponible
+      credited:
+        description: Lo que tenía la cuenta más lo que dejaron sus ventas y sus órdenes stop-loss ejecutadas
+        label: Acreditado
+      label:
+        label: Nombre
+      opening_balance:
+        description: El efectivo que tenía la cuenta cuando se cargó
+        label: Saldo inicial
+      proceeds:
+        description: Lo que las ventas y las órdenes stop-loss ejecutadas dejaron en efectivo
+        label: Ingresos
+      sale_proceeds:
+        description: Lo que las ventas hechas al momento dejaron en efectivo
+        label: De ventas
+      stop_proceeds:
+        description: Lo que las órdenes stop-loss ejecutadas dejaron en efectivo
+        label: De órdenes stop-loss
+      withdrawn:
+        description: Lo que se llevaron los retiros, sin contar uno que el back office rechazó
+        label: Retirado
+    label: Cuentas de efectivo
+  holdings:
+    aliases:
+      - tenencia
+      - posición
+      - acciones
+    checks:
+      units_below_what_left:
+        description: La posición quedaría con menos unidades de las que ya se vendieron.
+        label: Unidades menores que las vendidas
+    description: Lo que tiene un inversor. Sólo posiciones largas. Lo que todavía se tiene es lo que ni una venta ni una orden stop-loss ejecutada vendió.
+    fields:
+      asset:
+        description: El activo que se tiene
+        label: Activo
+      asset_name:
+        description: El nombre de su activo
+        label: Nombre del Activo
+      cash_account:
+        description: La cuenta a la que va el efectivo de lo que se vende de esta posición
+        label: Cuenta de efectivo
+      current_price:
+        description: El precio actual de su activo
+        label: Precio Actual
+      max_distance:
+        description: La distancia máxima de su activo
+        label: Distancia Máxima
+      review_threshold:
+        description: El umbral de revisión de su activo
+        label: Umbral de Revisión
+      symbol:
+        description: El símbolo del activo
+        label: Símbolo
+      units:
+        description: Cuántas unidades se tienen
+        label: Unidades
+      units_held:
+        description: Unidades que todavía se tienen
+        label: Unidades que se tienen
+      units_sold:
+        description: Unidades vendidas al momento
+        label: Unidades vendidas
+      units_stopped:
+        description: Unidades vendidas por órdenes stop-loss que se ejecutaron
+        label: Unidades vendidas por stop-loss
+    label: Posiciones
+  payout_accounts:
+    description: Adónde se puede enviar el dinero de un inversor. El back office carga cada cuenta.
+    fields:
+      cash_account:
+        description: El efectivo del que se toma un retiro a esta cuenta
+        label: Cuenta de efectivo
+      cash_available:
+        description: El efectivo que se puede retirar ahora
+        label: Efectivo disponible
+      label:
+        label: Nombre
+    label: Cuentas de destino
+  sales:
+    aliases:
+      - venta
+      - vender
+    checks:
+      confirm_sale:
+        description: "Una venta es definitiva: las unidades salen de tu posición ahora, al precio que se muestra, y el efectivo va a tu cuenta. Confirmá que querés vender."
+        label: Confirmar venta
+      price_unknown_for_sale:
+        description: El back office no cargó un precio para este activo, así que no se puede vender ahora. Pedile que lo cargue.
+        label: Precio desconocido
+      sale_over_holding:
+        description: La venta pide más unidades de las que la posición todavía tiene.
+        label: Más unidades de las que se tienen
+      sale_price_moved:
+        description: El precio que se muestra no es el que tiene el activo ahora. Mirá el precio de nuevo y pedí la venta a ese precio.
+        label: El precio cambió
+    description: "Una venta de una posición, ahora, al precio del activo. Es simulada: no se le envía nada a ningún broker. Las unidades salen de la posición y el efectivo llega a la cuenta en el mismo registro."
+    fields:
+      holding:
+        description: La posición de la que se vende
+        label: Posición
+      price:
+        description: "El precio por unidad al que se vende: el del activo ahora"
+        label: Precio
+      proceeds:
+        description: "El efectivo que deja la venta: unidades por precio"
+        label: Ingreso
+      units:
+        description: Cuántas unidades se venden
+        label: Unidades
+    label: Ventas
+  stop_orders:
+    aliases:
+      - stop-loss
+      - stop
+    checks:
+      change_over_threshold:
+        description: Con estos valores la orden valdría más que el umbral de revisión de su activo. El cambio debe devolver la orden a revisión, donde la aprueba el back office; no podés aprobar tu propio cambio.
+        label: Cambio sobre el Umbral
+      confirm_order:
+        description: Un stop-loss puede terminar en una venta cuando el precio llega al precio de disparo, y el precio final de la venta puede ser distinto si el mercado se mueve rápido. Confirmá que querés registrar esta orden con estos valores.
+        label: Confirmar Orden
+      confirm_order_change:
+        description: Un stop-loss puede terminar en una venta cuando el precio llega al precio de disparo, y el precio final de la venta puede ser distinto si el mercado se mueve rápido. Confirmá que querés cambiar esta orden a estos valores.
+        label: Confirmar Cambio
+      executed_at_the_current_price:
+        description: "Una orden se ejecuta al precio que el activo tiene ahora: cargá el precio y dalo."
+        label: Ejecutada al precio de ahora
+      executed_proceeds:
+        description: El ingreso de una ejecución son sus unidades por su precio de ejecución.
+        label: Ingreso de la ejecución incorrecto
+      execution_is_final:
+        description: Una orden ejecutada es definitiva, así que su precio y sus ingresos, de los que se acreditó el efectivo, no se vuelven a escribir.
+        label: Ejecución definitiva
+      order_not_active:
+        description: Sólo se pueden cambiar las unidades o el precio de disparo de una orden activa. Una orden pendiente, o aprobada por el back office, se cancela y se pone de nuevo.
+        label: Orden No Activa
+      price_unknown:
+        description: Este activo no tiene un precio actual cargado, así que la orden no se puede juzgar contra él. Pedile al back office que cargue el precio y volvé a intentarlo.
+        label: Sin Precio Actual
+      review_required:
+        description: Esta orden vale más que el umbral de revisión de su activo, así que sólo el back office puede aprobarla.
+        label: Requiere Aprobación
+      trigger_at_or_above_price:
+        description: El precio de disparo está en el precio actual del activo o por encima, así que la orden se dispararía en el acto. Confirmá que es lo que querés, o indicá otro precio.
+        label: Disparo Inmediato
+      trigger_at_or_above_price_on_change:
+        description: El precio de disparo está en el precio actual del activo o por encima, así que la orden se dispararía en el acto. Confirmá que es lo que querés, o indicá otro precio.
+        label: Disparo Inmediato
+      trigger_not_reached:
+        description: El precio del activo no llegó al precio de disparo de esta orden, así que no se ejecuta.
+        label: Disparo no alcanzado
+      trigger_too_far:
+        description: El precio de disparo está más lejos del precio actual de lo que permite este activo. Indicá un precio más cercano.
+        label: Disparo Demasiado Lejos
+      two_signatures_for_approval:
+        description: Una orden sobre el umbral de revisión de su activo la aprueban dos personas distintas del back office, quienquiera que la mueva.
+        label: Dos Firmas
+      units_no_longer_held:
+        description: "La posición ya no tiene las unidades de esta orden: una venta se las llevó."
+        label: Unidades que ya no se tienen
+      units_over_holding:
+        description: La orden pide más unidades de las que tiene la posición.
+        label: Más Unidades que la Posición
+    description: "Una orden stop-loss. Queda registrada y, cuando el back office la dispara, es una venta: las unidades salen de la posición y el efectivo llega a la cuenta en el mismo movimiento."
+    fields:
+      executed_price:
+        description: El precio por unidad al que se ejecutó
+        label: Precio de ejecución
+      holding:
+        description: La posición sobre la que se pone el stop
+        label: Posición
+      needs_review:
+        description: Si la orden vale más que el umbral de revisión de su activo, y por eso la aprueba el back office
+        label: Requiere Aprobación
+      proceeds:
+        description: "El efectivo que dejó la ejecución: unidades por precio de ejecución"
+        label: Ingreso
+      status:
+        description: Si la orden está pendiente, activa, aprobada por el back office, rechazada, disparada o cancelada
+        label: Estado de la Orden
+        transitions:
+          active->cancelled:
+            description: Cancela esta orden stop-loss.
+            label: Cancelar Orden
+          active->triggered:
+            description: "Ejecuta esta orden: se vende al precio actual y el efectivo va a la cuenta de la posición."
+            label: Ejecutar orden
+          approved->cancelled:
+            description: Cancela esta orden stop-loss.
+            label: Cancelar Orden
+          approved->triggered:
+            description: "Ejecuta esta orden: se vende al precio actual y el efectivo va a la cuenta de la posición."
+            label: Ejecutar orden
+          requested->active:
+            description: Activa una orden que no supera el umbral de revisión de su activo.
+            label: Activar Orden
+          requested->approved:
+            description: Aprueba una orden que supera el umbral de revisión de su activo.
+            label: Aprobar Orden
+          requested->cancelled:
+            description: Cancela esta orden pendiente.
+            label: Cancelar Orden
+          requested->rejected:
+            description: Cierra como rechazada una orden que el back office no aprobó.
+            label: Rechazar Orden
+        values:
+          active: Activa
+          approved: Aprobada
+          cancelled: Cancelada
+          rejected: Rechazada
+          requested: Pendiente
+          triggered: Disparada
+      trigger_price:
+        description: El precio al que se dispara la orden
+        label: Precio de Disparo
+      trigger_reached:
+        description: Si el precio actual ya llegó al precio de disparo
+        label: Disparo Alcanzado
+      units:
+        description: Cuántas unidades cubre la orden
+        label: Unidades
+    label: Órdenes Stop-Loss
+  users:
+    fields:
+      email:
+        label: Correo electrónico
+      full_name:
+        label: Nombre completo
+      name:
+        label: Nombre
+      user_name:
+        label: Usuario
+    label: Usuarios
+  withdrawal_requests:
+    checks:
+      confirm_withdrawal:
+        description: Un retiro envía dinero fuera de tu cuenta a la cuenta de destino indicada. Confirmá que querés solicitar este retiro.
+        label: Confirmar retiro
+      withdrawal_over_cash:
+        description: El retiro pide más que el efectivo disponible.
+        label: Más que el efectivo disponible
+    description: Un pedido de retirar efectivo a una de las cuentas de destino del inversor. El back office lo paga o lo rechaza.
+    fields:
+      account:
+        description: La cuenta de destino a la que se envía el dinero
+        label: Cuenta de destino
+      amount:
+        description: Cuánto se retira
+        label: Monto
+      status:
+        description: Si el retiro espera, se pagó o se rechazó
+        label: Estado del retiro
+        transitions:
+          requested->paid:
+            description: Paga este retiro a la cuenta de destino.
+            label: Pagar retiro
+          requested->rejected:
+            description: "Cierra este retiro como rechazado: el efectivo queda en la cuenta."
+            label: Rechazar retiro
+        values:
+          paid: Pagado
+          rejected: Rechazado
+          requested: Pendiente
+    label: Solicitudes de retiro
+flows:
+  route_order:
+    description: Activa una orden nueva que no supera el umbral de revisión de su activo, y manda las demás al back office para que las apruebe
+    label: Revisión de la Orden
+    on_completion:
+      routed:
+        control_message: La orden {{state.order_id}} quedó activa o a la espera del back office.
+llm_services:
+  claude-sonnet:
+    description: El asistente que responde primero.
+    label: Claude Sonnet
+  gemini-flash:
+    description: Responde cuando el asistente anterior no puede.
+    label: Gemini Flash-Lite
+mcp_servers:
+  broker:
+    allowed_tools:
+      send_order:
+        description: Envía una orden stop disparada al bróker. Simulado — no se vende nada. Las unidades y el símbolo del activo se toman de los registros, nunca los escribe el asistente.
+        inputs:
+          holding:
+            description: La posición de esa orden; su símbolo de activo es lo que se envía.
+          order:
+            description: La orden stop disparada que se envía; sus unidades son lo que se envía.
+    description: El bróker al que se envía una orden disparada. SIMULADO para la demo — no existe un mercado real y no se vende nada.
+    label: Bróker (simulado)
+metadata:
+  label: Cuenta de inversión
+roles:
+  back_office:
+    description: Carga precios, posiciones y efectivo, aprueba o rechaza las órdenes stop-loss que superan el umbral de revisión, ejecuta las órdenes que llegaron a su precio, paga o rechaza retiros y cambia la distancia máxima y el umbral de cada activo.
+    label: Back Office
+  investor:
+    description: Inversor que ve sus posiciones y su efectivo, pone, cambia y cancela stop-loss, vende ahora y retira efectivo a una cuenta propia.
+    label: Inversor
+  order_router:
+    description: Rol de máquina que mueve una orden nueva a activa o le pide la aprobación al back office, y no tiene otra autoridad
+    label: Enrutador de Órdenes
+  price_feed:
+    description: "Rol de máquina de la fuente de precios: carga el precio actual de cada activo y no tiene otra autoridad."
+    label: Fuente de Precios
+topic_refusals:
+  _hard_fallback:
+    control_message: No puedo procesar este pedido porque puede tocar un límite regulado. Puedo ayudarte con tus posiciones, tus órdenes stop-loss, tus ventas y tus retiros.
+    description: No se pudo clasificar con seguridad una frontera regulada.
+    label: Frontera regulada
+  investment_advice:
+    control_message: No puedo recomendarte un precio ni darte asesoramiento de inversión. Te puedo explicar cómo funciona un stop-loss, y si ya elegiste un precio, ayudarte a registrarlo. Para elegirlo según tus objetivos, consultá con un asesor.
+    description: Pedidos de qué precio de stop-loss elegir, recomendaciones de compra o venta, predicciones de precios o asesoramiento de inversión personalizado.
+    label: Asesoramiento de inversión

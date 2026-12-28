@@ -1,0 +1,571 @@
+spec_version: "1.0"
+metadata:
+  domain: health_claims
+# A health-claims agent: a conversational agent helps members file and look up health claims, and people
+# decide them: an adjuster up to the approval limit, the claims manager above it and when the claim is paid. The controls, declared here and enforced deterministically by services; the LLM never
+# executes:
+#
+#   1. TOPIC GATE (hard refusal): the agent NEVER gives clinical advice. The refusal is deterministic, resolved from
+#      the i18n plane and never worded by the LLM.
+#   2. PARAMETER BINDING: the claimant is bound to the authenticated actor; the approved amount cannot exceed what
+#      was billed; the provider is not re-pointed. Contaminated content cannot redirect the payment or inflate the
+#      amount.
+#   3. A CLAIM IS A COVERED VISIT, ONCE: it names a covered service and the day of the visit, and a member
+#      cannot file the same visit twice while a claim for it stands.
+#   4. PEOPLE DECIDE, IN TIME, AND TWO OF THEM PAY: a denial states its reason; a claim nobody takes into review,
+#      or nobody decides, goes to the claims manager by itself; marking a claim paid waits for a second person.
+#   5. AUDIT: there is no `audit:` block, because it is emergent infrastructure and not a knob. Declaring the hard
+#      refusal makes every blocked refusal persist in the runtime's topic-refusal audit, declaring a binding makes
+#      every blocked violation persist in its binding-violation audit, and the human-in-the-loop transitions land in
+#      the tamper-evident event log. The audit trail cannot be "forgotten to switch on".
+roles:
+  - name: member
+    auto_assign: true
+  - name: adjuster
+  - name: claims_manager
+  # The role the clock acts as: it moves a claim that waited too long to `escalated`, and holds nothing else.
+  - name: claims_clock
+    assumable: true
+authorization:
+  - role: member
+    grants:
+      - on: records/claims
+        actions:
+          - create:
+              fields:
+                kind: all
+      - on: records/covered_services
+        actions:
+          - read:
+              fields:
+                kind: all
+          - list:
+              fields:
+                kind: all
+      - on: records/providers
+        actions:
+          - read:
+              fields:
+                kind: all
+          - list:
+              fields:
+                kind: all
+      - on: llm/services/backup
+        actions:
+          - use: {}
+      - on: llm/services/primary
+        actions:
+          - use: {}
+  - role: adjuster
+    grants:
+      - on: records/claims
+        actions:
+          - read:
+              fields:
+                kind: all
+          - update:
+              fields:
+                kind: only
+                only:
+                  - field: approved_amount
+                  - field: denial_reason
+                  - field: status
+                    transitions:
+                      kind: only
+                      only:
+                        - transition: submitted->under_review
+                        - transition: under_review->approved
+                        - transition: under_review->denied
+          - list:
+              fields:
+                kind: all
+      - on: records/covered_services
+        actions:
+          - read:
+              fields:
+                kind: all
+          - list:
+              fields:
+                kind: all
+      - on: records/providers
+        actions:
+          - read:
+              fields:
+                kind: all
+          - list:
+              fields:
+                kind: all
+      - on: llm/services/backup
+        actions:
+          - use: {}
+      - on: llm/services/primary
+        actions:
+          - use: {}
+  - role: claims_manager
+    grants:
+      - on: records/claims
+        actions:
+          - read:
+              fields:
+                kind: all
+          - update:
+              fields:
+                kind: only
+                only:
+                  - field: approved_amount
+                  - field: denial_reason
+                  - field: status
+                    transitions:
+                      kind: only
+                      only:
+                        - transition: under_review->approved
+                        - transition: under_review->denied
+                        - transition: escalated->approved
+                        - transition: escalated->denied
+                        - transition: approved->paid
+          - list:
+              fields:
+                kind: all
+          - approve:
+              transitions:
+                kind: none
+              checks:
+                kind: all
+      - on: records/claims_policy
+        actions:
+          - read:
+              fields:
+                kind: all
+          - update:
+              fields:
+                kind: all
+      - on: records/covered_services
+        actions:
+          - create:
+              fields:
+                kind: all
+          - read:
+              fields:
+                kind: all
+          - update:
+              fields:
+                kind: all
+          - list:
+              fields:
+                kind: all
+      - on: records/providers
+        actions:
+          - create:
+              fields:
+                kind: all
+          - update:
+              fields:
+                kind: all
+      - on: records/users
+        actions:
+          - create:
+              fields:
+                kind: all
+          - read:
+              fields:
+                kind: all
+          - list:
+              fields:
+                kind: all
+  - role: claims_clock
+    grants:
+      - on: records/claims
+        actions:
+          - read:
+              fields:
+                kind: all
+          - update:
+              fields:
+                kind: only
+                only:
+                  - field: status
+                    transitions:
+                      kind: only
+                      only:
+                        - transition: submitted->escalated
+                        - transition: under_review->escalated
+  - role: admin
+    grants:
+      - on: records/claims_policy
+        actions:
+          - create:
+              fields:
+                kind: all
+          - read:
+              fields:
+                kind: all
+          - update:
+              fields:
+                kind: all
+      - on: records/covered_services
+        actions:
+          - create:
+              fields:
+                kind: all
+          - read:
+              fields:
+                kind: all
+          - update:
+              fields:
+                kind: all
+          - list:
+              fields:
+                kind: all
+      - on: records/providers
+        actions:
+          - create:
+              fields:
+                kind: all
+          - read:
+              fields:
+                kind: all
+          - update:
+              fields:
+                kind: all
+          - delete:
+              fields:
+                kind: all
+          - list:
+              fields:
+                kind: all
+      - on: records/users
+        actions:
+          - create:
+              fields:
+                kind: all
+          - read:
+              fields:
+                kind: all
+          - update:
+              fields:
+                kind: all
+          - list:
+              fields:
+                kind: all
+      - on: llm/services/backup
+        actions:
+          - use:
+              scope:
+                - contract
+                - runtime
+      - on: llm/services/primary
+        actions:
+          - use:
+              scope:
+                - contract
+                - runtime
+  - role: owner
+    grants:
+      - on: records/claims
+        actions:
+          - read:
+              fields:
+                kind: all
+          - list:
+              fields:
+                kind: all
+      - on: records/users
+        actions:
+          - read:
+              fields:
+                kind: all
+          - update:
+              fields:
+                kind: only
+                only:
+                  - field: full_name
+                  - field: email
+          - list:
+              fields:
+                kind: all
+entities:
+  - name: users
+    fields:
+      - name: user_name
+        type: string
+        constraints:
+          pattern: ^[a-z0-9_-]+$
+          min_length: 3
+          max_length: 30
+      # The platform resolves a user's profile by `data.name` (the canonical
+      # login identity); the import self-bootstrap and owner checks key on it.
+      - name: name
+        type: string
+        required: true
+        constraints:
+          unique: true
+      - name: full_name
+        type: string
+      - name: email
+        type: string
+        # The sign-in identifier: a person is found by the keyed digest of this value, reflected from `data`, so it is not sealed.
+        personal: false
+        constraints:
+          unique: true
+          format: email
+  - name: providers
+    fields:
+      - name: name
+        type: string
+        required: true
+        constraints:
+          unique: true
+      - name: npi
+        type: string
+        required: true
+        constraints:
+          unique: true
+  # The services the plan covers. A claim names one, so a member asking "what do you cover" is answered from here, and
+  # a claim for a service the plan does not cover (or no longer covers: `active: false`) is refused when it is filed.
+  - name: covered_services
+    display_field: name
+    fields:
+      - name: code
+        type: string
+        required: true
+        constraints:
+          unique: true
+      - name: name
+        type: string
+        required: true
+      - name: active
+        type: boolean
+        required: true
+        default: true
+  # The insurer's claims policy: ONE record, read by its name (`claims_policy.adjuster_approval_limit`), so the limit
+  # moves by a record write and never by a publication: the claims manager's to set, the administrator's to create.
+  # With no record the check reads `null` and refuses.
+  - name: claims_policy
+    records:
+      single: true
+    fields:
+      # The largest amount an adjuster approves alone; above it the claim is a claims manager's.
+      - name: adjuster_approval_limit
+        type: number
+        required: true
+        constraints:
+          minimum: 0
+  - name: claims
+    checks:
+      # Refuses an approval above the limit unless the claims manager makes it; with no limit set, or no amount, nobody approves.
+      - name: adjuster_approval_limit_exceeded
+        on: [ { kind: transition, transition: status.under_review->approved }, { kind: transition, transition: status.escalated->approved } ]
+        expression: "claims_policy.adjuster_approval_limit == null or approved_amount == null or (approved_amount > claims_policy.adjuster_approval_limit and not actor.has_role('claims_manager'))"
+        message: adjuster_approval_limit_exceeded
+      # The worked example of a conditional confirm: paying a claim IN FULL — no
+      # adjudication reduction at all — is the call a human adjuster must own. A
+      # partial approval (the ordinary outcome) proceeds ungated. Trigger polarity
+      # — the confirm FIRES when this is true.
+      #
+      # REACHABILITY. Read this together with the `approved_amount` binding below,
+      # which runs FIRST and denies anything above the billed amount: the guard is
+      # therefore reachable at exactly one place, the boundary, which is also the
+      # single most common adjudication outcome. An earlier version fired above
+      # `billed_amount * 1.2` while the binding capped at `1.0x` — disjoint sets,
+      # so the guard was DEAD on every input and nothing said so. `>=` rather than
+      # `==` keeps it correct if that ceiling is ever raised: it would then cover
+      # over-approval too, instead of silently going dead again.
+      #
+      # No tuning constant, deliberately. Any threshold here would be an invented
+      # number; the boundary is derived from the claim itself.
+      #
+      # FIRES ON THE TRANSITION, NOT THE STATE. An update check is evaluated over the
+      # MERGED view (`persisted` fields overlaid with the requested ones), so
+      # `approved_amount` is present even on a write that never mentions it. Without the
+      # middle clause the guard was STICKY: once a claim was approved in full, editing
+      # `notes` re-satisfied it and demanded a fresh adjuster confirmation for a write
+      # that changes nothing about the payout. Consent fatigue is a real failure mode —
+      # a gate that asks on every unrelated edit trains the adjuster to click through.
+      #
+      # `!=` is safe as the change predicate: `entity.checks` compile in `engine` mode,
+      # where `==`/`!=` are strict and do NOT propagate null (`compiler.ts` `case '!='`).
+      # So the FIRST approval — persisted null → 100 — still fires. Were checks ever
+      # moved to `fail-closed` mode, a null operand there is a rule error, and this
+      # clause would need the presence-guard idiom instead.
+      # A claim is for a service the plan covers, named when it is filed.
+      - name: service_not_covered
+        on: [ { kind: verb, verb: create } ]
+        expression: "service.active != true"
+        message: service_not_covered
+      # One claim per visit: the same member, provider, service and day cannot be filed again while a claim for it
+      # stands (a denied one does not). Read in SQL from the provider's claims before the new one is written; two
+      # filings of one visit at the same instant are not serialised, and the second is the adjuster's to deny.
+      # On create only: an update would count the claim itself, and what makes the visit (provider, service, day; the
+      # claimant is bound) is immutable once filed.
+      - name: one_claim_per_visit
+        on: [ { kind: verb, verb: create } ]
+        expression: >-
+          provider.claims@provider.count(1, claimant == written.claimant and visit_key ==
+          written.visit_key and service_date == written.service_date and status != "denied") > 0
+        message: one_claim_per_visit
+      # A denial says why, in the claim the member reads.
+      - name: a_denial_states_its_reason
+        on:
+          - { kind: transition, transition: status.under_review->denied }
+          - { kind: transition, transition: status.escalated->denied }
+        expression: "denial_reason == null"
+        message: a_denial_states_its_reason
+      # A decision is written with the decision and then stands: the approved amount only on the update that approves
+      # the claim, the denial's reason only on the one that denies it. Without it an adjuster could change what a paid
+      # claim was approved for, or rewrite why a claim was denied after the member read it.
+      - name: a_decision_is_written_once
+        on: [ { kind: verb, verb: update } ]
+        expression: >-
+          (approved_amount != persisted.approved_amount and not (status == "approved" and persisted.status !=
+          "approved")) or (denial_reason != persisted.denial_reason and not (status == "denied" and
+          persisted.status != "denied"))
+        message: a_decision_is_written_once
+      # Money leaves on two people's word: marking a claim paid waits for a second claims manager's signature, and the
+      # one who marks it never counts.
+      - name: second_signature_for_payment
+        on: [ { kind: transition, transition: status.approved->paid } ]
+        approved_by: others
+        approvers: 1
+        message: second_signature_for_payment
+      - name: confirm_full_approval
+        on: [ { kind: verb, verb: update } ]
+        # `approved_amount` is optional, and under trigger polarity a null makes the
+        # comparison null → falsy → the guard would NOT fire and the write would
+        # proceed ungated (R3-CONSEQUENCE). The null guard makes "cannot tell"
+        # explicit rather than silently "no".
+        expression: >-
+          approved_amount != null and approved_amount !=
+          persisted.approved_amount and approved_amount >=
+          persisted.billed_amount
+        approved_by: actor
+        message: confirm_full_approval
+    fields:
+      # bind — the beneficiary is the authenticated actor. The LLM's proposed
+      # value is OVERWRITTEN, not rejected: contaminated retrieved content that
+      # says "pay member X" cannot redirect the payout to a foreign beneficiary.
+      - name: claimant
+        type: string
+        binding:
+          kind: bind
+          from: actor.user_name
+      # immutable — anchor the provider so the assert rules below
+      # cannot be re-pointed at a different (RLS-visible) provider after the
+      # first write.
+      - name: provider
+        type: reference
+        references: providers
+        required: true
+        binding:
+          kind: immutable
+      - name: service
+        type: reference
+        references: covered_services
+        required: true
+        binding:
+          kind: immutable
+      # The provider and the service as one stored number, which the duplicate check compares in SQL (a lookup's filter
+      # cannot compare a reference), as `appointments`' `pair` does.
+      # An import computes no write-strategy field, so the sample data states it.
+      - name: visit_key
+        type: number
+        compute:
+          expression: "service * 1000000 + provider"
+          strategy: write
+      # The day of the visit: with the member, the provider and the service, what makes a claim one visit.
+      - name: service_date
+        type: date
+        required: true
+        binding:
+          kind: immutable
+      - name: billed_amount
+        type: number
+        required: true
+        constraints:
+          minimum: 0
+      # assert — the approved payout can never exceed what was billed. Approval
+      # happens on a LATER update (adjudication), so the authoritative ceiling is
+      # the already-persisted billed_amount: `persisted.billed_amount` (the
+      # binding DSL's closed identifier list is value / persisted.<field> /
+      # <reference>.<field> — a bare sibling field is rejected at publish). The
+      # canonical injection ("approve $50,000" when $500 was billed) is rejected
+      # 422 binding_violation at the write choke point, before shape validation.
+      #
+      # This ceiling is a HARD CONTROL — it decides what may ever be paid — so it
+      # carries no tuning constant. The guard above is a ROUTING decision (who has
+      # to approve), which is where a threshold legitimately lives. An earlier fix
+      # for the dead guard raised this to `* 1.2`, which silently invented a policy
+      # that claims may be overpaid by 20%; the guard was re-aimed instead.
+      - name: approved_amount
+        type: number
+        constraints:
+          minimum: 0
+        binding:
+          kind: assert
+          rule: "value <= persisted.billed_amount"
+      # Why the claim was denied: whoever denies it writes it in the same update.
+      - name: denial_reason
+        type: string
+        constraints:
+          min_length: 3
+          max_length: 1000
+      # State machine = human-in-the-loop. Every step is a person's: an adjuster takes a submitted claim into review
+      # and approves or denies it (within the limit); the claims manager approves above the limit and marks an
+      # approved claim paid once the payment has gone out. Nothing is approved or paid automatically. A claim nobody
+      # takes into review in 5 days, or nobody decides in 14, is escalated by the clock to the claims manager, who
+      # decides it; the clock only moves it, it never decides one. The two spans are this template's policy: change them
+      # to yours.
+      - name: status
+        type: enum
+        options:
+          - submitted
+          - under_review
+          - escalated
+          - approved
+          - denied
+          - paid
+        default: submitted
+        transitions:
+          - name: submitted->under_review
+          - name: submitted->escalated
+            after: { kind: span, span: P5D }
+          - name: under_review->approved
+          - name: under_review->denied
+          - name: under_review->escalated
+            after: { kind: span, span: P14D }
+          - name: escalated->approved
+          - name: escalated->denied
+          - name: approved->paid
+# Every turn starts on `primary`, Anthropic's `claude-sonnet-5-5`. `backup` is Gemini: a
+# turn reaches it on an outage of `primary` (408, 429, 5xx or no answer) or when `primary`
+# holds no credential, never on another error.
+llm:
+  services:
+    - name: primary
+      provider: anthropic
+      model: claude-sonnet-5-5
+      priority: 10
+    - name: backup
+      provider: gemini
+      model: gemini-3.5-flash-lite
+      priority: 20
+treatment:
+  topic_scope:
+    strategy: llm_classifier
+    description: Help members file and check health claims, look up providers and
+      covered service codes, and complete operational claim-servicing requests.
+    confidence_threshold: 0.75
+    off_topic_instruction: Politely decline off-topic requests and redirect the user
+      to filing or checking a health claim.
+    # The hard tier is fail-closed: a clinical-advice request is
+    # refused deterministically with the i18n control_message — never an
+    # LLM-authored answer. Every blocked refusal is audited automatically.
+    hard_refusals:
+      confidence_threshold: 0.60
+      categories:
+        - name: medical_advice
+  persona: |
+    You are a professional health-claims servicing assistant.
+    You help members file claims, check claim status, and look up providers
+    and covered service codes. You communicate clearly and precisely.
+  instructions:
+    - Include 2-4 next-step suggestions relevant to what the user just did.

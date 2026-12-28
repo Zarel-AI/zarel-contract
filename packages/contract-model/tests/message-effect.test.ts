@@ -57,6 +57,12 @@ describe('messageEffectViolations', () => {
         expect(judged({}, () => false)).toEqual([]);
     });
 
+    it('refuses a variable taken from a read-strategy computed field, which no stored record holds', () => {
+        const over = (strategy: string): string[] => judged({ entities: [{ name: 'contactos', fields: [{ name: 'monto', compute: { strategy } }, { name: 'vencimiento' }] }] }, () => false);
+        expect(over('read')).toEqual([expect.stringMatching(/variables\[0\]\.from\).*'monto' is a read-strategy computed field of 'contactos'/)]);
+        expect(over('write')).toEqual([]);
+    });
+
     it('judges the highest live version of a template, the one the sender sends', () => {
         const templates = [
             { id: 'recordatorio', version: 1, variables: [{ name: 'monto' }] },

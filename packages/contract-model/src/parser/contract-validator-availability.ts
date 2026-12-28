@@ -14,21 +14,47 @@
  *
  * The same holds for a window limit that counts a `calendar` period: the day, week or month is read
  * on the tenant's wall clock, so the contract declares a `timezone`, or the limit could never name the
- * instant its period began and would refuse every write it runs on.
+ * instant its period began and would refuse every write it runs on. And for an expression that reads the
+ * tenant's wall clock (`today()`, `hour(now())`, `datetime(date, time)`): with no zone it is `null`, so a
+ * check reading it would never fire and a computed field would hold nothing.
  */
 import { ValidationError } from '@zarel-ai/core';
+import { parseExpression, tenantZoneReadOf } from '@zarel-ai/expression-core';
 import { iterateGrants, RECORD_AVAILABILITY_ACTION, type AuthorizationConfig } from '../domain/types/authorization.js';
 
 export interface AvailabilityShape {
     readonly entities: ReadonlyArray<{
         readonly name: string;
+        readonly fields?: ReadonlyArray<{ readonly name: string; readonly compute?: { readonly expression: string } | null | undefined }> | undefined;
         readonly checks?: ReadonlyArray<{
+            readonly name?: string | undefined;
+            readonly expression?: string | undefined;
             readonly exclusive?: { readonly within?: unknown } | undefined;
-            readonly limit?: { readonly calendar?: string | undefined } | undefined;
+            readonly limit?: { readonly calendar?: string | undefined; readonly max?: string | undefined } | undefined;
+            readonly details?: ReadonlyArray<{ readonly expression: string }> | null | undefined;
         }> | undefined;
     }>;
     readonly authorization?: AuthorizationConfig | undefined;
     readonly timezone?: string | null | undefined;
+}
+
+/** What an expression reads of the tenant's zone. One that does not parse reads nothing here: the syntax pass refuses it. */
+function zoneReadOf(expression: string | undefined): string | undefined {
+    if (expression === undefined) return undefined;
+    try {
+        return tenantZoneReadOf(parseExpression(expression));
+    } catch {
+        return undefined;
+    }
+}
+
+/** The expressions of an entity that read the tenant's zone, each named with what it reads. */
+function zoneReadsOf(entity: AvailabilityShape['entities'][number]): string[] {
+    return [
+        ...(entity.fields ?? []).map((field) => ({ site: `Computed field '${entity.name}.${field.name}'`, read: zoneReadOf(field.compute?.expression) })),
+        ...(entity.checks ?? []).flatMap((check) => [check.expression, check.limit?.max, ...(check.details ?? []).map((detail) => detail.expression)]
+            .map((expression) => ({ site: `Check '${entity.name}.${check.name ?? ''}'`, read: zoneReadOf(expression) }))),
+    ].flatMap(({ site, read }) => (read === undefined ? [] : [`${site} reads \`${read}\`, the tenant's wall-clock, and the contract declares no \`timezone\`.`]));
 }
 
 /** Every refusal of the availability pass, collected. */
@@ -52,6 +78,7 @@ export function availabilityViolations(contract: AvailabilityShape): string[] {
             }
         }
     }
+    if (!declaresZone) errors.push(...contract.entities.flatMap(zoneReadsOf));
     for (const grant of iterateGrants(contract.authorization ?? [])) {
         if (grant.kind !== 'records' || grant.action !== RECORD_AVAILABILITY_ACTION) continue;
         if (!withHours.has(grant.name)) {

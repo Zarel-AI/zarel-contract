@@ -1,0 +1,30 @@
+{
+  "metadata": {
+    "format_version": "1.0",
+    "tenant": "shared-budget",
+    "description": "The budget owner and three requesters, with purchase requests at every point of their cycle, standing on the budgets and the policy of the setup. The requests count against their budget's month from the day the data is imported."
+  },
+
+  "users": [
+    { "user_name": "finance_lead", "roles": ["budget_owner"] },
+    { "user_name": "agent_north", "roles": ["requester"] },
+    { "user_name": "agent_south", "roles": ["requester"] },
+    { "user_name": "agent_east", "roles": ["requester"] }
+  ],
+
+  "records": {
+    "users": [
+      { "owner_name": "finance_lead", "data": {"name": "finance_lead", "full_name": "Lucía Finance", "email": "lucia@example.com"} },
+      { "owner_name": "agent_north", "data": {"name": "agent_north", "full_name": "Agent North", "email": "agent.north@example.com"} },
+      { "owner_name": "agent_south", "data": {"name": "agent_south", "full_name": "Agent South", "email": "agent.south@example.com"} },
+      { "owner_name": "agent_east", "data": {"name": "agent_east", "full_name": "Agent East", "email": "agent.east@example.com"} }
+    ],
+    "purchase_requests": [
+      { "id": 1, "owner_name": "agent_north", "data": {"item": "Warehouse shelving", "requested_by": "agent_north", "budget": 1, "amount": 4200, "status": "approved"} },
+      { "id": 2, "owner_name": "agent_south", "data": {"item": "Delivery van service", "requested_by": "agent_south", "budget": 1, "amount": 2600, "status": "pending"} },
+      { "id": 3, "owner_name": "agent_east", "data": {"item": "Trade fair stand", "requested_by": "agent_east", "budget": 2, "amount": 14000, "status": "pending"} },
+      { "id": 4, "owner_name": "agent_north", "data": {"item": "Forklift lease", "requested_by": "agent_north", "budget": 1, "amount": 18000, "status": "approved"} },
+      { "id": 5, "owner_name": "agent_south", "data": {"item": "Printed catalogues", "requested_by": "agent_south", "budget": 2, "amount": 900, "status": "rejected"} }
+    ]
+  }
+}

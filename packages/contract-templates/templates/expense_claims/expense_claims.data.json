@@ -1,0 +1,22 @@
+{
+  "metadata": {
+    "format_version": "1.0",
+    "tenant": "expense-claims",
+    "description": "What a company sets up before its first claim: the expense policy and the expense categories."
+  },
+
+  "users": [],
+
+  "records": {
+    "expense_policy": [
+      { "id": 1, "data": {"approval_limit": {"amount": 500, "currency_code": "USD"}, "receipt_required_from": {"amount": 25, "currency_code": "USD"}, "max_age_days": 60} }
+    ],
+    "expense_categories": [
+      { "id": 1, "data": {"name": "Travel", "active": true} },
+      { "id": 2, "data": {"name": "Lodging", "limit_per_expense": {"amount": 250, "currency_code": "USD"}, "active": true} },
+      { "id": 3, "data": {"name": "Meals", "limit_per_expense": {"amount": 60, "currency_code": "USD"}, "active": true} },
+      { "id": 4, "data": {"name": "Office supplies", "limit_per_expense": {"amount": 150, "currency_code": "USD"}, "active": true} },
+      { "id": 5, "data": {"name": "Mileage", "active": false} }
+    ]
+  }
+}

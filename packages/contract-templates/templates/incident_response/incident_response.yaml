@@ -1,0 +1,383 @@
+spec_version: "1.0"
+metadata:
+  domain: incident_response
+roles:
+  - name: system
+  - name: sre
+  - name: oncall
+authorization:
+  - role: system
+    grants:
+      - on: records/incidents
+        actions:
+          - create:
+              fields:
+                kind: all
+          - read:
+              fields:
+                kind: all
+          - update:
+              fields:
+                kind: all
+          - list:
+              fields:
+                kind: all
+  - role: sre
+    grants:
+      - on: records/incidents
+        actions:
+          - read:
+              fields:
+                kind: all
+          - update:
+              fields:
+                kind: only
+                only:
+                  - field: root_cause
+                  - field: confidence
+                  - field: selected_action
+                  - field: execution_result
+                  - field: escalation_reason
+                  - field: status
+                    transitions:
+                      kind: only
+                      only:
+                        - transition: detected->triaged
+                        - transition: triaged->diagnosing
+                        - transition: diagnosing->resolving
+                        - transition: resolving->resolved
+                        - transition: resolving->escalated
+                        - transition: resolving->failed
+          - list:
+              fields:
+                kind: all
+          - approve:
+              transitions:
+                kind: all
+              checks:
+                kind: all
+      - on: records/users
+        actions:
+          - read:
+              fields:
+                kind: all
+          - list:
+              fields:
+                kind: all
+      - on: llm/services/backup
+        actions:
+          - use: {}
+      - on: llm/services/primary
+        actions:
+          - use: {}
+  - role: oncall
+    grants:
+      - on: records/incidents
+        actions:
+          - read:
+              fields:
+                kind: all
+          - update:
+              fields:
+                kind: only
+                only:
+                  - field: root_cause
+                  - field: confidence
+                  - field: selected_action
+                  - field: execution_result
+                  - field: escalation_reason
+                  - field: status
+                    transitions:
+                      kind: only
+                      only:
+                        - transition: detected->triaged
+                        - transition: triaged->diagnosing
+                        - transition: diagnosing->resolving
+                        - transition: resolving->resolved
+                        - transition: resolving->escalated
+                        - transition: resolving->failed
+          - list:
+              fields:
+                kind: all
+          - approve:
+              transitions:
+                kind: all
+              checks:
+                kind: all
+      - on: records/users
+        actions:
+          - read:
+              fields:
+                kind: all
+          - list:
+              fields:
+                kind: all
+      - on: llm/services/backup
+        actions:
+          - use: {}
+      - on: llm/services/primary
+        actions:
+          - use: {}
+  - role: admin
+    grants:
+      - on: records/incidents
+        actions:
+          - create:
+              fields:
+                kind: all
+          - read:
+              fields:
+                kind: all
+          - update:
+              fields:
+                kind: only
+                only:
+                  - field: root_cause
+                  - field: confidence
+                  - field: selected_action
+                  - field: execution_result
+                  - field: escalation_reason
+          - delete:
+              fields:
+                kind: all
+          - list:
+              fields:
+                kind: all
+          - approve:
+              transitions:
+                kind: all
+              checks:
+                kind: all
+      - on: records/users
+        actions:
+          - create:
+              fields:
+                kind: all
+          - read:
+              fields:
+                kind: all
+          - update:
+              fields:
+                kind: all
+          - delete:
+              fields:
+                kind: all
+          - list:
+              fields:
+                kind: all
+      - on: llm/services/backup
+        actions:
+          - use:
+              scope:
+                - contract
+                - runtime
+      - on: llm/services/primary
+        actions:
+          - use:
+              scope:
+                - contract
+                - runtime
+  - role: owner
+    grants:
+      - on: records/users
+        actions:
+          - read:
+              fields:
+                kind: all
+          - update:
+              fields:
+                kind: only
+                only:
+                  - field: full_name
+                  - field: email
+                  - field: team
+          - list:
+              fields:
+                kind: all
+entities:
+  - name: users
+    fields:
+      - name: name
+        type: string
+        required: true
+        constraints:
+          unique: true
+      - name: full_name
+        type: string
+      - name: email
+        type: string
+        # The sign-in identifier: a person is found by the keyed digest of this value, reflected from `data`, so it is not sealed.
+        personal: false
+        constraints:
+          unique: true
+          format: email
+      - name: team
+        type: enum
+        options:
+          - platform
+          - reliability
+          - oncall
+  - name: incidents
+    checks:
+      # Carrying out the chosen remediation is confirmed. The condition is that the STORED status is `resolving`,
+      # so the guard rides every write of an incident in that state, whichever transition it takes, and a headless
+      # `system` run is held as well as a person.
+      #
+      # A present person (but `system`, whose runs write with nobody to ask) confirms it themselves; a write nobody
+      # is present for is held for another person's signature, whichever role it runs as.
+      - name: confirm_resolution_execution
+        on: [ { kind: verb, verb: update } ]
+        expression: persisted.status == 'resolving' and actor.present and not
+          actor.has_role('system')
+        approved_by: actor
+        message: confirm_resolution_execution
+      - name: sign_resolution_execution
+        on: [ { kind: verb, verb: update } ]
+        expression: persisted.status == 'resolving' and not actor.present
+        approved_by: others
+        message: confirm_resolution_execution
+    fields:
+      - name: title
+        type: string
+        required: true
+      - name: severity
+        type: enum
+        options:
+          - critical
+          - high
+          - medium
+          - low
+        required: true
+      - name: status
+        type: enum
+        options:
+          - detected
+          - triaged
+          - diagnosing
+          - resolving
+          - resolved
+          - escalated
+          - failed
+        default: detected
+        transitions:
+          - name: detected->triaged
+            as: triage_incident
+          - name: triaged->diagnosing
+            as: diagnose_incident
+            writes: [ root_cause, confidence ]
+          - name: diagnosing->resolving
+            as: select_resolution
+            writes: [ selected_action ]
+          - name: resolving->resolved
+            as: execute_resolution
+            writes: [ execution_result ]
+          - name: resolving->escalated
+            as: escalate_incident
+            writes: [ escalation_reason ]
+          - name: resolving->failed
+            as: execute_resolution
+            writes: [ execution_result ]
+      - name: root_cause
+        type: string
+      - name: confidence
+        type: number
+        constraints:
+          minimum: 0
+          maximum: 1
+      - name: selected_action
+        type: string
+      - name: execution_result
+        type: string
+      - name: escalation_reason
+        type: string
+# The bound below is how many actions a role may chain in one turn. It is per role, and `public` is implicit for
+# every principal. It keeps chaining available, which a bound of 1 would remove.
+#
+# The cost: with no score to consult, a planner call is made on every turn instead of only on the turns that
+# cleared a confidence floor. A turn whose plan defers (an outage, an unreadable answer) then makes the ordinary
+# compile call as well: two round trips where one used to do.
+quotas:
+  - role: public
+    max_chained_actions_per_turn: 5
+# No action here declares `phases:`. A phase is tenant-wide (the last one whose entry conditions any
+# readable record meets), so one incident that moves would put every other incident's actions out of
+# phase. What gates a incident is its own status, on the state machine's transitions.
+actions:
+  - name: create_incident
+    entity: incidents
+    type: create
+    expose_as_mcp_tool: true
+    effects:
+      writes:
+        - entity: incidents
+          field: title
+        - entity: incidents
+          field: severity
+# Every turn starts on `primary`, Anthropic's `claude-sonnet-5-5`. `backup` is Gemini, whose
+# credential the topic gate's embeddings need anyway: a turn reaches it on an outage of `primary`
+# (408, 429, 5xx or no answer) or when `primary` holds no credential, never on another error.
+llm:
+  services:
+    - name: primary
+      provider: anthropic
+      model: claude-sonnet-5-5
+      priority: 10
+    - name: backup
+      provider: gemini
+      model: gemini-3.5-flash-lite
+      priority: 20
+# The embedding catalog the topic gate below embeds with. Users of this
+# assistant type freely, so its soft tier pays for meaning: one embedding call per
+# turn and a credential for this service. With no credential the gate degrades
+# open and says so in telemetry (`infrastructure_failure`).
+embeddings:
+  services:
+    - name: primary
+      provider: gemini
+      model: gemini-embedding-001
+treatment:
+  topic_scope:
+    strategy: embedding_similarity
+    embedding_service: primary
+    description: Detect, analyze, and resolve production incidents. Manage incident
+      lifecycle and escalation.
+    off_topic_instruction: Politely decline off-topic requests and redirect the user
+      to in-scope operations. Do not engage with general knowledge or unrelated
+      topics.
+  drift_detection:
+    max_turns_without_domain_action: 3
+  persona: >
+    You are an SRE Incident Response Assistant.
+
+    You detect, analyze, and resolve production incidents.
+
+    You prioritize system stability, minimize downtime, and act conservatively
+    under uncertainty.
+  instructions:
+    - Be concise and technical
+    - Provide reasoning for every action
+    - Report confidence levels when diagnosing issues
+    - Always prioritize safe actions over fast actions
+    - Never execute high-risk actions without confirmation
+    - Explain reasoning clearly when escalating
+    - Prefer reversible actions when possible
+    - If uncertain, escalate instead of guessing
+schemas:
+  - name: incident_event
+    fields:
+      - name: service
+        type: string
+        required: true
+      - name: error_rate
+        type: number
+        required: true
+      - name: timestamp
+        type: string
+  - name: diagnosis_result
+    fields:
+      - name: root_cause
+        type: string
+        required: true
+      - name: confidence
+        type: number
+        required: true

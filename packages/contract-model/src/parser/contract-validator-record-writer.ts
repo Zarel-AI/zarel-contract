@@ -51,6 +51,8 @@ interface RecordWriterField {
     readonly transitions?: unknown;
     readonly binding?: unknown;
     readonly compute?: { readonly strategy?: string } | null | undefined;
+    /** Opened only by the grant its contributing capability declares (`FieldRecord.opened_by_name`). */
+    readonly opened_by_name?: true | undefined;
 }
 
 export interface RecordWriterShape {
@@ -162,9 +164,11 @@ function syncRefusals(entity: RecordWriterShape['entities'][number], origin: str
 export function recordWriterViolations(contract: RecordWriterShape): string[] {
     const errors: string[] = [];
     const writers = new Map<string, RecordWriter>();
+    const openedByName = new Map<string, ReadonlySet<string>>();
     for (const entity of contract.entities) {
         const writer = recordWriterOf(entity);
         writers.set(entity.name, writer);
+        openedByName.set(entity.name, new Set(entity.fields.filter((field) => field.opened_by_name === true).map((field) => field.name)));
         const origin = `Entity '${entity.name}' declares records.writer: ${writer}`;
         if (writer === 'capability' && (entity.producer ?? 'tenant') !== 'capability') {
             errors.push(`${origin}: only the capability that contributes an entity states that writer, never a tenant's declaration.`);
@@ -180,6 +184,12 @@ export function recordWriterViolations(contract: RecordWriterShape): string[] {
     }
     for (const grant of iterateGrants(contract.authorization ?? [])) {
         if (grant.kind !== 'records') continue;
+        // A field its capability opens by name is opened by that capability's own grant alone: a tenant grant naming it
+        // would let a tenant role set it (a channel binding born verified to any party, with no proof).
+        const named = (grant.fields ?? []).filter((field) => openedByName.get(grant.name)?.has(field) === true);
+        if (named.length > 0) {
+            errors.push(`Role '${grant.role}' holds '${grant.action}' on 'records/${grant.name}' naming ${named.map((f) => `'${f}'`).join(', ')}, which only the capability that contributes the entity opens: a tenant grant may not name it.`);
+        }
         const writer = writers.get(grant.name) ?? 'grants';
         if (grant.action === RECORD_SYNC_ACTION) {
             if (writer !== 'sync') {

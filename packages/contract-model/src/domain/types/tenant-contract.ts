@@ -17,7 +17,6 @@ import type { McpServerDeclarationRuntime } from '../type-modules/mcp-server.js'
 import type { Producer } from '../provenance/producer-rule.js';
 import type { AuthorizationConfig } from './authorization.js';
 import type { FlowDefinition, FlowCapabilityDefinition, SchemaDeclaration, FlowConstraintDefinition, EventRule } from './flow.js';
-import type { ToolHints } from './actions-and-process-model.js';
 import type { Treatment, Profile, Rails } from './treatment.js';
 import type { RoleRecord, PolicyAction } from './permission.js';
 import type { FieldRecord, PolicyRecord, Check, EntityRecords } from './schema.js';
@@ -26,6 +25,7 @@ import type { EmbeddingsConfig, TopicSignature } from './topic.js';
 import type { PaymentsConfig } from './payments.js';
 import type { LlmService } from './llm-service.js';
 import type { LocalizedContent } from './localized-content.js';
+import type { EntityOperationContent } from './entity-operations.js';
 
 // ============================================================================
 // LLM CONFIG (multi-service catalog)
@@ -112,8 +112,8 @@ export interface ContractEntity {
     // i18n replaces label/description
     readonly i18n: LocalizedContent;
     readonly display_field?: string; // entity primary label field (defaults to first `unique` field)
-    readonly semantic_triggers?: string[];
-    readonly tool_hints?: ToolHints;
+    /** What each generic record verb is for, per locale; absent when the sidecars state none (and in a label-free contract). */
+    readonly operations?: EntityOperationContent;
     readonly is_active: boolean;
     readonly created_at?: Date;
     readonly updated_at?: Date;
@@ -234,6 +234,8 @@ export interface ContractSchedule {
     readonly name: string;
     readonly cron: string;
     readonly timezone?: string;
+    /** What a person reads of it, by locale (`schedules.<name>` in a sidecar); absent when no locale labels it. */
+    readonly i18n?: LocalizedContent;
 }
 
 export interface TenantContract {
@@ -344,7 +346,6 @@ export interface UserVisibleContractEntity {
     readonly actions: ReadonlyArray<UserVisibleContractAction>;
     readonly fields: ReadonlyArray<FieldRecord>;
     readonly policies: ReadonlyArray<PolicyRecord>;
-    readonly tool_hints?: ToolHints;
 }
 
 /**

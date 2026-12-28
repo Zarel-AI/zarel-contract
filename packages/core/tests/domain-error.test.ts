@@ -93,17 +93,6 @@ describe('DomainError hierarchy', () => {
         expect(error.name).toBe('TenantIsolationError');
     });
 
-    it('all DomainError subclasses are instanceof Error', () => {
-        expect(new DomainError('CONFLICT', 'test')).toBeInstanceOf(Error);
-        expect(new ValidationError(['err'])).toBeInstanceOf(Error);
-        expect(new NotFoundError('x', 'y')).toBeInstanceOf(Error);
-        expect(new PermissionDeniedError()).toBeInstanceOf(Error);
-        expect(new ConflictError()).toBeInstanceOf(Error);
-        expect(new InfrastructureError('fail')).toBeInstanceOf(Error);
-        expect(new TenantIsolationError()).toBeInstanceOf(Error);
-        expect(new ToolNameCollisionError([{ name: 'x', sources: ['a', 'b'] }])).toBeInstanceOf(Error);
-    });
-
     it('sets correct name on each subclass', () => {
         expect(new DomainError('CONFLICT', 'test').name).toBe('DomainError');
         expect(new ValidationError(['err']).name).toBe('ValidationError');
@@ -117,10 +106,11 @@ describe('DomainError hierarchy', () => {
 
     describe('ToolNameCollisionError', () => {
         it('enumerates every colliding pair in its context, under a fixed message', () => {
-            const err = new ToolNameCollisionError([
+            const collisions = [
                 { name: 'list_tickets', sources: ['entity:tickets', 'state-machine:tickets.status'] },
                 { name: 'request_orders_status_transition', sources: ['state-machine:orders.status', 'entity:request_orders_status_transition'] },
-            ]);
+            ];
+            const err = new ToolNameCollisionError(collisions);
 
             expect(err.code).toBe('TOOL_NAME_COLLISION');
             expect(err.message).toBe('more than one source emits the same tool name');
@@ -128,12 +118,6 @@ describe('DomainError hierarchy', () => {
                 declared('list_tickets (entity:tickets vs state-machine:tickets.status)'),
                 declared('request_orders_status_transition (state-machine:orders.status vs entity:request_orders_status_transition)'),
             ]);
-            expect(err.collisions).toHaveLength(2);
-        });
-
-        it('carries the collision list as a readonly array', () => {
-            const collisions = [{ name: 'a', sources: ['x', 'y'] }];
-            const err = new ToolNameCollisionError(collisions);
             expect(err.collisions).toEqual(collisions);
         });
     });

@@ -85,7 +85,7 @@ export type RootProfile =
          * `actor`, whose members are {@link ACTOR_MEMBERS}. Each key is also in {@link namedBases}.
          * Empty at every site that reads no such base.
          */
-        readonly fixedBases: ReadonlyMap<string, ReadonlySet<string>>;
+        readonly fixedBases: ReadonlyMap<string, FixedMembers>;
         /**
          * What may base a member chain beyond {@link namedBases}: a field of the owning entity that reaches one
          * record (`link`: `<reference>.<field>`, the record that field points at), a single-record
@@ -96,6 +96,9 @@ export type RootProfile =
         /** Maximum member-chain depth. `1` admits `a.b` and rejects `a.b.c`. */
         readonly maxDepth: number;
     };
+
+/** The members of a base with a fixed vocabulary, each with the type it reads as. */
+export type FixedMembers = ReadonlyMap<string, 'string' | 'number' | 'date'>;
 
 /** A kind of member-chain base a closed profile may admit beyond its named bases. */
 export type MemberBase = 'link' | 'single';
@@ -176,7 +179,7 @@ const NARROW_OPERATORS: ReadonlySet<ExpressionOperator> = new Set<ExpressionOper
 const TYPE_SCOPE_ROOTS: RootProfile = { kind: 'type-scope' };
 
 /** No named base with a fixed vocabulary: every closed site but an external tool's. */
-const NO_FIXED_BASES: ReadonlyMap<string, ReadonlySet<string>> = new Map();
+const NO_FIXED_BASES: ReadonlyMap<string, FixedMembers> = new Map();
 
 /**
  * Who the call is for, as an external tool reads it (ADR-0152 D5): `actor.<member>`.
@@ -207,7 +210,7 @@ export const ACTOR_ROLES_MEMBER = 'roles' as const;
 export const ACTOR_HAS_ROLE = 'has_role' as const;
 export const CHECK_ACTOR_MEMBERS = [...ACTOR_MEMBERS, ACTOR_NAME_MEMBER, ACTOR_PRESENT_MEMBER, ACTOR_ROLES_MEMBER] as const;
 
-const ACTOR_FIXED_BASES: ReadonlyMap<string, ReadonlySet<string>> = new Map([[ACTOR_BASE, new Set<string>(ACTOR_MEMBERS)]]);
+const ACTOR_FIXED_BASES: ReadonlyMap<string, FixedMembers> = new Map([[ACTOR_BASE, new Map(ACTOR_MEMBERS.map((member) => [member, 'string' as const]))]]);
 
 /** The checks type scope: own fields, navigation, and `actor.<member>`. */
 const CHECK_ROOTS: RootProfile = { kind: 'type-scope', actorBase: true };
@@ -233,24 +236,10 @@ const BINDING_ROOTS: RootProfile = {
 };
 
 /**
- * Event-condition roots, as a function of the TRIGGER.
- *
- * The whole point: `persisted.<field>` is the PRE-change value, and a create has no pre-change
- * value. One root set once served every trigger, so `persisted.x` under `record.created`
- * published cleanly and then returned false forever — the defect this stage exists to close.
- * Resolving roots WITH the trigger in hand turns that from a silent runtime non-match into a
- * publish error.
+ * An event rule's `condition` reads the bare fields of the event's payload (`system.event`). A rule on a record holds no
+ * expression: its `when` names a boolean field.
  */
-const EVENT_ROOTS_WITH_PERSISTED: RootProfile = {
-    kind: 'closed',
-    bare: OWN_FIELDS,
-    namedBases: new Set([PERSISTED_BASE]),
-    fixedBases: NO_FIXED_BASES,
-    memberBases: NO_MEMBER_BASES,
-    maxDepth: 1,
-};
-
-const EVENT_ROOTS_NO_PERSISTED: RootProfile = {
+const EVENT_ROOTS: RootProfile = {
     kind: 'closed',
     bare: OWN_FIELDS,
     namedBases: new Set(),
@@ -258,15 +247,6 @@ const EVENT_ROOTS_NO_PERSISTED: RootProfile = {
     memberBases: NO_MEMBER_BASES,
     maxDepth: 1,
 };
-
-/**
- * The default event profile used when no trigger is supplied — the CONSERVATIVE one.
- *
- * Defaulting to the permissive union would reintroduce exactly the bug being fixed at any call
- * site that forgot to pass a trigger. Failing closed means such a site rejects `persisted.x`
- * loudly instead of admitting it silently.
- */
-const EVENT_ROOTS: RootProfile = EVENT_ROOTS_NO_PERSISTED;
 
 /** Transition rules: `<field>` and `<reference>.<field>`, as a `binding.assert` reads one. No `persisted`. */
 /**
@@ -444,39 +424,6 @@ export function assertEverySiteProfiled(
 assertEverySiteProfiled(EXPRESSION_SITES, PROFILES);
 
 /**
- * The event triggers a rule may bind. `system.event` is not a record/state trigger like the
- * others; it is included here because `events.rules[]` does
- * admit it and its condition is evaluated over the event PAYLOAD, which likewise has no
- * pre-change value.
- */
-export type EventTrigger =
-    | 'record.created' | 'record.updated' | 'record.deleted' | 'record.due' | 'state.transitioned' | 'approval.requested'
-    | 'approval.expired' | 'system.event';
-
-export const EVENT_TRIGGERS: readonly EventTrigger[] = [
-    'record.created', 'record.updated', 'record.deleted', 'record.due', 'state.transitioned', 'approval.requested',
-    'approval.expired', 'system.event',
-];
-
-/**
- * Which triggers can resolve `persisted.<field>`.
- *
- * - `record.created` — no prior value exists. **This is the defect the trigger split closes.**
- * - `record.updated` — the pre-update value.
- * - `record.deleted` — the last snapshot (bare and `persisted` are the same record).
- * - `record.due` — the record as it stands at `field + offset`: nothing wrote it, so there is
- *   no pre-change value, and a `persisted.<field>` would read nothing forever.
- * - `state.transitioned` — the pre-transition value. `from`/`to` are TRIGGER-SHAPING, matched by
- *   the trigger layer, and are deliberately NOT condition identifiers.
- * - `approval.requested`, `approval.expired` — take no condition at all (refused at publish), so
- *   nothing to resolve.
- * - `system.event` — the condition is over an event payload; there is no record, prior or current.
- */
-const TRIGGERS_WITH_PERSISTED: ReadonlySet<EventTrigger> =
-    new Set<EventTrigger>(['record.updated', 'record.deleted', 'state.transitioned']);
-
-/** The event-condition profile for a specific trigger. */
-/**
  * The `skill.rule` profile for ONE `rule_engine` capability, given the vocabulary its callers bind.
  *
  * `inputKeys` is derived from the flow steps that invoke the capability, never authored: the
@@ -488,25 +435,12 @@ export function profileForSkillRule(inputKeys: ReadonlySet<string>): ScopeProfil
     return { ...PROFILES['skill.rule'], roots: skillRuleRoots(inputKeys) };
 }
 
-export function profileForEventTrigger(trigger: EventTrigger): ScopeProfile {
-    const base = PROFILES['events.rule'];
-    return {
-        ...base,
-        roots: TRIGGERS_WITH_PERSISTED.has(trigger)
-            ? EVENT_ROOTS_WITH_PERSISTED
-            : EVENT_ROOTS_NO_PERSISTED,
-    };
-}
-
 /**
  * The `checks` profile for one check, as a function of the verbs it runs on.
  *
- * Exactly the `profileForEventTrigger` reasoning, for the same reason: `persisted.<field>`
- * is the PRE-change value, and a create has none. One root set once served every
- * event trigger, so `persisted.x` under `record.created` published cleanly and then
- * returned false forever — a guard that silently never fires. A `create`-only check has
- * the identical hazard, so resolving roots WITH the verbs in hand turns it into a publish
- * error instead. A check that runs on create AND update keeps `persisted` (it is
+ * `persisted.<field>` is the PRE-change value, and a create has none, so on a `create`-only check
+ * it could only read nothing, a guard that silently never fires. Resolving roots WITH the verbs in
+ * hand turns it into a publish error instead. A check that runs on create AND update keeps `persisted` (it is
  * meaningful on the update leg); it is only the create-ONLY check that cannot have it.
  */
 export function profileForCheck(on: ReadonlyArray<string>): ScopeProfile {
@@ -523,11 +457,6 @@ export function profileForCheck(on: ReadonlyArray<string>): ScopeProfile {
  */
 export function profileForCheckedRows(on: ReadonlyArray<string>): ScopeProfile {
     return { ...profileForCheck(on), reverseAggregation: 'refused' };
-}
-
-/** Whether a trigger can resolve `persisted.<field>` at all. */
-export function triggerResolvesPersisted(trigger: EventTrigger): boolean {
-    return TRIGGERS_WITH_PERSISTED.has(trigger);
 }
 
 /** The profile for a site. Total over {@link ExpressionSite} by the module-load check above. */
@@ -558,10 +487,10 @@ export function assertExpressionScope(ast: ExpressionAST, profile: ScopeProfile,
     const admits = (nodes: ReadonlySet<ParserNodeType>): string => [...nodes].join(', ');
 
     const walk = (node: ExpressionAST, insideAggregation = false): void => {
-        // The five temporal shapes are never parser output — reaching one means the belt was
+        // The six temporal shapes are never parser output — reaching one means the belt was
         // applied after the type-directed rewrite, which is a wiring bug worth naming.
         if (node.type === 'DateLiteral' || node.type === 'DatetimeLiteral' || node.type === 'TimeLiteral'
-            || node.type === 'PeriodLiteral' || node.type === 'CalendarOp') {
+            || node.type === 'PeriodLiteral' || node.type === 'CalendarOp' || node.type === 'TemporalText') {
             return fail(
                 `'${node.type}' is produced by the temporal rewrite, not the parser — the scope `
                 + 'belt must run on parser output',
@@ -723,7 +652,7 @@ function checkMemberRoot(
     }
     const fixed = roots.fixedBases.get(base);
     if (fixed !== undefined && path.length > 0 && !fixed.has(path[0] as string)) {
-        fail(`'${base}' has no member '${path[0] as string}' at '${profile.site}'; it has ${[...fixed].map((m) => `'${base}.${m}'`).join(', ')}`);
+        fail(`'${base}' has no member '${path[0] as string}' at '${profile.site}'; it has ${[...fixed.keys()].map((m) => `'${base}.${m}'`).join(', ')}`);
     }
     if (roots.namedBases.has(base)) return;
     if (roots.memberBases.size > 0) return;
@@ -758,7 +687,7 @@ function describeRoots(roots: Extract<RootProfile, { kind: 'closed' }>): string 
     for (const n of roots.namedBases) {
         const fixed = roots.fixedBases.get(n);
         if (fixed === undefined) parts.push(`'${n}.<field>'`);
-        else for (const m of fixed) parts.push(`'${n}.${m}'`);
+        else for (const m of fixed.keys()) parts.push(`'${n}.${m}'`);
     }
     if (roots.memberBases.has('link')) parts.push('\'<reference>.<field>\'');
     if (roots.memberBases.has('single')) parts.push('\'<single-record entity>.<field>\'');

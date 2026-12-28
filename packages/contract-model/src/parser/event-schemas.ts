@@ -8,9 +8,11 @@
  * (→ contract.events + contract."events/effects"). How a webhook is retried is the
  * platform's, not the contract's.
  *
- * A rule = a trigger (`on` + its binding columns) + an optional `condition`
- * (L0 rules-DSL expression, evaluated fail-closed at the sink) +
- * `do:` an ordered list of typed effects. An effect is a `webhook` (outbound
+ * A rule = a trigger (`on` + its binding columns) + which occurrences it takes +
+ * `do:` an ordered list of typed effects. A rule on a record takes those whose
+ * boolean field `when` names is true, so its logic is the entity's; a
+ * `system.event` rule, whose payload is no record, takes those its `condition`
+ * (L0 rules-DSL expression, evaluated fail-closed at the sink) holds for. An effect is a `webhook` (outbound
  * notification) or a `flow` (start an in-tenant flow via the
  * durable `flow.start` job, as the occurrence actor or an opt-in `assumable`
  * `as_role` definer-rights role).
@@ -154,20 +156,28 @@ export const EventEffectSchema = z.discriminatedUnion('type', [
 ]);
 
 // ============================================================================
-// RULES — discriminated union on `on`. Each rule carries `condition?` + `do[]`.
+// RULES — discriminated union on `on`. Each rule carries `do[]`, and `when?` on a record or `condition?` on a system event.
 //
 // `state.transitioned` is FLATTENED (one rule per transition: `from`/`to` on the
 // rule itself) — the older `transitions[]` array is removed.
 // ============================================================================
 
-// Every rule has a name and effects; every kind but `approval.requested` also takes a condition.
+// Every rule has a name and effects.
 const RuleCoreShape = {
     name: RuleNameSchema,
     do: z.array(EventEffectSchema).min(1),
 };
-const RuleCommonShape = {
+/** A rule on a record: `when` names the boolean field of the record that decides it, which the validator resolves. */
+const RecordRuleShape = {
     ...RuleCoreShape,
-    condition: z.string().min(1).optional(),
+    when: EntityRefSchema.regex(/^[a-z][a-z0-9_]*$/, '`when` is the name of one boolean field of the record, never an expression, which is declared as a computed field').optional(),
+};
+/** What a rule on a record answers to a `condition`; any other key it does not have is refused as unknown. */
+const recordRuleRefusal = {
+    error: (issue: { readonly code?: string | undefined; readonly keys?: unknown }): string | undefined =>
+        (issue.code === 'unrecognized_keys' && Array.isArray(issue.keys) && issue.keys.includes('condition')
+            ? 'a rule on a record takes no `condition`: declare the expression as a boolean field of the entity (`compute`, `strategy: read`) and name it, `when: <field>`'
+            : undefined),
 };
 
 // Actor-relative trigger qualifier (record.* only). `owner` fires
@@ -178,14 +188,14 @@ const RuleCommonShape = {
 // vocabulary (e.g. a role name) until a second use-case demands it (YAGNI).
 const ActorIsSchema = z.enum(['owner', 'any', 'other']).optional();
 
-export const RecordCreatedRuleSchema = z.object({
+export const RecordCreatedRuleSchema = z.strictObject({
     on: z.literal('record.created'),
     entity: EntityRefSchema,
     actor_is: ActorIsSchema,
-    ...RuleCommonShape,
-}).strict();
+    ...RecordRuleShape,
+}, recordRuleRefusal);
 
-export const RecordUpdatedRuleSchema = z.object({
+export const RecordUpdatedRuleSchema = z.strictObject({
     on: z.literal('record.updated'),
     entity: EntityRefSchema,
     // `fields` IS NOT BOUNDED, and the exception is the point. `contract.events.fields` is
@@ -196,15 +206,15 @@ export const RecordUpdatedRuleSchema = z.object({
     // column and would have been false for this one.
     fields: z.array(z.string().min(1)).optional(),
     actor_is: ActorIsSchema,
-    ...RuleCommonShape,
-}).strict();
+    ...RecordRuleShape,
+}, recordRuleRefusal);
 
-export const RecordDeletedRuleSchema = z.object({
+export const RecordDeletedRuleSchema = z.strictObject({
     on: z.literal('record.deleted'),
     entity: EntityRefSchema,
     actor_is: ActorIsSchema,
-    ...RuleCommonShape,
-}).strict();
+    ...RecordRuleShape,
+}, recordRuleRefusal);
 
 /**
  * A signed fixed-length ISO-8601 span (`-PT24H`, `PT1H`, `+P1D`): where a `record.due` rule fires
@@ -216,14 +226,51 @@ export const DueOffsetSchema = z.string()
     .refine((o) => signedFixedSpanMs(o) !== null,
         'offset must be a signed fixed-length ISO-8601 duration — weeks, days, hours, minutes or seconds (-PT24H, PT1H, +P1D) that lasts longer than nothing');
 
-/** Fires once per record at `field + offset`; `field` is a stored `datetime` or `date` of `entity` (checked by the validator). */
-export const RecordDueRuleSchema = z.object({
+/**
+ * What a `record.due` rule may not say: both ways of being due, neither or half of one; and, with no schedule, anything that
+ * reads the slot (`{{event.<k>}}` in a flow's payload), which would read nothing forever.
+ */
+function dueRuleIssues(
+    due: { readonly field?: string | undefined; readonly offset?: string | undefined; readonly schedule?: string | undefined; readonly do: ReadonlyArray<z.infer<typeof EventEffectSchema>> },
+): Array<{ readonly path: Array<string | number>; readonly message: string }> {
+    const issues: Array<{ readonly path: Array<string | number>; readonly message: string }> = [];
+    if (due.schedule !== undefined) {
+        for (const key of ['field', 'offset'] as const) {
+            if (due[key] !== undefined) issues.push({ path: [key], message: `a record.due rule is due by its \`schedule\` or by \`field\` and \`offset\`, not both: remove \`${key}\` or \`schedule\`` });
+        }
+    } else {
+        for (const key of ['field', 'offset'] as const) {
+            if (due[key] === undefined) issues.push({ path: [key], message: 'a record.due rule names when each record is due: `field` and `offset` (a moment of the record), or `schedule` (every slot of a declared schedule)' });
+        }
+    }
+    due.do.forEach((effect, index) => {
+        if (effect.type !== 'flow') return;
+        for (const [key, raw] of Object.entries(effect.payload)) {
+            const named = eventTemplateField(raw);
+            if (named === undefined || (due.schedule !== undefined && (SCHEDULE_FIRED_PAYLOAD_KEYS as readonly string[]).includes(named))) continue;
+            issues.push({
+                path: ['do', index, 'payload', key],
+                message: due.schedule === undefined ? `'${raw}' reads the slot of a schedule, and this rule follows none`
+                    : `'${raw}' is not something a slot carries: it has ${SCHEDULE_FIRED_PAYLOAD_KEYS.join(', ')}`,
+            });
+        }
+    });
+    return issues;
+}
+
+/**
+ * Fires for a record when its turn comes, by exactly one of: `field` + `offset`, a moment of its own (`field` is a stored `datetime`
+ * or `date` of `entity`), or `schedule`, every slot of a declared schedule (both names are checked by the validator).
+ */
+export const RecordDueRuleSchema = z.strictObject({
     on: z.literal('record.due'),
     entity: EntityRefSchema,
-    field: EntityRefSchema,
-    offset: DueOffsetSchema,
-    ...RuleCommonShape,
-}).strict().superRefine((rule, ctx) => {
+    field: EntityRefSchema.optional(),
+    offset: DueOffsetSchema.optional(),
+    schedule: ScopeRefSchema.optional(),
+    ...RecordRuleShape,
+}, recordRuleRefusal).superRefine((rule, ctx) => {
+    for (const issue of dueRuleIssues(rule)) ctx.addIssue({ code: 'custom', ...issue });
     // A due moment has no actor, as a schedule's slot has none: a flow it starts runs as a declared role.
     rule.do.forEach((effect, index) => {
         if (effect.type === 'flow' && (effect.as_role === undefined || effect.as_role === FLOW_EFFECT_PUBLIC_AS_ROLE)) {
@@ -235,14 +282,14 @@ export const RecordDueRuleSchema = z.object({
     });
 });
 
-export const StateTransitionedRuleSchema = z.object({
+export const StateTransitionedRuleSchema = z.strictObject({
     on: z.literal('state.transitioned'),
     entity: EntityRefSchema,
     field: EntityRefSchema,
     from: ScopeRefSchema,
     to: ScopeRefSchema,
-    ...RuleCommonShape,
-}).strict();
+    ...RecordRuleShape,
+}, recordRuleRefusal);
 
 // An approval became PENDING: an approval request was raised on `entity`, on any door. NO
 // `condition` key: the REST door raises without reading the record, so a condition would see data
@@ -395,7 +442,9 @@ export const SystemEventRuleSchema = z.object({
     // slots the rule reacts to (existence checked in the validator). REQUIRED on that event and
     // refused on every other one; the one way to scope by schedule (no `schedule ==` condition).
     schedule: ScopeRefSchema.optional(),
-    ...RuleCommonShape,
+    ...RuleCoreShape,
+    // The one expression an event rule holds: a system event's payload is no record, so it has no field to name.
+    condition: z.string().min(1).optional(),
 }).strict().superRefine((rule, ctx) => {
     for (const issue of closedPayloadRuleIssues(rule, rule.condition)) ctx.addIssue({ code: 'custom', ...issue });
 });

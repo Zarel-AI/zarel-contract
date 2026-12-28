@@ -33,6 +33,8 @@ export interface StructuralResourceIndex {
     readonly fieldTransitions: ReadonlyMap<string, ReadonlySet<string>>;
     /** entity → declared `checks[]` names (spec 20260724-180120). */
     readonly entityChecks: ReadonlyMap<string, ReadonlySet<string>>;
+    /** `<entity>.<verb>` → the names of the actions that govern the verb (`actionGoverns`): its description is theirs, and a sidecar states none beside it. */
+    readonly verbGovernors: ReadonlyMap<string, ReadonlySet<string>>;
     readonly roles: ReadonlySet<string>;
     /**
      * The roles the platform produced (the owner role): a contract may grant them and an export names them, but their labels are
@@ -57,6 +59,7 @@ export interface StructuralResourceIndex {
     readonly mcpToolInputs: ReadonlyMap<string, ReadonlySet<string>>;
     readonly mcpToolOutputs: ReadonlyMap<string, ReadonlySet<string>>;
     readonly llmServices: ReadonlySet<string>;
+    readonly schedules: ReadonlySet<string>;
     /** The keys `topic_refusals` may carry: `_hard_fallback` and each hard-refusal category when the contract declares the hard tier, none otherwise. */
     readonly topicRefusals: ReadonlySet<string>;
     /** The names of the identity upstreams the contract declares: what `identity.upstreams.<name>.label` can answer for. */
@@ -90,6 +93,8 @@ export interface SemanticMergeResult {
     readonly entityFields: ReadonlyMap<string, ReadonlyMap<string, MergedFieldI18n>>;
     /** entity → check name → its semantics (a `confirm` guard's `description` is its prompt). */
     readonly entityChecks: ReadonlyMap<string, ReadonlyMap<string, LocalizedContent>>;
+    /** entity → verb → what the verb is for (`entities.<name>.operations.<verb>.description`). */
+    readonly entityOperations: ReadonlyMap<string, ReadonlyMap<string, LocalizedContent>>;
     readonly roles: ReadonlyMap<string, LocalizedContent>;
     readonly actions: ReadonlyMap<string, LocalizedContent>;
     readonly capabilities: ReadonlyMap<string, LocalizedContent>;
@@ -101,6 +106,7 @@ export interface SemanticMergeResult {
     /** channel → `<template id>.<version>` → that body in each non-canonical locale (`controlMessage`). */
     readonly channelTemplates: ReadonlyMap<string, ReadonlyMap<string, LocalizedContent>>;
     readonly llmServices: ReadonlyMap<string, LocalizedContent>;
+    readonly schedules: ReadonlyMap<string, LocalizedContent>;
     /** Each identity upstream's sign-in button label, by locale. */
     readonly identityUpstreams: ReadonlyMap<string, LocalizedContent>;
     // ADR-0107 — hard-refusal semantic content keyed by YAML category key
@@ -120,8 +126,7 @@ export type SemanticMergeWarningCode =
     | 'description_has_technical_expression'
     | 'alias_duplicates_label'
     | 'alias_names_another_entity'
-    | 'locale_coverage_low'
-    | 'tool_hints_missing';
+    | 'locale_coverage_low';
 
 export interface SemanticMergeWarning {
     readonly code: SemanticMergeWarningCode;
@@ -161,6 +166,7 @@ export function mergeSemantics(
     const entities: MutableMap<string, MutableMap<Locale, LocaleBlock>> = new Map();
     const entityFields: MutableMap<string, MutableMap<string, { i18n: MutableMap<Locale, LocaleBlock>; transitions: MutableMap<string, MutableMap<Locale, LocaleBlock>> }>> = new Map();
     const entityChecks: MutableMap<string, MutableMap<string, MutableMap<Locale, LocaleBlock>>> = new Map();
+    const entityOperations: MutableMap<string, MutableMap<string, MutableMap<Locale, LocaleBlock>>> = new Map();
     const roles: MutableMap<string, MutableMap<Locale, LocaleBlock>> = new Map();
     const actions: MutableMap<string, MutableMap<Locale, LocaleBlock>> = new Map();
     const capabilities: MutableMap<string, MutableMap<Locale, LocaleBlock>> = new Map();
@@ -181,6 +187,7 @@ export function mergeSemantics(
         toolOutputs: MutableMap<string, MutableMap<string, MutableMap<Locale, LocaleBlock>>>;
     }> = new Map();
     const llmServices: MutableMap<string, MutableMap<Locale, LocaleBlock>> = new Map();
+    const schedules: MutableMap<string, MutableMap<Locale, LocaleBlock>> = new Map();
     const identityUpstreams: MutableMap<string, MutableMap<Locale, LocaleBlock>> = new Map();
     const topicRefusals: MutableMap<string, MutableMap<Locale, LocaleBlock>> = new Map();
 
@@ -277,6 +284,21 @@ export function mergeSemantics(
                         withLocale(cAcc, locale, { label: checkBlock.label, description: checkBlock.description });
                     }
                 }
+
+                // What a generic record verb is for. One owner per tool description: a verb an action governs has
+                // the action's own, so a text beside it is refused, naming the action that owns it.
+                for (const [verb, operation] of Object.entries(entityBlock.operations ?? {})) {
+                    if (operation === undefined) continue;
+                    const governors = structural.verbGovernors.get(`${entityName}.${verb}`);
+                    if (governors !== undefined && governors.size > 0) {
+                        refusals.push(`Semantic file [${locale}] states entities.${entityName}.operations.${verb}.description, but ${[...governors].map((name) => `action '${name}'`).join(', ')} governs that verb and its description is the action's: say it there and remove this one.`);
+                        continue;
+                    }
+                    const perEntity = ensure<string, MutableMap<string, MutableMap<Locale, LocaleBlock>>>(
+                        entityOperations, entityName, () => new Map());
+                    const oAcc = ensure<string, MutableMap<Locale, LocaleBlock>>(perEntity, verb, () => new Map());
+                    withLocale(oAcc, locale, { description: operation.description });
+                }
             }
         }
 
@@ -309,6 +331,7 @@ export function mergeSemantics(
         mergeSimple('constraint', sem.constraints, structural.constraints, constraints);
         mergeSimple('event', sem.events, structural.events, events);
         mergeSimple('llm_service', sem.llm_services, structural.llmServices, llmServices);
+        mergeSimple('schedule', sem.schedules, structural.schedules, schedules);
         mergeSimple('identity/upstreams', sem.identity?.upstreams, structural.identityUpstreams, identityUpstreams);
 
         // flows (with nested steps, on_completion and on_error)
@@ -505,6 +528,11 @@ export function mergeSemantics(
         frozenEntityChecks.set(entityName, inner);
     }
 
+    const frozenEntityOperations = new Map<string, ReadonlyMap<string, LocalizedContent>>();
+    for (const [entityName, byVerb] of entityOperations) {
+        frozenEntityOperations.set(entityName, new Map([...byVerb].map(([verb, agg]) => [verb, freeze(agg)] as const)));
+    }
+
     const frozenFlows = new Map<string, MergedFlowI18n>();
     for (const [flowName, agg] of flows) {
         const steps = new Map<string, LocalizedContent>();
@@ -541,6 +569,7 @@ export function mergeSemantics(
         entities: freezeMap(entities),
         entityFields: frozenEntityFields,
         entityChecks: frozenEntityChecks,
+        entityOperations: frozenEntityOperations,
         roles: freezeMap(roles),
         actions: freezeMap(actions),
         capabilities: freezeMap(capabilities),
@@ -551,6 +580,7 @@ export function mergeSemantics(
         mcpServers: frozenMcp,
         channelTemplates: frozenChannelTemplates,
         llmServices: freezeMap(llmServices),
+        schedules: freezeMap(schedules),
         identityUpstreams: freezeMap(identityUpstreams),
         topicRefusals: freezeMap(topicRefusals),
         refusals,

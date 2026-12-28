@@ -4,7 +4,7 @@
  * Every expression site is TYPED, not only reference-checked (spec 20260818 FR-007).
  *
  * Before this, the type pass ran on `compute` and on entity `checks` and nowhere else. A transition
- * rule, an event condition and a `binding.assert` were checked for *whether their references
+ * rule and a `binding.assert` were checked for *whether their references
  * resolve* and never for *whether the operation makes sense* — which is how
  * `requested_amount <= account.current_limit * 1.5`, a bare number against a coded amount,
  * published clean and then refused every write it gated.
@@ -45,41 +45,6 @@ const errorsOf = (contract: unknown): string[] =>
     validateContractExpressions(contract as never, allEntities, {}).errors;
 
 describe('the other closed-profile sites are typed too', () => {
-    it('an event condition on a record trigger — over its OWN roots, which exclude entity bases', () => {
-        const rule = (condition: string): ContractUnderTest => ({
-            entities: [{ name: 'accounts', fields: accounts.fields }, { name: 'requests', fields: requests.fields }],
-            events: { rules: [{ on: 'record.updated', name: 'r', entity: 'requests', condition }] },
-        });
-        // An event condition's roots are the owning entity's own fields plus `persisted` — an
-        // entity base is not admissible there. The SCOPE belt owns that refusal and the reference
-        // pass is skipped behind it, so one mistake yields one complaint; the belt's message is the
-        // better one anyway, because it also lists what the site does admit.
-        const refused = errorsOf(rule('amount_number > account.limit'));
-        expect(refused).toHaveLength(1);
-        expect(refused[0]).toContain('identifier \'account.limit\' is not allowed at \'events.rule\'');
-        // What this test is for: two own fields, one money and one not, is now a TYPE error.
-        const typed = errorsOf(rule('amount_number > amount_money'));
-        expect(typed).toHaveLength(1);
-        expect(typed[0]).toContain('illegal money operation');
-        expect(typed[0]).toContain('Event rule \'r\' on \'requests\'');
-        // …and `persisted.<field>` resolves to the owning entity's field type, so it types too.
-        expect(errorsOf(rule('persisted.amount_money > amount_number'))[0]).toContain('illegal money operation');
-    });
-
-    it('a `record.due` condition is typed over the record\'s own fields, and has no `persisted`', () => {
-        const rule = (condition: string): ContractUnderTest => ({
-            entities: [{ name: 'accounts', fields: accounts.fields }, { name: 'requests', fields: requests.fields }],
-            // A time-based rule carries `field` and `offset` too; `DocEventRule` is the minimal view the table reads.
-            events: { rules: [{ on: 'record.due', name: 'r', entity: 'requests', condition, ...{ field: 'due_on', offset: '-PT24H' } }] },
-        });
-        expect(errorsOf(rule('amount_number > 0'))).toEqual([]);
-        expect(errorsOf(rule('amount_number > amount_money'))[0]).toContain('illegal money operation');
-        const refused = errorsOf(rule('persisted.amount_number > 0'));
-        expect(refused).toHaveLength(1);
-        expect(refused[0]).toContain('persisted');
-        expect(refused[0]).toContain('Event rule \'r\' on \'requests\'');
-    });
-
     it('a `binding.assert`, whose `value` root stays permissive — the documented limit, pinned', () => {
         // A binding.assert names a related record by the reference field pointing at it.
         const withAccount: ValidatableEntity = { ...requests, fields: [...requests.fields, { name: 'account', type: 'reference', references: 'accounts' }] };

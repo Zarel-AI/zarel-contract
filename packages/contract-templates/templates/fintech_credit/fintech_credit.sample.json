@@ -1,0 +1,45 @@
+{
+  "metadata": {
+    "format_version": "1.0",
+    "tenant": "fintech-credit",
+    "description": "Customers with credit accounts, the analysts and risk officers who decide their limit requests, and six requests, standing on the credit policy of the setup."
+  },
+
+  "users": [
+    { "user_name": "admin", "roles": ["credit_analyst", "risk_officer"] },
+    { "user_name": "carlos-customer", "roles": ["customer"] },
+    { "user_name": "lucia-customer", "roles": ["customer"] },
+    { "user_name": "ana-analyst", "roles": ["credit_analyst"] },
+    { "user_name": "pedro-analyst", "roles": ["credit_analyst"] },
+    { "user_name": "maria-risk", "roles": ["risk_officer"] },
+    { "user_name": "jorge-risk", "roles": ["risk_officer"] }
+  ],
+
+  "records": {
+    "users": [
+      { "owner_name": "admin", "data": {"name": "admin", "full_name": "Admin User", "document_id": "000.000.000-01", "email": "admin@example.com", "credit_tier": "standard"} },
+      { "owner_name": "carlos-customer", "data": {"name": "carlos-customer", "full_name": "Carlos Rodriguez", "document_id": "123.456.789-00", "email": "carlos@example.com", "credit_tier": "gold"} },
+      { "owner_name": "lucia-customer", "data": {"name": "lucia-customer", "full_name": "Lucia Fernandez", "document_id": "876.543.210-01", "email": "lucia@example.com", "credit_tier": "platinum"} },
+      { "owner_name": "ana-analyst", "data": {"name": "ana-analyst", "full_name": "Ana Martinez", "document_id": "111.111.111-11", "email": "ana@example.com", "credit_tier": "standard"} },
+      { "owner_name": "pedro-analyst", "data": {"name": "pedro-analyst", "full_name": "Pedro Gomez", "document_id": "222.222.222-22", "email": "pedro@example.com", "credit_tier": "standard"} },
+      { "owner_name": "maria-risk", "data": {"name": "maria-risk", "full_name": "Maria Silva", "document_id": "333.333.333-33", "email": "maria@example.com", "credit_tier": "standard"} },
+      { "owner_name": "jorge-risk", "data": {"name": "jorge-risk", "full_name": "Jorge Ruiz", "document_id": "444.444.444-44", "email": "jorge@example.com", "credit_tier": "standard"} }
+    ],
+    "credit_accounts": [
+      { "id": 1, "owner_name": "carlos-customer", "data": {"holder_name": "Carlos Rodriguez", "current_limit": {"amount": 8000, "currency_code": "BRL"}, "credit_score": 760, "outstanding_balance": {"amount": 500, "currency_code": "BRL"}, "risk_tier": "low"} },
+      { "id": 2, "owner_name": "carlos-customer", "data": {"holder_name": "Carlos Rodriguez (Premium)", "current_limit": {"amount": 3000, "currency_code": "BRL"}, "credit_score": 680, "outstanding_balance": {"amount": 2800, "currency_code": "BRL"}, "risk_tier": "medium"} },
+      { "id": 3, "owner_name": "lucia-customer", "data": {"holder_name": "Lucia Fernandez", "current_limit": {"amount": 5000, "currency_code": "BRL"}, "credit_score": 780, "outstanding_balance": {"amount": 1200, "currency_code": "BRL"}, "risk_tier": "low"} },
+      { "id": 4, "owner_name": "lucia-customer", "data": {"holder_name": "Lucia Fernandez (Business)", "current_limit": {"amount": 15000, "currency_code": "BRL"}, "credit_score": 780, "outstanding_balance": {"amount": 3500, "currency_code": "BRL"}, "risk_tier": "low"} },
+      { "id": 5, "owner_name": "carlos-customer", "data": {"holder_name": "Carlos Rodriguez (Savings)", "current_limit": {"amount": 2000, "currency_code": "BRL"}, "credit_score": 520, "outstanding_balance": {"amount": 1900, "currency_code": "BRL"}, "risk_tier": "high"} },
+      { "id": 6, "owner_name": "lucia-customer", "data": {"holder_name": "Lucia Fernandez (Premium)", "current_limit": {"amount": 10000, "currency_code": "BRL"}, "credit_score": 580, "outstanding_balance": {"amount": 9500, "currency_code": "BRL"}, "risk_tier": "high"} }
+    ],
+    "limit_requests": [
+      { "id": 1, "owner_name": "carlos-customer", "data": {"account": 1, "requested_amount": {"amount": 9000, "currency_code": "BRL"}, "justification": "My income went up this year.", "status": "executed", "risk_assessment": "Inside the band, score 760: approved by the policy with no person."} },
+      { "id": 2, "owner_name": "carlos-customer", "data": {"account": 2, "requested_amount": {"amount": 3500, "currency_code": "BRL"}, "justification": "I need room for a planned purchase.", "status": "policy_validated", "risk_assessment": "Inside the band, score 680: waits for a credit analyst."} },
+      { "id": 3, "owner_name": "lucia-customer", "data": {"account": 4, "requested_amount": {"amount": 25000, "currency_code": "BRL"}, "justification": "The business is opening a second shop.", "status": "hitl_required", "risk_assessment": "Above the review ceiling: waits for a risk officer."} },
+      { "id": 4, "owner_name": "lucia-customer", "data": {"account": 3, "requested_amount": {"amount": 7000, "currency_code": "BRL"}, "justification": "Annual insurance and travel costs.", "status": "approved", "risk_assessment": "Above the band, within the ceiling: sent to a risk officer.", "resolved_by": "maria-risk", "resolved_at": "2026-03-10T14:20:00Z"} },
+      { "id": 5, "owner_name": "carlos-customer", "data": {"account": 5, "requested_amount": {"amount": 4000, "currency_code": "BRL"}, "justification": "Consolidating two small debts.", "status": "rejected", "risk_assessment": "Score under the minimum: turned down by the policy with no person."} },
+      { "id": 6, "owner_name": "lucia-customer", "data": {"account": 4, "requested_amount": {"amount": 40000, "currency_code": "BRL"}, "justification": "Buying equipment for the business.", "status": "rejected", "risk_assessment": "Above the review ceiling: sent to a risk officer.", "resolved_by": "jorge-risk", "resolved_at": "2026-03-12T09:05:00Z"} }
+    ]
+  }
+}

@@ -11,9 +11,11 @@
  * `read`/`list` grant decides who sees the value. So a reader of the holder that may NOT read a
  * reached entity whole — it has no `read` on it, only `owner`'s, or only under a non-empty `when` — sees a
  * value drawn from rows it cannot read. That is allowed only when the reader's grant on the holder
- * NAMES the field in its `fields`: a grant with no `fields` does not satisfy it, and the publish is
- * refused naming the field and the role. The author then names the field (a deliberate
- * disclosure) or restricts the grant.
+ * NAMES the field in its `fields`. A grant of every field would expose it without saying so, and the
+ * publish is refused naming the field and the role. The author then lists the grant's fields: with
+ * this one, a deliberate disclosure; without it, the reader never receives it, so there is nothing to
+ * declare. A grant's `when` may name such a field and leave it out of the list: which rows it opens is
+ * what the author wrote on the grant, as it is for a stored field.
  *
  * WHAT IS REACHED is transitive: a read-strategy field that reads a sibling read-strategy field
  * (`has_seat_capacity` → `user_count`), or a navigated target's read-strategy field
@@ -138,8 +140,8 @@ function reachedEntities(
 }
 
 /**
- * The refusals: one per (holder field, reading role, reader action) whose grant does not name a
- * field that reaches an entity the role cannot read whole.
+ * The refusals: one per (holder field, reading role, reader action) whose grant is of every field and so
+ * exposes, unnamed, one that reaches an entity the role cannot read whole.
  */
 export function computedFieldDisclosureViolations(contract: DisclosureShape): string[] {
     const grants = [...iterateGrants(contract.authorization ?? [])].filter(isGrantOfKind('records'));
@@ -162,15 +164,16 @@ export function computedFieldDisclosureViolations(contract: DisclosureShape): st
             const reached = [...reachedEntities(holder, field, entities)];
             if (reached.length === 0) continue;
             for (const grant of readers) {
-                if (grant.fields?.includes(field.name)) continue;
+                // A list of fields exposes what it names and nothing else.
+                if (grant.fields !== undefined) continue;
                 const hidden = reached.filter((entity) => !readsWhole(grant.role, entity));
                 if (hidden.length === 0) continue;
                 errors.push(
                     `Entity '${holder.name}', computed field '${field.name}' (strategy: read) reads `
                     + `${hidden.map((e) => `'${e}'`).join(', ')}, which role '${grant.role}' may not read whole, `
-                    + `and '${grant.role}''s '${grant.action}' grant on 'records/${holder.name}' does not name `
-                    + `'${field.name}' in its fields. Name the field there to disclose it deliberately, `
-                    + 'or restrict the grant.',
+                    + `and '${grant.role}''s '${grant.action}' grant on 'records/${holder.name}' is of every field, `
+                    + `so it would expose '${field.name}' unnamed. List the grant's fields: with this one to disclose it deliberately, `
+                    + 'or without it to withhold it.',
                 );
             }
         }

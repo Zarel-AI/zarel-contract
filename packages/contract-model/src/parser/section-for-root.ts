@@ -99,9 +99,9 @@ export function sectionForRoot(root: ContractRootName): ContractSectionName {
  * hand-copied declaration is the duplication it forbids.
  */
 export const SECTIONS_NO_ROOT_DECLARES = {
-    'channels/credentials':
-        'credentials are issued through their own route, never by a publish',
-    api_keys:
+    'channels/keys':
+        'a channel\'s ingress keys are issued through their own route, never by a publish',
+    'identity/keys':
         'API keys are issued and revoked through their own routes, never by a publish',
     labels:
         'the semantic plane is declared in each locale\'s sidecar, never by a root of the structural document; its charge is the label diff\'s',

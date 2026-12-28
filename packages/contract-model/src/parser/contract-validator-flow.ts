@@ -12,6 +12,7 @@ import type { AuthorizationConfig } from '../domain/types/authorization.js';
 import type { SystemContract } from './contract-schema.js';
 import { validateExternalToolCapabilities, type ExternalToolShape } from './contract-validator-external-tool.js';
 import { validateHeadlessFlowConfirms } from './contract-validator-headless-confirm.js';
+import { whyNotABooleanField } from './contract-validator-record-condition.js';
 import { comparisonPairs, dottedEventIdentifiers, readsBareIdentifier } from './event-condition-reads.js';
 import { actionNamesOf, actionsOfTransitions } from './transition-actions.js';
 import { initialStateOf } from './field-value-domain.js';
@@ -701,6 +702,9 @@ export function validateEventDefinitions(contract: EventRuleShape, contributed: 
             || rule.on === 'approval.requested' || rule.on === 'approval.expired') {
             unresolved.require(`${at}.entity`, rule.entity, 'entities', entityNames, who);
         }
+        if (rule.on === 'record.due' && rule.schedule != null) {
+            unresolved.require(`${at}.schedule`, rule.schedule, 'schedules', scheduleNames, who);
+        }
         if (rule.on === 'system.event') {
             // Scoped to flow.* events exactly as the structural checks below are, and
             // NOT to every system.event. On any other event a typed `flow:` is rejected
@@ -778,6 +782,15 @@ function validateEventRuleStructure(
 ): void {
     const emitNames = new Set<string>();
     for (const rule of rules) {
+        // `when` names the boolean field that IS the rule, under the rule a grant's `when` has.
+        if ('when' in rule && rule.when !== undefined) {
+            const entity = contract.entities.find(e => e.name === rule.entity);
+            const why = entity && whyNotABooleanField(entity.fields.find(f => f.name === rule.when));
+            if (why !== undefined) {
+                throw new ValidationError([`Event rule '${rule.name}' (${rule.on}) says \`when: ${rule.when}\`, but '${rule.when}' ${why}.`]);
+            }
+        }
+
         // Validate the trigger's entity reference (record.* / state.transitioned).
         if (rule.on === 'state.transitioned') {
             const entity = contract.entities.find(e => e.name === rule.entity);
@@ -807,7 +820,7 @@ function validateEventRuleStructure(
         // `record.due` fires at `field + offset`, so the field must be an instant the record STORES: a
         // `datetime` or a `date`. A read-strategy computed field is never stored, so the due row could
         // not be armed from the write that sets it; any other type has no instant to add a span to.
-        if (rule.on === 'record.due') {
+        if (rule.on === 'record.due' && rule.schedule == null) {
             const entity = contract.entities.find(e => e.name === rule.entity);
             const field = entity?.fields.find(f => f.name === rule.field);
             const at = `Event rule '${rule.name}' (record.due): '${rule.entity}.${rule.field}'`;
@@ -1011,8 +1024,9 @@ function validateEventRuleStructure(
             ]);
         }
 
-        // Validate the rule's effects: unique webhook `emit`; each `flow` effect's
-        // `start` must reference a declared flow (also belted in contract-schema).
+        // Validate the rule's effects: unique webhook `emit`; a flow started at most once by a rule; each
+        // `flow` effect's `start` must reference a declared flow (also belted in contract-schema).
+        const starts = new Set<string>();
         for (const effect of rule.do) {
             if (effect.type === 'webhook') {
                 if (emitNames.has(effect.emit)) {
@@ -1021,6 +1035,16 @@ function validateEventRuleStructure(
                     ]);
                 }
                 emitNames.add(effect.emit);
+            }
+            // One occurrence starts a flow at most once per rule: its start is identified by the rule and the flow, so a
+            // second one, whatever its payload, would be taken for the first delivered again and never run.
+            if (effect.type === 'flow') {
+                if (starts.has(effect.start)) {
+                    throw new ValidationError([
+                        `Event rule '${rule.name}' starts flow '${effect.start}' twice; a rule starts a flow once per occurrence, so declare the second start in a rule of its own.`,
+                    ]);
+                }
+                starts.add(effect.start);
             }
         }
     }

@@ -9,8 +9,9 @@ This repository holds the language: how a contract is parsed, validated and chec
 | [`@zarel-ai/contract`](packages/contract) | The language as a client uses it: the parser, the authorization grammar, the field-constraint checker, the locale helpers and the JSON Schema (`@zarel-ai/contract/schema.json`). |
 | [`@zarel-ai/contract-validate`](packages/contract-validate) | Offline validation of a contract's YAML, with the same checks the engine runs when a contract is published. |
 | [`@zarel-ai/contract-design`](packages/contract-design) | The `zarel-contract-design` skill (`SKILL.md`, the schema and the offline validator), published at the version of `contract`, and installed for any agent with `npx skills sync` (its README). |
+| [`@zarel-ai/contract-templates`](packages/contract-templates) | Complete contracts, each with its labels (en, es), sample data and request, ready to publish, and the index that says what each one is. |
 
-Only those three are published. `contract-model`, `core`, `expression-core`, `expression-engine` and `temporal-zones` are
+Only those four are published. `contract-model`, `core`, `expression-core`, `expression-engine` and `temporal-zones` are
 `private`: their source is here because this repository builds itself, and the published packages carry them bundled.
 
 ## Building and testing

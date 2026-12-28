@@ -1,0 +1,69 @@
+entities:
+  tickets:
+    aliases:
+      - case
+      - request
+      - issue
+      - help request
+    description: A support request a client opens when something is wrong.
+    fields:
+      category:
+        description: What the request is about
+        label: Category
+        values:
+          billing: Billing
+          general: General
+          technical: Technical
+      description:
+        description: Detailed explanation of the issue requiring support
+        label: Problem Description
+      priority:
+        description: How urgent the request is, as the client says it
+        label: Priority
+        values:
+          high: High
+          low: Low
+          medium: Medium
+      status:
+        description: Current resolution state of the support ticket
+        label: Ticket Status
+        values:
+          assigned: Assigned
+          completed: Completed
+          pending: Pending
+    label: Support Ticket
+  users:
+    description: User profile with contact information
+    fields:
+      email:
+        description: Primary email for ticket notifications and updates
+        label: Email Address
+      full_name:
+        description: Customer's complete name for support correspondence
+        label: Full Name
+      name:
+        description: Unique username for authentication
+        label: User Name
+      phone:
+        description: Contact number for urgent support communications
+        label: Phone Number
+    label: User Profile
+llm_services:
+  backup:
+    description: Answers when the assistant before it cannot.
+    label: Gemini Flash-Lite
+  primary:
+    description: The assistant that answers first.
+    label: Claude Sonnet
+metadata:
+  label: Support Ticket Management
+roles:
+  client:
+    description: Customer who opens requests and asks how they are going
+    label: Client
+  support_lead:
+    description: "Runs the support desk: sees and corrects every request and every person's details"
+    label: Support Lead
+  technician:
+    description: Picks up requests and moves them from pending to assigned to completed
+    label: Service Technician

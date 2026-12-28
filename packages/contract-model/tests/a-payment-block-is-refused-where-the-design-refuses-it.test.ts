@@ -267,7 +267,7 @@ describe('an `opens` is refused where design §4.4 refuses it', () => {
 
         it('refuses an outcome transition an author wrote, whoever takes it', () => {
             expect(messagesOf((d): void => { (statusOf(d).transitions as Doc[]).push({ name: 'refunding->paid', taken_by: ['store_manager'] }); }).join('\n'))
-                .toMatch(/refunding->paid: this transition is derived by the `opens` that enters `refunding`; do not write it/);
+                .toMatch(/refunding->paid: this transition is derived by an `opens` whose outcome leads there; do not write it/);
         });
 
         it('refuses a transition an author wrote into a waiting state', () => {
@@ -370,6 +370,15 @@ describe('an `opens` is refused where design §4.4 refuses it', () => {
         ['a full refund saying nothing of `refunded`', (d): void => { const r = transition(d, 'orders', 'paid', 'refunding').opens; r.with.amount = { kind: 'full' }; r.outcomes = { failed: { to: 'paid' } }; }, /it says nothing of 'refunded'/],
         // A set copies a stored field: the outcome's write pins its row's version, never a computed field's sources.
         ['a set copying a computed field', (d): void => { transition(d, 'orders', 'cart', 'awaiting_payment').opens.outcomes.succeeded = { to: 'paid', set: [{ field: 'note', from: 'shouted_note' }] }; }, /`shouted_note` is a computed field of `orders`, and a set copies only a stored field/],
+        // Nor one the charge was read from, through a computed field too: the record can change it before the provider answers.
+        ['a set copying what the charged total is computed from', (d): void => {
+            fieldNamed(d, 'total_amount').compute.expression = 'items.sum(subtotal) + delivery_fee';
+            const opens = transition(d, 'orders', 'cart', 'awaiting_payment').opens;
+            delete opens.with.lines;
+            opens.with.amount = 'total_amount';
+            opens.outcomes.succeeded = { to: 'paid', set: [{ field: 'refund_amount', from: 'delivery_fee' }] };
+        }, /`delivery_fee` is what the checkout is read from, .* copy what was charged, `payment.amount`/],
+        ['a set copying the lines the charge was read from', (d): void => { transition(d, 'orders', 'cart', 'awaiting_payment').opens.outcomes.succeeded = { to: 'paid', set: [{ field: 'note', from: 'items' }] }; }, /`items` is what the checkout is read from/],
         ['a set that writes the state itself', (d): void => { transition(d, 'orders', 'cart', 'awaiting_payment').opens.outcomes.succeeded = { to: 'paid', set: [{ field: 'status', value: 'paid' }] }; }, /`status` is the state the outcome moves by its transition/],
     ])('refuses %s', (_label, edit, expected) => {
         const messages = messagesOf(edit);

@@ -29,6 +29,7 @@
  */
 
 import { z } from 'zod';
+import { canonicalMessage } from './text-kind.js';
 import { uniqueNames, uniqueBy } from './unique-names.js';
 import { ChannelNameSchema, KebabSlugSchema as SharedKebabSlugSchema } from './intent-foundation.js';
 
@@ -60,7 +61,7 @@ export const ChannelTemplateSchema = z
     .object({
         id: KebabSlugSchema,
         version: z.number().int().min(1),
-        body: z.string().min(1),
+        body: canonicalMessage(z.string().min(1)),
         /** What a provider files a template under. A slug: which values a channel's transport accepts is its descriptor's (`template_fields`), judged at publish. */
         category: KebabSlugSchema.optional(),
         variables: uniqueNames<ChannelTemplateVariable>(z.array(ChannelTemplateVariableSchema), 'template variable', 'within a template').optional().default([]),

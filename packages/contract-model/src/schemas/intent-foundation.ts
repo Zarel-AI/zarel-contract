@@ -13,16 +13,18 @@ export const ActorTypeSchema = z.enum(['user', 'system', 'scheduled']);
 // traffic — mechanism (`conversation`), delivery (`events.*`) and intent origin
 // (`source.origin`) are NOT channels.
 // RESERVED channel names: mechanism/origin words (`system` is an intent origin,
-// `conversation` is the mechanism, `event` is delivery) plus `credentials`, which is both a
-// route segment under the `/channels/*` mount (`GET /channels/credentials` is
-// registered before `GET /channels/:channel_name`) and the config section
-// `channels/credentials` an authorization on-path must never be mistaken for.
+// `conversation` is the mechanism, `event` is delivery) plus every name that would make an
+// authorization on-path read as two things. `keys` is the config section `channels/keys` and a
+// route segment under the `/channels/*` mount (`GET /channels/keys` is registered before
+// `GET /channels/:channel_name`); `directives` and `bindings` are the runtime resources
+// `channels/directives` and `channels/bindings` (ADR-0157). `credentials` is the path the
+// section `channels/keys` had, kept reserved so that path never names a channel.
 // EXACTLY the list `chk_channel_name_reserved` refuses in the DDL, and held to it by
 // `sc-004-validation-enforcement`. `namespaces` and `transports` left the DDL with the
 // registry routes they were reserved against, and were later removed here too — until
 // then the authoring door refused two names the table stores.
 export const RESERVED_CHANNEL_NAMES: ReadonlySet<string> = new Set([
-    'system', 'conversation', 'event', 'credentials',
+    'system', 'conversation', 'event', 'credentials', 'keys', 'directives', 'bindings',
 ]);
 
 /**

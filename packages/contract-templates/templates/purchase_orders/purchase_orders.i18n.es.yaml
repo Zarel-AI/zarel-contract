@@ -1,0 +1,184 @@
+entities:
+  deliveries:
+    aliases:
+      - entrega
+      - recepción
+      - mercancía recibida
+    checks:
+      not_more_than_ordered:
+        description: No se puede recibir más de lo que se ordenó.
+        label: No más de lo ordenado
+      only_for_open_orders:
+        description: Solo se pueden registrar entregas de órdenes abiertas.
+        label: Solo para órdenes abiertas
+    description: Lo que el almacén recibió contra una orden, un registro por entrega.
+    fields:
+      note:
+        label: Nota
+      quantity:
+        label: Cantidad recibida
+      request:
+        label: Solicitud de compra
+    label: Entregas
+  purchase_policy:
+    description: El único registro con el límite de aprobación. Lo cambia finanzas.
+    fields:
+      approval_limit:
+        description: Hasta este monto basta la aprobación de un gerente; por encima, finanzas también debe aprobar.
+        label: Límite de aprobación
+    label: Política de compras
+  purchase_requests:
+    aliases:
+      - compra
+      - solicitud
+      - pedido
+      - pedidos
+    checks:
+      a_reason_is_stated:
+        description: Un rechazo, una cancelación o un cierre con lo recibido exige su motivo.
+        label: Se indica el motivo
+      cancel_ordered_only_if_nothing_arrived:
+        description: Ya llegó mercancía, así que la orden no se puede cancelar.
+        label: Cancelar solo antes de que llegue algo
+      close_only_when_complete:
+        description: La orden no se puede cerrar hasta que haya llegado todo lo ordenado.
+        label: Cerrar solo cuando llegó todo
+      close_short_needs_some_delivery:
+        description: Cerrar con lo recibido exige una entrega parcial.
+        label: Cerrar con lo recibido solo tras una entrega parcial
+      finance_only_over_limit:
+        description: Este monto está dentro del límite, así que basta la aprobación del gerente.
+        label: Finanzas aprueba por encima del límite
+      manager_alone_only_under_limit:
+        description: Este monto supera el límite, así que necesita la aprobación de finanzas.
+        label: El gerente aprueba hasta el límite
+      no_self_approval_finance:
+        description: Nadie puede aprobar su propia solicitud.
+        label: Nadie aprueba su propia solicitud
+      no_self_approval_manager:
+        description: Nadie puede aprobar su propia solicitud.
+        label: Nadie aprueba su propia solicitud
+      order_needs_registered_supplier:
+        description: La orden necesita un proveedor activo y registrado.
+        label: Solo proveedores registrados
+      supplier_fixed_once_ordered:
+        description: El proveedor no puede cambiar una vez hecha la orden.
+        label: El proveedor queda fijo al ordenar
+    description: Lo que una persona pide comprar, y en qué punto está hasta que llegó o se cerró.
+    fields:
+      decision_reason:
+        description: Por qué se rechazó o canceló la solicitud, o por qué se cerró la orden con lo que había llegado.
+        label: Motivo
+      estimated_amount:
+        description: Lo que la persona espera que cueste la compra en total.
+        label: Monto estimado
+      item:
+        label: Artículo
+      quantity:
+        label: Cantidad
+      reason:
+        label: Para qué se necesita
+      received_quantity:
+        description: "Calculado: la suma de las entregas registradas contra la orden."
+        label: Cantidad recibida
+      requester_name:
+        label: Solicitado por
+      status:
+        label: Estado
+        transitions:
+          approved->cancelled:
+            description: Quien la pidió la cancela antes de que se ordene e indica por qué.
+            label: Cancelar
+          approved->ordered:
+            description: Compras ordena a un proveedor registrado.
+            label: Hacer la orden
+          ordered->cancelled:
+            description: Compras cancela una orden de la que no ha llegado nada e indica por qué.
+            label: Cancelar la orden
+          ordered->closed:
+            description: El almacén cierra la orden cuando llegó todo lo ordenado.
+            label: Cerrar
+          ordered->closed_short:
+            description: Compras cierra la orden con lo recibido, porque el resto no llegará, e indica por qué.
+            label: Cerrar con lo recibido
+          pending_finance->approved:
+            description: Finanzas aprueba una solicitud por encima del límite.
+            label: Aprobar
+          pending_finance->cancelled:
+            description: Quien la pidió la cancela antes de que finanzas decida e indica por qué.
+            label: Cancelar
+          pending_finance->rejected:
+            description: Finanzas rechaza la solicitud e indica por qué.
+            label: Rechazar
+          pending_manager->approved:
+            description: El gerente aprueba una solicitud dentro del límite.
+            label: Aprobar
+          pending_manager->cancelled:
+            description: Quien la pidió la cancela antes de que se apruebe e indica por qué.
+            label: Cancelar
+          pending_manager->pending_finance:
+            description: El gerente aprueba y el monto supera el límite, así que finanzas también debe aprobar.
+            label: Pasar a finanzas
+          pending_manager->rejected:
+            description: El gerente rechaza la solicitud e indica por qué.
+            label: Rechazar
+        values:
+          approved: Aprobada
+          cancelled: Cancelada
+          closed: Cerrada
+          closed_short: Cerrada con lo recibido
+          ordered: Ordenada
+          pending_finance: Esperando a finanzas
+          pending_manager: Esperando a un gerente
+          rejected: Rechazada
+      supplier:
+        label: Proveedor
+    label: Solicitudes de compra
+    operations:
+      create:
+        description: Pedir que se compre algo. No es para facturas ni pagos a proveedores, de los que se ocupa contabilidad en otro lado.
+  suppliers:
+    aliases:
+      - proveedor
+      - proveedores
+    description: Los proveedores a los que compras puede ordenar.
+    fields:
+      contact_person:
+        label: Persona de contacto
+      email:
+        label: Correo electrónico
+      name:
+        label: Nombre
+      status:
+        label: Estado
+        transitions:
+          active->retired:
+            description: A un proveedor retirado ya no se le puede ordenar.
+            label: Retirar proveedor
+        values:
+          active: Registrado
+          retired: Retirado
+    label: Proveedores
+  users:
+    fields:
+      email:
+        label: Correo electrónico
+      full_name:
+        label: Nombre completo
+      name:
+        label: Nombre de acceso
+    label: Personas
+metadata:
+  description: El personal pide compras; los gerentes y finanzas las aprueban según el monto; compras ordena a proveedores registrados; el almacén las recibe.
+  label: Órdenes de compra
+roles:
+  finance:
+    label: Finanzas
+  manager:
+    label: Gerente
+  purchasing:
+    label: Compras
+  user:
+    label: Personal
+  warehouse:
+    label: Almacén

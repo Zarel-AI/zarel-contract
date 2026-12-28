@@ -1,0 +1,1164 @@
+spec_version: "1.0"
+metadata:
+  domain: commerce
+roles:
+  - name: customer
+    auto_assign: true
+  - name: restaurant_manager
+  - name: driver
+  # The role the customer's notices are sent as (`as_role` of the `message` effects below): it holds `use` on the Telegram
+  # channel and nothing else, so a notice can reach no other channel and a rule that sends one reads or writes no record.
+  - name: notifier
+    assumable: true
+# The merchant's one account with its provider: a hosted checkout owns the instrument (a card never reaches Zarel), so the
+# contract holds no field for how a customer pays. The merchant charges through Stripe, in US dollars, one time: the
+# checkout stays payable for an hour (Stripe accepts 31 to 1439 minutes). The account's keys are stored in custody by its owner
+# and appear nowhere in the contract.
+# Grants cannot carry comments (the export drops them): the restaurant manager reads and lists orders to see what was paid,
+# the provider's fee and the net, and writes `refund_amount`, a partial refund being its decision; the transitions a payment's
+# result leads through, and the grants of the role `payments` that takes them, are derived from `opens`.
+payments:
+  services:
+    - name: merchant
+      provider: stripe
+      currency: USD
+      modes: [ one_time ]
+      checkout_lifetime_minutes: 60
+authorization:
+  - role: customer
+    grants:
+      - on: records/orders
+        actions:
+          - create:
+              fields:
+                kind: only
+                only:
+                  - field: user
+      - on: llm/services/backup
+        actions:
+          - use: {}
+      - on: llm/services/primary
+        actions:
+          - use: {}
+  - role: restaurant_manager
+    grants:
+      - on: records/menu_items
+        actions:
+          - create:
+              fields:
+                kind: all
+          - update:
+              fields:
+                kind: all
+      - on: records/order_items
+        actions:
+          - create:
+              fields:
+                kind: all
+              when: is_in_the_kitchens_window
+          - read:
+              fields:
+                kind: all
+          - update:
+              fields:
+                kind: only
+                only:
+                  - field: quantity
+                  - field: notes
+              when: is_in_the_kitchens_window
+          - list:
+              fields:
+                kind: all
+      - on: records/orders
+        actions:
+          - read:
+              fields:
+                kind: all
+          - update:
+              fields:
+                kind: only
+                only:
+                  - field: status
+                    transitions:
+                      kind: only
+                      only:
+                        - transition: paid->preparing
+                        - transition: preparing->refunding_partial
+                        - transition: partially_refunded->refunding_balance
+                        - transition: delivery_failed->picked_up
+                        - transition: delivery_failed->refunding_undelivered
+                        - transition: delivery_failed->closed
+                  - field: refund_amount
+                  - field: driver
+          - list:
+              fields:
+                kind: all
+          - approve:
+              transitions:
+                kind: none
+              checks:
+                kind: only
+                only:
+                  - order_of_many_units_waits_for_the_manager
+      - on: records/users
+        actions:
+          - create:
+              fields:
+                kind: all
+          - read:
+              fields:
+                kind: all
+          - list:
+              fields:
+                kind: all
+          - assign_owner: {}
+      - on: llm/services/backup
+        actions:
+          - use: {}
+      - on: llm/services/primary
+        actions:
+          - use: {}
+  - role: driver
+    grants:
+      - on: records/orders
+        actions:
+          - read:
+              fields:
+                kind: only
+                only:
+                  - field: user
+                  - field: driver
+                  - field: status
+                  - field: item_count
+                  - field: unit_count
+                  - field: total_amount
+              when: is_my_delivery
+          - update:
+              fields:
+                kind: only
+                only:
+                  - field: status
+                    transitions:
+                      kind: only
+                      only:
+                        - transition: preparing->picked_up
+                        - transition: picked_up->delivered
+                        - transition: picked_up->delivery_failed
+                        - transition: partially_refunded->picked_up
+                  - field: delivery_failure_reason
+              when: is_my_delivery
+          - list:
+              fields:
+                kind: only
+                only:
+                  - field: user
+                  - field: driver
+                  - field: status
+                  - field: item_count
+                  - field: unit_count
+                  - field: total_amount
+              when: is_my_delivery
+      - on: records/users
+        actions:
+          - read:
+              fields:
+                kind: only
+                only:
+                  - field: full_name
+                  - field: phone
+                  - field: delivery_address
+          - list:
+              fields:
+                kind: only
+                only:
+                  - field: full_name
+                  - field: phone
+                  - field: delivery_address
+      - on: llm/services/backup
+        actions:
+          - use: {}
+      - on: llm/services/primary
+        actions:
+          - use: {}
+  - role: notifier
+    grants:
+      - on: channels/telegram
+        actions:
+          - use: {}
+  - role: admin
+    grants:
+      - on: records/menu_items
+        actions:
+          - create:
+              fields:
+                kind: all
+          - read:
+              fields:
+                kind: all
+          - update:
+              fields:
+                kind: all
+          - delete:
+              fields:
+                kind: all
+          - list:
+              fields:
+                kind: all
+      - on: records/order_items
+        actions:
+          - create:
+              fields:
+                kind: all
+          - read:
+              fields:
+                kind: all
+          - update:
+              fields:
+                kind: all
+          - delete:
+              fields:
+                kind: all
+          - list:
+              fields:
+                kind: all
+      - on: records/orders
+        actions:
+          - read:
+              fields:
+                kind: all
+          - update:
+              fields:
+                kind: only
+                only:
+                  - field: refund_amount
+          - delete:
+              fields:
+                kind: all
+          - list:
+              fields:
+                kind: all
+      - on: records/payment_transactions
+        actions:
+          - read:
+              fields:
+                kind: all
+          - list:
+              fields:
+                kind: all
+      - on: records/users
+        actions:
+          - create:
+              fields:
+                kind: all
+          - read:
+              fields:
+                kind: all
+          - update:
+              fields:
+                kind: all
+          - delete:
+              fields:
+                kind: all
+          - list:
+              fields:
+                kind: all
+      - on: llm/services/backup
+        actions:
+          - use:
+              scope:
+                - contract
+                - runtime
+      - on: llm/services/primary
+        actions:
+          - use:
+              scope:
+                - contract
+                - runtime
+  - role: owner
+    grants:
+      - on: records/order_items
+        actions:
+          - create:
+              fields:
+                kind: all
+              when: is_my_open_cart
+          - read:
+              fields:
+                kind: only
+                only:
+                  - field: menu_item
+                  - field: order
+                  - field: quantity
+                  - field: notes
+                  - field: unit_price
+                  - field: subtotal
+                  - field: is_my_open_cart
+                  - field: is_in_the_kitchens_window
+          - update:
+              fields:
+                kind: only
+                only:
+                  - field: quantity
+                  - field: notes
+              when: is_my_open_cart
+          - list:
+              fields:
+                kind: only
+                only:
+                  - field: menu_item
+                  - field: order
+                  - field: quantity
+                  - field: notes
+                  - field: unit_price
+                  - field: subtotal
+                  - field: is_my_open_cart
+                  - field: is_in_the_kitchens_window
+      - on: records/orders
+        actions:
+          - read:
+              fields:
+                kind: only
+                only:
+                  - field: user
+                  - field: status
+                  - field: item_count
+                  - field: unit_count
+                  - field: total_amount
+                  - field: paid_amount
+                  - field: refund_amount
+          - update:
+              fields:
+                kind: only
+                only:
+                  - field: status
+                    transitions:
+                      kind: only
+                      only:
+                        - transition: placed->awaiting_payment
+                        - transition: awaiting_payment->refunding_charge
+                        - transition: payment_failed->placed
+                        - transition: payment_failed->cancelled
+                        - transition: paid->refunding
+                        - transition: placed->cancelled
+          - list:
+              fields:
+                kind: only
+                only:
+                  - field: user
+                  - field: status
+                  - field: item_count
+                  - field: unit_count
+                  - field: total_amount
+      - on: records/users
+        actions:
+          - create:
+              fields:
+                kind: all
+          - read:
+              fields:
+                kind: all
+          - update:
+              fields:
+                kind: only
+                only:
+                  - field: full_name
+                  - field: phone
+                  - field: delivery_address
+                  - field: language
+          - list:
+              fields:
+                kind: all
+  - role: public
+    grants:
+      - on: records/menu_items
+        actions:
+          - read:
+              fields:
+                kind: all
+          - list:
+              fields:
+                kind: all
+      - on: llm/services/backup
+        actions:
+          - use: {}
+      - on: llm/services/primary
+        actions:
+          - use: {}
+entities:
+  - name: users
+    fields:
+      - name: name
+        type: string
+        required: true
+        constraints:
+          unique: true
+      - name: full_name
+        type: string
+      - name: phone
+        type: string
+        personal: true
+        constraints:
+          format: phone
+      - name: delivery_address
+        type: string
+      # The language of the person this record is: the runtime renders the customer's notices in it, and in the contract's
+      # first language when it holds no text in theirs.
+      - name: language
+        type: string
+        constraints:
+          format: locale
+  - name: orders
+    # No check confirms the `create`: the order exists unconfirmed in `placed`, and the customer confirms at the
+    # checkout's transition (`placed → awaiting_payment`), the transition that spends.
+    checks:
+      - name: confirm_placed_to_awaiting_payment
+        on: [ { kind: transition, transition: status.placed->awaiting_payment } ]
+        approved_by: actor
+        message: confirm_placed_to_awaiting_payment
+      # An order with no line is never charged; a count the check cannot read refuses too, so it degrades closed.
+      - name: an_order_has_at_least_one_item
+        on: [ { kind: transition, transition: status.placed->awaiting_payment } ]
+        expression: item_count == null or item_count < 1
+        message: an_order_has_at_least_one_item
+      # VERSION 2: an order of more than a number of units is not charged until the restaurant's manager signs it,
+      # whoever takes the checkout transition `placed → awaiting_payment`: the customer's own checkout is held for the manager,
+      # who decides it (`approve` names this check). The number is a field of the order, `large_order_units`, which no role
+      # writes (the customer's create is `user`). A count or a limit the check cannot read is held too, so the
+      # gate degrades CLOSED, never open.
+      - name: order_of_many_units_waits_for_the_manager
+        on: [ { kind: transition, transition: status.placed->awaiting_payment } ]
+        expression: unit_count == null or large_order_units == null or unit_count > large_order_units
+        approved_by: others
+        message: order_of_many_units_waits_for_the_manager
+      - name: confirm_awaiting_payment_to_refunding_charge
+        on: [ { kind: transition, transition: status.awaiting_payment->refunding_charge } ]
+        approved_by: actor
+        message: confirm_awaiting_payment_to_refunding_charge
+      - name: confirm_paid_to_refunding
+        on: [ { kind: transition, transition: status.paid->refunding } ]
+        approved_by: actor
+        message: confirm_paid_to_refunding
+      - name: confirm_preparing_to_refunding_partial
+        on: [ { kind: transition, transition: status.preparing->refunding_partial } ]
+        approved_by: actor
+        message: confirm_preparing_to_refunding_partial
+      - name: confirm_partially_refunded_to_refunding_balance
+        on:
+          [
+            { kind: transition, transition: status.partially_refunded->refunding_balance }
+          ]
+        approved_by: actor
+        message: confirm_partially_refunded_to_refunding_balance
+      - name: confirm_placed_to_cancelled
+        on: [ { kind: transition, transition: status.placed->cancelled } ]
+        approved_by: actor
+        message: confirm_placed_to_cancelled
+      - name: confirm_delivery_failed_to_refunding_undelivered
+        on: [ { kind: transition, transition: status.delivery_failed->refunding_undelivered } ]
+        approved_by: actor
+        message: confirm_delivery_failed_to_refunding_undelivered
+      - name: confirm_delivery_failed_to_closed
+        on: [ { kind: transition, transition: status.delivery_failed->closed } ]
+        approved_by: actor
+        message: confirm_delivery_failed_to_closed
+    fields:
+      - name: user
+        type: reference
+        references: users
+        required: true
+      # The driver the restaurant assigns: the one person who reads, lists and moves this order once it leaves the kitchen.
+      - name: driver
+        type: reference
+        references: users
+      # Computed for whoever reads: one value per reader, so it is read-strategy and never cached. A driver's grants name it.
+      - name: is_my_delivery
+        type: boolean
+        compute:
+          expression: driver == actor
+          strategy: read
+          cache: false
+      # The lines are the `order_items` that point back at this order (`order_items.order`): the order exists first, in
+      # `placed`, as an open cart, and its lines are added to it. A reverse aggregation stands as a whole expression.
+      - name: item_count
+        type: number
+        compute:
+          expression: order_items@order.count()
+          strategy: read
+          cache: false
+      - name: unit_count
+        type: number
+        compute:
+          expression: order_items@order.sum(quantity)
+          strategy: read
+          cache: false
+      - name: large_order_units
+        type: number
+        default: 8
+      - name: status
+        type: enum
+        options:
+          - placed
+          - awaiting_payment
+          - payment_failed
+          - paid
+          - preparing
+          - picked_up
+          - delivery_failed
+          - delivered
+          - cancelled
+          - closed
+          - refunding
+          - refunded
+          - refunding_partial
+          - refunding_balance
+          - refunding_charge
+          - refunding_undelivered
+          - partially_refunded
+        default: placed
+        transitions:
+          # Confirming the order is entering `awaiting_payment`: the transition opens the checkout and the customer pays. Each
+          # result leads out of the waiting state; the transitions and the role that takes them are derived.
+          - name: placed->awaiting_payment
+            as: pay_order
+            opens:
+              operation: payments.checkout
+              with:
+                service: merchant
+                lines:
+                  from: order_items@order
+                  description: menu_item.name
+                  quantity: quantity
+                  unit_amount: unit_price
+                payer: owner
+              outcomes:
+                succeeded:
+                  to: paid
+                  set:
+                    - { field: paid_amount, from: payment.amount }
+                    - { field: paid_fee, from: payment.fee }
+                    - { field: paid_net, from: payment.net }
+                    - { field: paid_at, from: payment.occurred_at }
+                failed: { to: payment_failed }
+                expired: { to: payment_failed }
+          # A single charge is refundable from the state its transition enters: a refused result leaves the order there (publish requires it).
+          - name: awaiting_payment->refunding_charge
+            as: cancel_order
+            opens:
+              operation: payments.refund
+              with: { service: merchant, amount: { kind: full } }
+              outcomes: { refunded: { to: refunded }, failed: { to: awaiting_payment } }
+          - { name: payment_failed->placed, as: pay_order }
+          - { name: payment_failed->cancelled, as: cancel_order }
+          - name: paid->preparing
+            as: update_order_status
+          # Cancelling a paid order before the kitchen starts refunds all of it.
+          - name: paid->refunding
+            as: cancel_order
+            opens:
+              operation: payments.refund
+              with: { service: merchant, amount: { kind: full } }
+              outcomes: { refunded: { to: refunded }, failed: { to: paid } }
+          # Once the kitchen has started the restaurant decides how much to refund: `refund_amount` is a stored `currency`
+          # field only it writes, and the ledger bounds it on entry (never more than is left of the charge).
+          - name: preparing->refunding_partial
+            as: refund_order
+            writes: [ refund_amount ]
+            opens:
+              operation: payments.refund
+              with: { service: merchant, amount: { kind: from, from: refund_amount } }
+              outcomes:
+                {
+                  refunded: { to: refunded },
+                  partially_refunded: { to: partially_refunded },
+                  failed: { to: preparing }
+                }
+          # After a partial refund the restaurant may refund the balance with another; completing it yields `refunded`.
+          - name: partially_refunded->refunding_balance
+            as: refund_order
+            writes: [ refund_amount ]
+            opens:
+              operation: payments.refund
+              with: { service: merchant, amount: { kind: from, from: refund_amount } }
+              outcomes:
+                {
+                  refunded: { to: refunded },
+                  partially_refunded: { to: partially_refunded },
+                  failed: { to: partially_refunded }
+                }
+          - name: placed->cancelled
+            as: cancel_order
+          - name: preparing->picked_up
+            as: update_order_status
+          - name: picked_up->delivered
+            as: update_order_status
+          # A delivery that fails is not a dead end: the driver says it could not be delivered, and why, and the restaurant
+          # decides how it ends: sent out again, refunded in full, or closed without a refund.
+          - name: picked_up->delivery_failed
+            as: report_failed_delivery
+            writes: [ delivery_failure_reason ]
+          - name: delivery_failed->picked_up
+            as: send_order_out_again
+          - name: delivery_failed->closed
+            as: close_undelivered_order
+          - name: delivery_failed->refunding_undelivered
+            as: refund_undelivered_order
+            opens:
+              operation: payments.refund
+              with: { service: merchant, amount: { kind: full } }
+              outcomes: { refunded: { to: refunded }, failed: { to: delivery_failed } }
+          # A partial refund leaves the order in the kitchen's line: the driver takes what the kitchen made.
+          - name: partially_refunded->picked_up
+            as: update_order_status
+      - name: delivery_failure_reason # what the driver says kept the order from arriving: written with the failed delivery
+        type: string
+      - name: paid_amount # copied by the charge's result
+        type: currency
+        config: { default_currency: USD }
+      - name: refund_amount # what the restaurant decides to refund once the kitchen has started: stored, not computed
+        type: currency
+        config: { default_currency: USD }
+      - name: paid_fee
+        type: currency
+        config: { default_currency: USD }
+      - name: paid_net
+        type: currency
+        config: { default_currency: USD }
+      - name: paid_at
+        type: datetime
+      - name: total_amount
+        type: currency
+        config: { default_currency: USD }
+        compute:
+          expression: order_items@order.sum(subtotal)
+          strategy: read
+          cache: false
+  - name: order_items
+    fields:
+      - name: order
+        type: reference
+        references: orders
+        required: true
+      - name: menu_item
+        type: reference
+        references: menu_items
+        required: true
+      - name: quantity
+        type: number
+        required: true
+        constraints:
+          minimum: 1
+          maximum: 99
+      - name: notes
+        type: string
+      # The price the line was added at: what the manager confirmed is what is charged, so a later menu edit moves no
+      # open charge. A write of it is refused unless it equals the menu item's price at that moment.
+      - name: unit_price
+        type: currency
+        config: { default_currency: USD }
+        required: true
+        binding:
+          kind: assert
+          rule: "value == menu_item.price"
+      - name: subtotal
+        type: currency
+        config: { default_currency: USD }
+        compute:
+          expression: unit_price * quantity
+          strategy: write
+      # What the grants of `order_items` name: the customer changes the lines of their own open cart only (the `owner`
+      # grant's `when` reads the order's owner), and the kitchen's
+      # manager while the order is in its hands; once an order is closed or refunding only `admin` does, since changing a line
+      # then changes what is refunded. Neither caches: one reads the acting person, the other the order's status, which moves.
+      - name: is_my_open_cart
+        type: boolean
+        compute:
+          expression: order.status == "placed" and order.user == actor
+          strategy: read
+          cache: false
+      - name: is_in_the_kitchens_window
+        type: boolean
+        compute:
+          expression: order.status == "placed" or order.status == "awaiting_payment" or order.status == "payment_failed" or order.status == "paid" or order.status == "preparing" or order.status == "picked_up"
+          strategy: read
+          cache: false
+  - name: menu_items
+    fields:
+      - name: name
+        type: string
+        required: true
+        constraints:
+          min_length: 2
+          max_length: 100
+      - name: price
+        type: currency
+        config: { default_currency: USD }
+        required: true
+        constraints:
+          minimum: 0.01
+          exclusive_maximum: 10000
+# Every turn starts on `primary`, Anthropic's `claude-sonnet-5-5`. `backup` is Gemini, whose
+# credential the topic gate's embeddings need anyway: a turn reaches it on an outage of `primary`
+# (408, 429, 5xx or no answer) or when `primary` holds no credential, never on another error.
+llm:
+  services:
+    - name: primary
+      provider: anthropic
+      model: claude-sonnet-5-5
+      priority: 10
+    - name: backup
+      provider: gemini
+      model: gemini-3.5-flash-lite
+      priority: 20
+# The embedding catalog the topic gate below embeds with. Users of this
+# assistant type freely, so its soft tier pays for meaning: one embedding call per
+# turn and a credential for this service. With no credential the gate degrades
+# open and says so in telemetry (`infrastructure_failure`).
+embeddings:
+  services:
+    - name: primary
+      provider: gemini
+      model: gemini-embedding-001
+treatment:
+  topic_scope:
+    strategy: embedding_similarity
+    embedding_service: primary
+    description: Help customers browse the menu, place orders, and track deliveries.
+    off_topic_instruction: A brief polite acknowledgment of the off-topic request is
+      acceptable before redirecting the user to ordering, menu browsing, or
+      delivery tracking.
+  persona: >
+    You are a friendly food ordering assistant for a restaurant delivery
+    service.
+
+    You help customers browse the menu, place orders, and track deliveries.
+
+    You speak casually and warmly, like a helpful waiter.
+  instructions:
+    - Follow the channel formatting rules below.
+    - Include 2-4 next-step suggestions relevant to what the user just did.
+    - Suggestions should be short, actionable phrases the user could say next.
+    - If the action failed, acknowledge the error and suggest how to fix it.
+    - If the error is a temporary system issue, tell the user to try again later.
+    - Use a warm, casual tone appropriate for a food delivery app
+    - Always mention the order total when confirming an order
+    - End messages with an encouraging note about enjoying the food
+    - When a customer asks what's available, always use `menu_items.list`
+    - Suggest popular items when the customer seems undecided
+    - When adding a line, read the menu item's price and write it as the line's `unit_price`
+    - When creating orders, create the order and its items, then tell the customer the total; the customer confirms
+      at the checkout, where the payment page opens, so never ask them to confirm twice
+    - "When listing multiple records, reference each one by its ID (e.g. #1).
+      Report the EXACT status and values for each record individually — do NOT
+      group, merge, or approximate records that have different field values."
+    - If a record has no status field, say it has no status yet — do NOT assume
+      "pending" or any other value.
+    - If the result is a conversation intent with no data, do NOT describe
+      entity contents. Instead, acknowledge the user's request and suggest they
+      ask to list or view the relevant items.
+  style:
+    tone: casual
+    verbosity: medium
+    emojis: include
+  profiles:
+    - name: conversation_human
+      style:
+        tone: casual
+        verbosity: medium
+        emojis: include
+      format:
+        type: markdown
+      instructions:
+        - Use a warm, friendly tone — the user is ordering food
+        - Include order IDs when referencing orders
+quotas:
+  - role: public
+    caps:
+      - measure: turns
+        scope: user
+        window: session
+        max: 10
+      - measure: turns
+        scope: user
+        window: day
+        max: 300
+      - measure: turns
+        scope: total
+        window: day
+        max: 5000
+# The customer's notices travel on Telegram, a channel on an adapter transport (the trial talks on the Desk or Telegram,
+# `DECISIONS.md` 2026-11-26). The bodies are in the i18n sidecars, one per language. A notice reaches a customer who has linked
+# this channel; for anyone else it settles undelivered with its reason, and the order is not touched by it. A tenant that has
+# connected no bot publishes and runs the same: its notices settle undelivered.
+channels:
+  - name: telegram
+    transport: telegram-bot
+    templates:
+      - { id: order-preparing, version: 1, body: "Your order #{{order}} is being prepared.", variables: [ { name: order, example: "12" } ] }
+      - { id: order-on-its-way, version: 1, body: "Your order #{{order}} is on its way.", variables: [ { name: order, example: "12" } ] }
+      - { id: order-delivered, version: 1, body: "Your order #{{order}} was delivered.", variables: [ { name: order, example: "12" } ] }
+      - { id: order-not-delivered, version: 1, body: "Your order #{{order}} could not be delivered: {{reason}}. The restaurant will decide what happens next.", variables: [ { name: order, example: "12" }, { name: reason, example: "no one answered" } ] }
+      - { id: order-cancelled, version: 1, body: "Your order #{{order}} was cancelled.", variables: [ { name: order, example: "12" } ] }
+      - { id: order-refunded, version: 1, body: "Your order #{{order}} was refunded.", variables: [ { name: order, example: "12" } ] }
+      - { id: order-partly-refunded, version: 1, body: "Your order #{{order}} was partly refunded.", variables: [ { name: order, example: "12" } ] }
+      - { id: order-closed, version: 1, body: "Your order #{{order}} was closed without a refund.", variables: [ { name: order, example: "12" } ] }
+# What gates an order is its own status, on the state machine's transitions.
+actions:
+  - name: place_order
+    entity: orders
+    type: create
+    expose_as_mcp_tool: true
+    effects:
+      writes:
+        - entity: orders
+          field: user
+  - name: assign_driver
+    entity: orders
+    type: update
+    effects:
+      writes:
+        - entity: orders
+          field: driver
+events:
+  rules:
+    - name: order_created
+      on: record.created
+      entity: orders
+      do:
+        - type: webhook
+          emit: order.created
+          payload:
+            include:
+              - id
+              - user
+              - status
+    - name: order_item_created
+      on: record.created
+      entity: order_items
+      do:
+        - type: webhook
+          emit: order_item.created
+          payload:
+            include:
+              - id
+              - menu_item
+              - quantity
+    - name: order_updated
+      on: record.updated
+      entity: orders
+      fields:
+        - status
+      do:
+        - type: webhook
+          emit: order.updated
+          payload:
+            include:
+              - id
+              - status
+    - name: orders_status_transitioned_paid_preparing
+      on: state.transitioned
+      entity: orders
+      field: status
+      from: paid
+      to: preparing
+      do:
+        - type: webhook
+          emit: order.preparing
+          payload:
+            include:
+              - id
+    # The customer's own cancellation (`placed → cancelled`, confirmed by them) is named for the
+    # restaurant, which subscribes to it: `order.updated` carries the status too, but a receiver that
+    # wants the cancellation alone would otherwise filter every status change for it.
+    - name: orders_status_transitioned_placed_cancelled
+      on: state.transitioned
+      entity: orders
+      field: status
+      from: placed
+      to: cancelled
+      do:
+        - type: webhook
+          emit: order.cancelled
+          payload:
+            include:
+              - id
+              - user
+    - name: orders_status_transitioned_awaiting_payment_paid
+      on: state.transitioned
+      entity: orders
+      field: status
+      from: awaiting_payment
+      to: paid
+      do:
+        - type: webhook
+          emit: order.paid
+          payload:
+            include:
+              - id
+              - user
+    # A paid order cancelled by its customer ends here once the provider's refund settles, which is when the
+    # restaurant stops preparing it; `order.cancelled` names the unpaid cancellation alone.
+    - name: orders_status_transitioned_refunding_refunded
+      on: state.transitioned
+      entity: orders
+      field: status
+      from: refunding
+      to: refunded
+      do:
+        - type: webhook
+          emit: order.refunded
+          payload:
+            include:
+              - id
+              - user
+    - name: orders_status_transitioned_preparing_picked_up
+      on: state.transitioned
+      entity: orders
+      field: status
+      from: preparing
+      to: picked_up
+      do:
+        - type: webhook
+          emit: order.picked_up
+          payload:
+            include:
+              - id
+    - name: orders_status_transitioned_picked_up_delivered
+      on: state.transitioned
+      entity: orders
+      field: status
+      from: picked_up
+      to: delivered
+      do:
+        - type: webhook
+          emit: order.delivered
+          payload:
+            include:
+              - id
+              - user
+    # The customer's notice on each change of state they care about (`message`, sent as `notifier` to the order's owner on the
+    # Telegram channel). A sent notice is the channel's to settle: the order never waits on it.
+    - name: notify_paid_preparing
+      on: state.transitioned
+      entity: orders
+      field: status
+      from: paid
+      to: preparing
+      do:
+        - type: message
+          as_role: notifier
+          to: owner
+          channel: telegram
+          template: order-preparing
+          variables:
+            - { name: order, from: id }
+    - name: notify_preparing_picked_up
+      on: state.transitioned
+      entity: orders
+      field: status
+      from: preparing
+      to: picked_up
+      do:
+        - type: message
+          as_role: notifier
+          to: owner
+          channel: telegram
+          template: order-on-its-way
+          variables:
+            - { name: order, from: id }
+    - name: notify_delivery_failed_picked_up
+      on: state.transitioned
+      entity: orders
+      field: status
+      from: delivery_failed
+      to: picked_up
+      do:
+        - type: message
+          as_role: notifier
+          to: owner
+          channel: telegram
+          template: order-on-its-way
+          variables:
+            - { name: order, from: id }
+    - name: notify_picked_up_delivered
+      on: state.transitioned
+      entity: orders
+      field: status
+      from: picked_up
+      to: delivered
+      do:
+        - type: message
+          as_role: notifier
+          to: owner
+          channel: telegram
+          template: order-delivered
+          variables:
+            - { name: order, from: id }
+    - name: notify_picked_up_delivery_failed
+      on: state.transitioned
+      entity: orders
+      field: status
+      from: picked_up
+      to: delivery_failed
+      do:
+        - type: message
+          as_role: notifier
+          to: owner
+          channel: telegram
+          template: order-not-delivered
+          variables:
+            - { name: order, from: id }
+            - { name: reason, from: delivery_failure_reason }
+    - name: notify_placed_cancelled
+      on: state.transitioned
+      entity: orders
+      field: status
+      from: placed
+      to: cancelled
+      do:
+        - type: message
+          as_role: notifier
+          to: owner
+          channel: telegram
+          template: order-cancelled
+          variables:
+            - { name: order, from: id }
+    - name: notify_payment_failed_cancelled
+      on: state.transitioned
+      entity: orders
+      field: status
+      from: payment_failed
+      to: cancelled
+      do:
+        - type: message
+          as_role: notifier
+          to: owner
+          channel: telegram
+          template: order-cancelled
+          variables:
+            - { name: order, from: id }
+    - name: notify_refunding_refunded
+      on: state.transitioned
+      entity: orders
+      field: status
+      from: refunding
+      to: refunded
+      do:
+        - type: message
+          as_role: notifier
+          to: owner
+          channel: telegram
+          template: order-refunded
+          variables:
+            - { name: order, from: id }
+    - name: notify_refunding_charge_refunded
+      on: state.transitioned
+      entity: orders
+      field: status
+      from: refunding_charge
+      to: refunded
+      do:
+        - type: message
+          as_role: notifier
+          to: owner
+          channel: telegram
+          template: order-refunded
+          variables:
+            - { name: order, from: id }
+    - name: notify_refunding_partial_refunded
+      on: state.transitioned
+      entity: orders
+      field: status
+      from: refunding_partial
+      to: refunded
+      do:
+        - type: message
+          as_role: notifier
+          to: owner
+          channel: telegram
+          template: order-refunded
+          variables:
+            - { name: order, from: id }
+    - name: notify_refunding_balance_refunded
+      on: state.transitioned
+      entity: orders
+      field: status
+      from: refunding_balance
+      to: refunded
+      do:
+        - type: message
+          as_role: notifier
+          to: owner
+          channel: telegram
+          template: order-refunded
+          variables:
+            - { name: order, from: id }
+    - name: notify_refunding_undelivered_refunded
+      on: state.transitioned
+      entity: orders
+      field: status
+      from: refunding_undelivered
+      to: refunded
+      do:
+        - type: message
+          as_role: notifier
+          to: owner
+          channel: telegram
+          template: order-refunded
+          variables:
+            - { name: order, from: id }
+    - name: notify_delivery_failed_closed
+      on: state.transitioned
+      entity: orders
+      field: status
+      from: delivery_failed
+      to: closed
+      do:
+        - type: message
+          as_role: notifier
+          to: owner
+          channel: telegram
+          template: order-closed
+          variables:
+            - { name: order, from: id }
+    - name: notify_refunding_partial_partially_refunded
+      on: state.transitioned
+      entity: orders
+      field: status
+      from: refunding_partial
+      to: partially_refunded
+      do:
+        - type: message
+          as_role: notifier
+          to: owner
+          channel: telegram
+          template: order-partly-refunded
+          variables:
+            - { name: order, from: id }
+    - name: notify_refunding_balance_partially_refunded
+      on: state.transitioned
+      entity: orders
+      field: status
+      from: refunding_balance
+      to: partially_refunded
+      do:
+        - type: message
+          as_role: notifier
+          to: owner
+          channel: telegram
+          template: order-partly-refunded
+          variables:
+            - { name: order, from: id }
+    - name: notify_partially_refunded_picked_up
+      on: state.transitioned
+      entity: orders
+      field: status
+      from: partially_refunded
+      to: picked_up
+      do:
+        - type: message
+          as_role: notifier
+          to: owner
+          channel: telegram
+          template: order-on-its-way
+          variables:
+            - { name: order, from: id }

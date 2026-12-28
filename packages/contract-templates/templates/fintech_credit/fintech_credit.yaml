@@ -1,0 +1,1022 @@
+spec_version: "1.0"
+metadata:
+  domain: finance
+roles:
+  - name: customer
+    auto_assign: true
+  - name: system
+  # The definer-rights role `evaluate_credit_request` runs the evaluation as (as_role): it reads a
+  # request and its account and moves the request's status, and it holds nothing else. It commits
+  # the bank to a new limit only inside `evaluate_credit_policy`, whose rules are deterministic: no
+  # model reaches this path.
+  - name: credit_evaluator
+    assumable: true
+  - name: credit_analyst
+  - name: risk_officer
+# `customer` holds no grant on `credit_accounts`: it reads them as `owner`, its own only, without the score and
+# the risk tier, which are the bank's. The account a request names is the one the evaluation decides on, so a customer must not name another's.
+authorization:
+  - role: customer
+    grants:
+      - on: records/limit_requests
+        actions:
+          - create:
+              fields:
+                kind: only
+                only:
+                  - field: account
+                  - field: requested_amount
+                  - field: justification
+      - on: flows/instances/credit_limit_flow
+        actions:
+          - trigger: {}
+          - resume: {}
+      - on: llm/services/backup
+        actions:
+          - use: {}
+      - on: llm/services/primary
+        actions:
+          - use: {}
+  - role: system
+    grants:
+      - on: records/limit_requests
+        actions:
+          - read:
+              fields:
+                kind: only
+                only:
+                  - field: account
+                  - field: requested_amount
+                  - field: justification
+                  - field: status
+                  - field: risk_assessment
+                  - field: resolved_by
+                  - field: resolved_at
+                  - field: within_policy
+          - update:
+              fields:
+                kind: only
+                only:
+                  - field: status
+                    transitions:
+                      kind: only
+                      only:
+                        - transition: requested->policy_validated
+                        - transition: requested->rejected
+                        - transition: policy_validated->hitl_required
+                        - transition: approved->executed
+  - role: credit_evaluator
+    grants:
+      - on: records/credit_accounts
+        actions:
+          - read:
+              fields:
+                kind: all
+      - on: records/credit_policy
+        actions:
+          - read:
+              fields:
+                kind: all
+      - on: records/limit_requests
+        actions:
+          - read:
+              fields:
+                kind: all
+          - update:
+              fields:
+                kind: only
+                only:
+                  - field: status
+                    transitions:
+                      kind: only
+                      only:
+                        - transition: requested->policy_validated
+                        - transition: requested->rejected
+                        - transition: policy_validated->hitl_required
+                        - transition: policy_validated->approved
+                          when: within_policy
+      - on: flows/instances/credit_evaluation_flow
+        actions:
+          - resume: {}
+  - role: credit_analyst
+    grants:
+      - on: records/credit_accounts
+        actions:
+          - read:
+              fields:
+                kind: all
+          - list:
+              fields:
+                kind: all
+      - on: records/credit_policy
+        actions:
+          - read:
+              fields:
+                kind: all
+      - on: records/limit_requests
+        actions:
+          - create:
+              fields:
+                kind: only
+                only:
+                  - field: account
+                  - field: requested_amount
+                  - field: justification
+          - read:
+              fields:
+                kind: all
+          - update:
+              fields:
+                kind: only
+                only:
+                  - field: status
+                    transitions:
+                      kind: only
+                      only:
+                        - transition: policy_validated->approved
+                          when: within_policy
+                  - field: risk_assessment
+          - list:
+              fields:
+                kind: all
+      - on: records/users
+        actions:
+          - read:
+              fields:
+                kind: all
+          - list:
+              fields:
+                kind: all
+      - on: flows/instances/credit_limit_flow
+        actions:
+          - trigger: {}
+          - resume: {}
+      - on: llm/services/backup
+        actions:
+          - use: {}
+      - on: llm/services/primary
+        actions:
+          - use: {}
+  - role: risk_officer
+    grants:
+      - on: records/credit_accounts
+        actions:
+          - read:
+              fields:
+                kind: all
+          - list:
+              fields:
+                kind: all
+      - on: records/credit_policy
+        actions:
+          - read:
+              fields:
+                kind: all
+          - update:
+              fields:
+                kind: all
+      - on: records/limit_requests
+        actions:
+          - read:
+              fields:
+                kind: all
+          - update:
+              fields:
+                kind: only
+                only:
+                  - field: status
+                    transitions:
+                      kind: only
+                      only:
+                        - transition: hitl_required->approved
+                        - transition: hitl_required->rejected
+                  - field: resolved_by
+                  - field: resolved_at
+          - list:
+              fields:
+                kind: all
+          - approve:
+              transitions:
+                kind: all
+              checks:
+                kind: all
+      - on: records/users
+        actions:
+          - read:
+              fields:
+                kind: all
+          - update:
+              fields:
+                kind: only
+                only:
+                  - field: credit_tier
+          - list:
+              fields:
+                kind: all
+      - on: flows/instances/credit_limit_flow
+        actions:
+          - resume: {}
+      - on: llm/services/backup
+        actions:
+          - use: {}
+      - on: llm/services/primary
+        actions:
+          - use: {}
+  - role: admin
+    grants:
+      - on: records/credit_accounts
+        actions:
+          - create:
+              fields:
+                kind: all
+          - read:
+              fields:
+                kind: all
+          - update:
+              fields:
+                kind: all
+          - delete:
+              fields:
+                kind: all
+          - list:
+              fields:
+                kind: all
+      - on: records/credit_policy
+        actions:
+          - create:
+              fields:
+                kind: all
+          - read:
+              fields:
+                kind: all
+          - update:
+              fields:
+                kind: all
+      - on: records/limit_requests
+        actions:
+          - create:
+              fields:
+                kind: all
+          - read:
+              fields:
+                kind: all
+          - update:
+              fields:
+                kind: all
+          - delete:
+              fields:
+                kind: all
+          - list:
+              fields:
+                kind: all
+      - on: records/users
+        actions:
+          - create:
+              fields:
+                kind: all
+          - read:
+              fields:
+                kind: all
+          - update:
+              fields:
+                kind: all
+          - delete:
+              fields:
+                kind: all
+          - list:
+              fields:
+                kind: all
+      - on: flows/instances/credit_limit_flow
+        actions:
+          - trigger: {}
+          - resume: {}
+      - on: llm/services/backup
+        actions:
+          - use:
+              scope:
+                - contract
+                - runtime
+      - on: llm/services/primary
+        actions:
+          - use:
+              scope:
+                - contract
+                - runtime
+  - role: owner
+    grants:
+      - on: records/credit_accounts
+        actions:
+          - read:
+              fields:
+                kind: only
+                only:
+                  - field: holder_name
+                  - field: current_limit
+                  - field: outstanding_balance
+          - list:
+              fields:
+                kind: only
+                only:
+                  - field: holder_name
+                  - field: current_limit
+                  - field: outstanding_balance
+      - on: records/limit_requests
+        actions:
+          - read:
+              fields:
+                kind: only
+                only:
+                  - field: account
+                  - field: requested_amount
+                  - field: justification
+                  - field: status
+                  - field: resolved_at
+                  - field: within_policy
+          - list:
+              fields:
+                kind: only
+                only:
+                  - field: account
+                  - field: requested_amount
+                  - field: justification
+                  - field: status
+                  - field: resolved_at
+                  - field: within_policy
+      - on: records/users
+        actions:
+          - read:
+              fields:
+                kind: all
+          - update:
+              fields:
+                kind: only
+                only:
+                  - field: full_name
+                  - field: email
+          - list:
+              fields:
+                kind: all
+entities:
+  - name: users
+    fields:
+      - name: name
+        type: string
+        required: true
+        constraints:
+          unique: true
+          min_length: 3
+      - name: full_name
+        type: string
+      - name: document_id
+        type: string
+        constraints:
+          unique: true
+          any_of:
+            - pattern: ^\d{3}\.\d{3}\.\d{3}-\d{2}$
+            - pattern: ^\d{2}\.\d{3}\.\d{3}/\d{4}-\d{2}$
+      - name: email
+        type: string
+        # The sign-in identifier: a person is found by the keyed digest of this value, reflected from `data`, so it is not sealed.
+        personal: false
+        constraints:
+          unique: true
+          format: email
+      - name: credit_tier
+        type: enum
+        options:
+          - standard
+          - silver
+          - gold
+          - platinum
+        default: standard
+  - name: credit_accounts
+    fields:
+      - name: holder_name
+        type: string
+        required: true
+      - name: current_limit
+        type: currency
+        required: true
+        config:
+          default_currency: BRL
+      - name: credit_score
+        type: number
+        constraints:
+          all_of:
+            - minimum: 300
+            - maximum: 850
+      - name: outstanding_balance
+        type: currency
+        config:
+          default_currency: BRL
+      - name: risk_tier
+        type: enum
+        options:
+          - low
+          - medium
+          - high
+        default: medium
+  # The bank's credit policy: ONE record, whose thresholds every decision on a request reads by the entity's name
+  # (`credit_policy.approval_ratio`), so a change of policy is a record write and never a publication: the risk
+  # officer's to set, the administrator's to create. Seeded by the template's data file; with no record a decision
+  # reads `null` and decides nothing.
+  - name: credit_policy
+    records:
+      single: true
+    fields:
+      # The band an analyst may approve in: the requested amount up to this multiple of the account's limit.
+      - name: approval_ratio
+        type: number
+        required: true
+        constraints:
+          minimum: 1
+      # Above the band and up to this multiple, a risk officer reviews; above it, always.
+      - name: review_ceiling_ratio
+        type: number
+        required: true
+        constraints:
+          minimum: 1
+      # The credit score from which a request inside the band is approved with no person.
+      - name: auto_approve_score
+        type: number
+        required: true
+        constraints:
+          all_of:
+            - minimum: 300
+            - maximum: 850
+      # The credit score under which a request is rejected, and from which the band may be approved.
+      - name: minimum_score
+        type: number
+        required: true
+        constraints:
+          all_of:
+            - minimum: 300
+            - maximum: 850
+  - name: limit_requests
+    fields:
+      - name: account
+        type: reference
+        references: credit_accounts
+        required: true
+      - name: requested_amount
+        type: currency
+        required: true
+        config:
+          default_currency: BRL
+        constraints:
+          exclusive_minimum: 0
+          one_of:
+            - exclusive_maximum: 50001
+            - minimum: 50001
+              maximum: 500000
+      - name: justification
+        type: string
+      - name: status
+        type: enum
+        options:
+          - requested
+          - policy_validated
+          - hitl_required
+          - approved
+          - rejected
+          - executed
+        default: requested
+        transitions:
+          # `evaluate_credit_policy` decides where a request goes, so the transitions out of `requested`
+          # and into `hitl_required` carry no conditions of their own: over 1.5x the limit, or with
+          # a score the policy cannot place, a request still reaches a risk officer.
+          - name: requested->policy_validated
+            as: validate_limit_request
+            writes: [ risk_assessment ]
+          - name: requested->rejected
+            as: auto_reject_limit_request
+            writes: [ risk_assessment ]
+          - name: policy_validated->hitl_required
+            as: escalate_limit_request
+            writes: [ risk_assessment ]
+          # The in-policy path, not gated by a confirm: the evaluation run when the policy
+          # auto-approves, an analyst otherwise. Its bound is `within_policy`, the `when` of the
+          # grants that take it, because a rule reading `account` refuses a direct transition,
+          # which is what a flow's update step takes.
+          - name: policy_validated->approved
+            as: auto_approve_limit_request
+            writes: [ risk_assessment ]
+          # The escalated decision: a human risk officer commits the bank to a new limit.
+          - name: hitl_required->approved
+            as: approve_limit_request
+            writes: [ resolved_by, resolved_at ]
+          - name: hitl_required->rejected
+            as: reject_limit_request
+            writes: [ resolved_by, resolved_at ]
+          - name: approved->executed
+      - name: risk_assessment
+        type: string
+      - name: resolved_by
+        type: string
+      - name: resolved_at
+        type: datetime
+      # The approval band: the account's limit and score and the policy are present, the amount is at most
+      # `credit_policy.approval_ratio` times the limit and the score at least `credit_policy.minimum_score`. The grants that
+      # take `policy_validated->approved` name it in their `when`, so a decision reads it from the stored record.
+      # Named in the `fields` of the readers of `limit_requests` that may not read `credit_accounts` and `credit_policy`
+      # whole (`system`, `owner`): the value is drawn from them, so it is disclosed to them deliberately.
+      - name: within_policy
+        type: boolean
+        compute:
+          expression: account.current_limit != null and account.credit_score != null and
+            credit_policy.approval_ratio != null and credit_policy.minimum_score != null and
+            requested_amount <= account.current_limit * credit_policy.approval_ratio and
+            account.credit_score >= credit_policy.minimum_score
+          strategy: read
+    checks:
+      - name: confirm_hitl_required_to_approved
+        on: [ { kind: transition, transition: status.hitl_required->approved } ]
+        expression: not actor.has_role('admin')
+        approved_by: actor
+        message: confirm_hitl_required_to_approved
+      - name: confirm_hitl_required_to_rejected
+        on: [ { kind: transition, transition: status.hitl_required->rejected } ]
+        expression: not actor.has_role('admin')
+        approved_by: actor
+        message: confirm_hitl_required_to_rejected
+# How many actions a role may chain in one turn. The bound is per role, and `public` is implicit for every
+# principal, so one entry covers all of them.
+quotas:
+  - role: public
+    max_chained_actions_per_turn: 5
+# No action here declares `phases:`. A phase is tenant-wide (the last one whose entry conditions any
+# readable record meets), so one approved request would put every other request's decision out of
+# phase for good. What gates a request is its own status, on the state machine's transitions.
+actions:
+  - name: create_limit_request
+    entity: limit_requests
+    type: create
+    expose_as_mcp_tool: true
+    preconditions:
+      - op: entity_exists
+        entity: credit_accounts
+        scope: owner
+    effects:
+      writes:
+        - entity: limit_requests
+          field: account
+        - entity: limit_requests
+          field: requested_amount
+        - entity: limit_requests
+          field: justification
+  - name: review_limit_request
+    entity: limit_requests
+    type: read
+  - name: read_credit_account
+    entity: credit_accounts
+    type: read
+  # The automatic path's moves, one per transition `credit_evaluation_flow` takes.
+  # Every turn starts on `primary`, Anthropic's `claude-sonnet-5-5`. `backup` is Gemini, whose
+  # credential the topic gate's embeddings need anyway: a turn reaches it on an outage of `primary`
+  # (408, 429, 5xx or no answer) or when `primary` holds no credential, never on another error.
+llm:
+  services:
+    - name: primary
+      provider: anthropic
+      model: claude-sonnet-5-5
+      priority: 10
+    - name: backup
+      provider: gemini
+      model: gemini-3.5-flash-lite
+      priority: 20
+# The embedding catalog the topic gate below embeds with. Users of this
+# assistant type freely, so its soft tier pays for meaning: one embedding call per
+# turn and a credential for this service. With no credential the gate degrades
+# open and says so in telemetry (`infrastructure_failure`).
+embeddings:
+  services:
+    - name: primary
+      provider: gemini
+      model: gemini-embedding-001
+treatment:
+  topic_scope:
+    strategy: embedding_similarity
+    embedding_service: primary
+    description: Help customers request credit limit increases and help analysts
+      manage approval workflows.
+    off_topic_instruction: Politely decline off-topic requests and redirect the user
+      to in-scope operations. Do not engage with general knowledge or unrelated
+      topics.
+  persona: |
+    You are the Credit Operations Assistant for a fintech platform.
+    You help customers request credit limit increases and help analysts
+    manage approval workflows. You are professional, clear, and concise.
+    You always explain decisions with transparency.
+  instructions:
+    - Follow the channel formatting rules below.
+    - Include 2-4 next-step suggestions relevant to what the user just did.
+    - Suggestions should be short, actionable phrases the user could say next.
+    - If the action failed, acknowledge the error and suggest how to fix it.
+    - If the error is a temporary system issue, tell the user to try again later.
+    - Use a professional but approachable tone appropriate for financial services
+    - Always include relevant account numbers and amounts when discussing
+      requests
+    - When showing lists, format them clearly with key fields visible
+    - When a customer asks for a credit limit increase, guide them to provide
+      the account reference and requested amount.
+    - Always show the current credit limit before processing a request, never
+      the credit score.
+    - For analysts, provide clear summaries of pending requests with risk
+      context.
+    - When updating a request status, confirm the current state and the target
+      state.
+    - Never approve or reject a request directly — only guide the user through
+      the proper workflow.
+    - When listing multiple records, reference each one by its ID (e.g.
+      CLR-00000001). Report the EXACT status and values for each record
+      individually — do NOT group, merge, or approximate records that have
+      different field values.
+    - If a record has no status field, say it has no status yet — do NOT assume
+      "pending" or any other value.
+    - If the result is a conversation intent with no data, do NOT describe
+      entity contents. Instead, acknowledge the user's request and suggest they
+      ask to list or view the relevant items.
+  style:
+    tone: formal
+    verbosity: medium
+    emojis: omit
+  rails:
+    safety:
+      require_structured_for_machine_audience: true
+  profiles:
+    - name: conversation_formal
+      style:
+        tone: formal
+        verbosity: medium
+        emojis: omit
+      format:
+        type: markdown
+      instructions:
+        - Always reference account IDs when discussing credit accounts
+        - Never disclose internal risk scores or policy thresholds
+schemas:
+  # `requested_amount` is the entity's own declaration, bound included: a flow cannot accept an amount
+  # the record it creates would refuse.
+  - name: credit_limit_request
+    from: limit_requests
+    take: [ requested_amount ]
+    fields:
+      - name: account_id
+        type: number
+        required: true
+        constraints:
+          multiple_of: 1
+      - name: justification
+        type: string
+        required: true
+        constraints:
+          max_length: 500
+capabilities:
+  - name: validate_credit_request
+    type: validation
+    config:
+      schema_ref: credit_limit_request
+      on_failure: abort_flow
+  # `hitl_required` is decided by a risk officer alone. What is inside the band but not for a high score waits in
+  # `policy_validated` for an analyst, whose approval is bounded by `within_policy`.
+  - name: evaluate_credit_policy
+    type: rule_engine
+    config:
+      # The first rule that matches decides.
+      rules:
+        # Under the minimum score: turned down at once, whatever the amount.
+        - condition: credit_score < credit_policy.minimum_score
+          output:
+            action: reject
+            requires_hitl: false
+        # Inside the band with a high score: approved with no person.
+        - condition: requested_amount <= current_limit * credit_policy.approval_ratio and
+            credit_score >= credit_policy.auto_approve_score
+          output:
+            action: auto_approve
+            requires_hitl: false
+        # Inside the band with a score that is enough but not high: it waits, as `policy_validated`, for a credit
+        # analyst, who may approve it because it is within policy.
+        - condition: requested_amount <= current_limit * credit_policy.approval_ratio
+          output:
+            action: analyst_review
+            requires_hitl: false
+        # Above the band and up to the ceiling, then above it: a risk officer.
+        - condition: requested_amount <= current_limit * credit_policy.review_ceiling_ratio
+          output:
+            action: manual_review
+            requires_hitl: true
+        - condition: requested_amount > current_limit * credit_policy.review_ceiling_ratio
+          output:
+            action: manual_review
+            requires_hitl: true
+      default:
+        action: manual_review
+        requires_hitl: true
+  - name: log_credit_flow
+    type: observability
+    config:
+      captures:
+        - step_id
+        - step_duration_ms
+        - input_snapshot
+        - output_snapshot
+        - errors
+      format: structured_json
+flows:
+  # The conversation only creates the request: the customer holds no transition of the state machine.
+  # `evaluate_credit_request` starts the evaluation below on whatever creates one.
+  - name: credit_limit_flow
+    trigger:
+      type: conversational
+      intent: user wants to request a credit limit increase or adjustment
+      confidence_threshold: 0.8
+      inputs:
+        - name: account_id
+          type: number
+          description: the numeric id of the credit account the increase is for
+          required: true
+          constraints:
+            multiple_of: 1
+        - name: requested_amount
+          type: currency
+          description: the new limit requested, as an object with its amount and its
+            currency_code, for example amount 9000 and currency_code BRL
+          required: true
+          config:
+            default_currency: BRL
+        - name: justification
+          type: string
+          description: why the customer is asking for the increase
+          required: true
+    steps:
+      - name: validate
+        capability: validate_credit_request
+        input:
+          account_id: "{{trigger.payload.account_id}}"
+          requested_amount: "{{trigger.payload.requested_amount}}"
+          justification: "{{trigger.payload.justification}}"
+        output_key: validation_result
+        on_error:
+          action: respond_to_user
+      - name: create_request
+        action: create_limit_request
+        depends_on:
+          - validate
+        input:
+          account: "{{trigger.payload.account_id}}"
+          requested_amount: "{{trigger.payload.requested_amount}}"
+          justification: "{{trigger.payload.justification}}"
+        output_key: request
+      - name: log
+        capability: log_credit_flow
+        depends_on:
+          - create_request
+        input:
+          flow_name: credit_limit_flow
+          request_id: "{{state.request.data.id}}"
+    on_completion:
+      - name: submitted
+  # Deterministic from end to end: `evaluate_credit_policy` alone decides, and a headless flow calls
+  # no LLM. The policy is asked before the first write because a rejection leaves `requested`
+  # directly, by the transition that says so.
+  - name: credit_evaluation_flow
+    trigger:
+      type: headless
+    steps:
+      - name: read_request
+        action: review_limit_request
+        input:
+          id: "{{state.request_id}}"
+        output_key: request
+      - name: read_account
+        action: read_credit_account
+        depends_on:
+          - read_request
+        input:
+          id: "{{state.request.data.account}}"
+        output_key: account
+      - name: policy_check
+        capability: evaluate_credit_policy
+        depends_on:
+          - read_account
+        input:
+          requested_amount: "{{state.request.data.requested_amount}}"
+          current_limit: "{{state.account.data.current_limit}}"
+          credit_score: "{{state.account.data.credit_score}}"
+        output_key: policy_decision
+        # A condition that cannot be evaluated, over an account with no score or a request in another
+        # currency, decides nothing, so it is a person's to decide.
+        on_error:
+          action: fallback
+          fallback: '{"action":"manual_review","requires_hitl":true}'
+      - name: auto_reject
+        action: auto_reject_limit_request
+        depends_on:
+          - policy_check
+        condition: state.policy_decision.action == 'reject'
+        input:
+          id: "{{state.request_id}}"
+          status: rejected
+        output_key: rejected
+      - name: validate
+        action: validate_limit_request
+        depends_on:
+          - policy_check
+        condition: state.policy_decision.action != 'reject'
+        input:
+          id: "{{state.request_id}}"
+          status: policy_validated
+        output_key: validated
+      - name: auto_approve
+        action: auto_approve_limit_request
+        depends_on:
+          - validate
+        condition: state.policy_decision.action == 'auto_approve'
+        input:
+          id: "{{state.request_id}}"
+          status: approved
+        output_key: approved
+      - name: hitl_review
+        action: escalate_limit_request
+        depends_on:
+          - validate
+        condition: state.policy_decision.requires_hitl == true
+        input:
+          id: "{{state.request_id}}"
+          status: hitl_required
+        output_key: escalated
+      - name: log
+        capability: log_credit_flow
+        depends_on:
+          - auto_reject
+          - auto_approve
+          - hitl_review
+        input:
+          flow_name: credit_evaluation_flow
+          request_id: "{{state.request_id}}"
+          policy_decision: "{{state.policy_decision}}"
+    on_completion:
+      - name: decided
+events:
+  rules:
+    - name: evaluate_credit_request
+      on: record.created
+      entity: limit_requests
+      do:
+        - type: flow
+          start: credit_evaluation_flow
+          as_role: credit_evaluator
+          payload:
+            request_id: "{{record.id}}"
+    - name: credit_request_created
+      on: record.created
+      entity: limit_requests
+      do:
+        - type: webhook
+          emit: credit_request.created
+          payload:
+            include:
+              - id
+              - account
+              - requested_amount
+              - status
+    - name: credit_request_updated
+      on: record.updated
+      entity: limit_requests
+      fields:
+        - status
+        - risk_assessment
+        - resolved_by
+      do:
+        - type: webhook
+          emit: credit_request.updated
+          payload:
+            include:
+              - id
+              - status
+              - requested_amount
+              - risk_assessment
+    - name: limit_requests_status_transitioned_requested_policy_validated
+      on: state.transitioned
+      entity: limit_requests
+      field: status
+      from: requested
+      to: policy_validated
+      do:
+        - type: webhook
+          emit: credit_request.validated
+          payload:
+            include:
+              - id
+              - requested_amount
+    - name: limit_requests_status_transitioned_requested_rejected
+      on: state.transitioned
+      entity: limit_requests
+      field: status
+      from: requested
+      to: rejected
+      do:
+        - type: webhook
+          emit: credit_request.auto_rejected
+          payload:
+            include:
+              - id
+              - requested_amount
+              - account
+    - name: limit_requests_status_transitioned_policy_validated_hitl_required
+      on: state.transitioned
+      entity: limit_requests
+      field: status
+      from: policy_validated
+      to: hitl_required
+      do:
+        - type: webhook
+          emit: credit_request.hitl_required
+          payload:
+            include:
+              - id
+              - requested_amount
+              - account
+    - name: limit_requests_status_transitioned_policy_validated_approved
+      on: state.transitioned
+      entity: limit_requests
+      field: status
+      from: policy_validated
+      to: approved
+      do:
+        - type: webhook
+          emit: credit_request.auto_approved
+          payload:
+            include:
+              - id
+              - requested_amount
+              - account
+    - name: limit_requests_status_transitioned_hitl_required_approved
+      on: state.transitioned
+      entity: limit_requests
+      field: status
+      from: hitl_required
+      to: approved
+      do:
+        - type: webhook
+          emit: credit_request.approved
+          payload:
+            include:
+              - id
+              - requested_amount
+              - resolved_by
+    - name: limit_requests_status_transitioned_hitl_required_rejected
+      on: state.transitioned
+      entity: limit_requests
+      field: status
+      from: hitl_required
+      to: rejected
+      do:
+        - type: webhook
+          emit: credit_request.rejected
+          payload:
+            include:
+              - id
+              - requested_amount
+              - resolved_by
+              - risk_assessment
+    - name: limit_requests_status_transitioned_approved_executed
+      on: state.transitioned
+      entity: limit_requests
+      field: status
+      from: approved
+      to: executed
+      do:
+        - type: webhook
+          emit: credit_request.executed
+          payload:
+            include:
+              - id
+              - requested_amount
+              - account
+    - name: credit_flow_completed
+      on: system.event
+      event: flow.completed
+      flow: credit_evaluation_flow
+      do:
+        - type: webhook
+          emit: credit_flow.completed
+          payload:
+            include:
+              - flow
+              - request_id
+              - policy_decision
+    - name: credit_flow_failed
+      on: system.event
+      event: flow.failed
+      flow: credit_evaluation_flow
+      do:
+        - type: webhook
+          emit: credit_flow.failed
+          payload:
+            include:
+              - flow
+              - request_id
+              - failed_step
+              - error

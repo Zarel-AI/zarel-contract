@@ -1,0 +1,17 @@
+// SPDX-License-Identifier: MIT
+// Copyright 2026 Nicolas Moreno
+module.exports = {
+    // A public repository's package takes no preset from outside its root (`lint-a-public-repository-is-self-contained`):
+    // ts-jest compiles the tests under `tsconfig.test.json`, the same program that type-checks them.
+    transform: {
+        '^.+\\.tsx?$': ['ts-jest', { tsconfig: '<rootDir>/tsconfig.test.json' }],
+    },
+    testEnvironment: 'node',
+    roots: ['<rootDir>/tests'],
+    testMatch: ['**/*.test.ts'],
+    setupFiles: ['../core/jest-setup-silent-logs.js'],
+    moduleFileExtensions: ['ts', 'js', 'json'],
+    moduleNameMapper: {
+        '^(\\.{1,2}/.*)\\.js$': '$1',
+    },
+};

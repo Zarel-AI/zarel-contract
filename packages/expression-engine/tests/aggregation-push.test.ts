@@ -236,6 +236,12 @@ describe('what SQL would answer differently from the engine', () => {
         expect(divergence('items.sum(done ? qty : label)')).toBe('operands');
     });
 
+    it('a text joined to a date — SQL has no text join of a value, so none is pushed to answer another text than the engine\'s', () => {
+        // The engine reads `label + due_date` as `x 2026-12-10`; SQL would join the number it reads the date as.
+        expect(decide('items.sum(qty, label + due_date == "x")').kind).toBe('refused');
+        expect(decide('items.sum(qty, label + opens == "x")').kind).toBe('refused');
+    });
+
     it('a non-boolean where a condition goes — the engine reads truthiness', () => {
         expect(divergence('items.sum(qty, qty)')).toBe('truthiness');
         expect(divergence('items.sum(qty, not qty)')).toBe('truthiness');

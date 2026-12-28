@@ -1,0 +1,41 @@
+{
+  "metadata": {
+    "format_version": "1.0",
+    "tenant": "event-registration",
+    "description": "A pottery studio's events: six fictional people, four events and six registrations. No registration is paid: a payment is the provider's."
+  },
+
+  "users": [
+    { "user_name": "ana-attendee", "roles": ["attendee"] },
+    { "user_name": "ben-attendee", "roles": ["attendee"] },
+    { "user_name": "chloe-attendee", "roles": ["attendee"] },
+    { "user_name": "olivia-organizer", "roles": ["attendee", "organizer"] },
+    { "user_name": "oscar-organizer", "roles": ["attendee", "organizer"] },
+    { "user_name": "dora-door", "roles": ["attendee", "door"] }
+  ],
+
+  "records": {
+    "users": [
+      { "id": 2, "owner_name": "ana-attendee", "data": {"name": "ana-attendee", "full_name": "Ana Ribeiro", "email": "ana@example.com"} },
+      { "id": 3, "owner_name": "ben-attendee", "data": {"name": "ben-attendee", "full_name": "Ben Fischer", "email": "ben@example.com"} },
+      { "id": 4, "owner_name": "chloe-attendee", "data": {"name": "chloe-attendee", "full_name": "Chloe Martin", "email": "chloe@example.com"} },
+      { "id": 5, "owner_name": "olivia-organizer", "data": {"name": "olivia-organizer", "full_name": "Olivia Grant", "email": "olivia@example.com"} },
+      { "id": 6, "owner_name": "oscar-organizer", "data": {"name": "oscar-organizer", "full_name": "Oscar Lind", "email": "oscar@example.com"} },
+      { "id": 7, "owner_name": "dora-door", "data": {"name": "dora-door", "full_name": "Dora Kim", "email": "dora@example.com"} }
+    ],
+    "events": [
+      { "id": 1, "owner_name": "olivia-organizer", "data": {"title": "Open evening: a first look at pottery", "description": "An evening to see the workshop and try the wheel.", "venue": "Main hall", "starts_at": "2027-06-10T17:00:00.000Z", "capacity": 30, "price": {"amount": 0, "currency_code": "USD"}, "refund_days": 7, "status": "open"} },
+      { "id": 2, "owner_name": "olivia-organizer", "data": {"title": "Two-day glazing workshop", "description": "For people who already throw their own pieces. Materials included.", "venue": "Studio B", "starts_at": "2027-06-19T08:00:00.000Z", "capacity": 8, "price": {"amount": 120, "currency_code": "USD"}, "refund_days": 7, "status": "open"} },
+      { "id": 3, "owner_name": "olivia-organizer", "data": {"title": "Autumn kiln day", "description": "Not announced yet.", "venue": "Yard", "starts_at": "2027-10-02T08:00:00.000Z", "capacity": 15, "price": {"amount": 45, "currency_code": "USD"}, "refund_days": 14, "status": "draft"} },
+      { "id": 4, "owner_name": "olivia-organizer", "data": {"title": "Clay basics", "description": "The first course of the season.", "venue": "Studio A", "starts_at": "2026-11-14T09:00:00.000Z", "capacity": 10, "price": {"amount": 0, "currency_code": "USD"}, "refund_days": 7, "status": "finished"} }
+    ],
+    "registrations": [
+      { "id": 1, "owner_name": "ana-attendee", "data": {"event": 1, "attendee": 2, "price": {"amount": 0, "currency_code": "USD"}, "starts_at": "2027-06-10T17:00:00.000Z", "event_attendee": "1 2", "status": "confirmed"} },
+      { "id": 2, "owner_name": "ben-attendee", "data": {"event": 1, "attendee": 3, "price": {"amount": 0, "currency_code": "USD"}, "starts_at": "2027-06-10T17:00:00.000Z", "event_attendee": "1 3", "status": "confirmed"} },
+      { "id": 3, "owner_name": "chloe-attendee", "data": {"event": 2, "attendee": 4, "price": {"amount": 120, "currency_code": "USD"}, "starts_at": "2027-06-19T08:00:00.000Z", "event_attendee": "2 4", "status": "requested"} },
+      { "id": 4, "owner_name": "ana-attendee", "data": {"event": 4, "attendee": 2, "price": {"amount": 0, "currency_code": "USD"}, "starts_at": "2026-11-14T09:00:00.000Z", "event_attendee": "4 2", "status": "attended"} },
+      { "id": 5, "owner_name": "ben-attendee", "data": {"event": 4, "attendee": 3, "price": {"amount": 0, "currency_code": "USD"}, "starts_at": "2026-11-14T09:00:00.000Z", "event_attendee": "4 3", "status": "no_show"} },
+      { "id": 6, "owner_name": "chloe-attendee", "data": {"event": 4, "attendee": 4, "price": {"amount": 0, "currency_code": "USD"}, "starts_at": "2026-11-14T09:00:00.000Z", "event_attendee": "4 4", "status": "cancelled"} }
+    ]
+  }
+}

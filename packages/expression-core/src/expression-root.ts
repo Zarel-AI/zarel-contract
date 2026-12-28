@@ -25,7 +25,7 @@
  */
 
 import { ACTOR_BASE, PERSISTED_BASE, type RootProfile } from './scope-profile.js';
-import { WRITTEN_ROOT } from './expression-ast.js';
+import { AS_OF_NAME, WRITTEN_ROOT } from './expression-ast.js';
 
 /** A field, as a base is resolved against it. */
 export interface RootField {
@@ -69,6 +69,8 @@ export type Root<E extends RootEntity> =
     /** `persisted`: the record as it stood before the write. Named apart from the token, which has one home. */
     | { readonly kind: 'prior' }
     | { readonly kind: 'actor' }
+    /** `as_of`: the day a computed field is read for. */
+    | { readonly kind: 'as-of' }
     | { readonly kind: 'written' }
     /** A field of the declaring entity AND a single-record entity: refused at publish, never resolved by precedence. */
     | { readonly kind: 'ambiguous'; readonly field: FieldOf<E>; readonly entity: E }
@@ -86,6 +88,7 @@ export function isSingleRoot(entity: RootEntity): boolean {
 export function rootOf<E extends RootEntity>(scope: RootScope<E>, base: string, readsSingle = true): Root<E> {
     if (base === PERSISTED_BASE) return { kind: 'prior' };
     if (base === ACTOR_BASE) return { kind: 'actor' };
+    if (base === AS_OF_NAME) return { kind: 'as-of' };
     if (base === WRITTEN_ROOT) return { kind: 'written' };
     const field = scope.entity?.fields.find((f) => f.name === base) as FieldOf<E> | undefined;
     const single = readsSingle ? scope.catalog.find((e) => e.name === base && isSingleRoot(e)) : undefined;

@@ -75,7 +75,7 @@ export interface ConfirmationChallenge {
     policy_version?: string;
 }
 
-/** The read tool a client on the direct transport asks what became of its challenge with. */
+/** The read tool a client on the direct transport asks what became of its waiting write with. */
 export const CONFIRMATION_OUTCOME_TOOL = 'confirmation_outcome';
 
 /**
@@ -90,12 +90,6 @@ export interface PendingPersonDecision {
     readonly prompt: string;
     readonly guards: readonly ConfirmationGuard[];
     readonly expires_at: string;
-}
-
-/** What a client on the direct transport is told when a `confirm` guard fires on its call. */
-export interface DirectChallengeRequest extends PendingPersonDecision {
-    /** The tool that answers what became of it; the client does not poll by retrying the write. */
-    readonly outcome_tool: typeof CONFIRMATION_OUTCOME_TOOL;
 }
 
 /**

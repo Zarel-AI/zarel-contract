@@ -150,6 +150,21 @@ export function membersOf(name: string): readonly string[] {
     return schema instanceof z.ZodObject ? Object.keys(schema.shape) : [];
 }
 
+/**
+ * Whether a value of the type `name` is a text a person searches by a part of (ADR-0153 Amendment 20):
+ * it is stored as a string and compares by no order of its own. A number, an instant, a time, an enum, an object and a list are not, and answer a sealed
+ * filter by equality alone.
+ */
+export function holdsText(name: string): boolean {
+    const module = MODULE_BY_NAME.get(name as FieldTypeName);
+    // A closed set (an enum) is an identifier a caller picks, and a number, an instant or a time compares
+    // by its own order: none of them is searched by a part of its text.
+    if (module === undefined || 'SqlComparable' in module || 'ClosedSet' in module) return false;
+    const schema: unknown = module.ZodProducing.zodSchema({ name });
+    const held = schema instanceof z.ZodOptional || schema instanceof z.ZodNullable ? schema.unwrap() : schema;
+    return held instanceof z.ZodString;
+}
+
 /** The field type a member of a value of the type `name` holds, read off the same shape; `undefined` when it has no such member. */
 export function memberTypeOf(name: string, member: string): 'string' | 'number' | undefined {
     const schema = MODULE_BY_NAME.get(name as FieldTypeName)?.ZodProducing.zodSchema({ name });

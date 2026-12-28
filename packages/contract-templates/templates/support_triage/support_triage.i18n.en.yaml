@@ -1,0 +1,188 @@
+actions:
+  classify_ticket:
+    description: Update ticket with classification results
+  close_ticket:
+    description: Close a resolved ticket
+  create_ticket:
+    description: Create a new support ticket for a customer request
+  escalate_ticket:
+    description: Escalate ticket to human support or fraud team
+  read_ticket:
+    description: Read a ticket under triage
+  resolve_ticket:
+    description: Mark ticket as resolved with auto-response or agent notes
+  start_ticket:
+    description: Start working a ticket the triage answers itself
+  triage_ticket:
+    description: Update ticket with triage decision
+capabilities:
+  classify_issue:
+    description: Classifies the support request into category, subcategory and severity
+  evaluate_triage:
+    description: Applies the deterministic triage table to the classification result
+  generate_auto_response:
+    description: Generates a helpful, empathetic response for auto-resolved issues
+  log_execution:
+    description: Logs the full execution trace for this flow instance
+  validate_request:
+    description: Validates incoming support request against support_request schema
+entities:
+  tickets:
+    aliases:
+      - case
+      - chargeback inquiry
+      - dispute
+      - claim
+      - incident report
+    description: A customer support ticket with classification, routing, and resolution tracking
+    fields:
+      answered:
+        description: Whether the ticket holds an answer that resolves it
+        label: Answered
+      assigned_to:
+        description: Team or agent the ticket is assigned to
+        label: Assigned To
+        values:
+          compliance_team: Compliance Team
+          fraud_team: Fraud Team
+          llm_agent: LLM Agent
+          tier1_support: Tier 1 Support
+          tier2_support: Tier 2 Support
+      auto_response:
+        description: LLM-generated response for auto-resolved tickets
+        label: Auto Response
+      category:
+        description: Classified issue category
+        label: Category
+        values:
+          account_access: Account Access
+          card_issue: Card Issue
+          fraud_report: Fraud Report
+          general_inquiry: General Inquiry
+          kyc_compliance: KYC Compliance
+          payment_failure: Payment Failure
+          transaction_dispute: Transaction Dispute
+      confidence:
+        description: LLM confidence score for the classification (0.0-1.0)
+        label: Classification Confidence
+      original_message:
+        description: The customer's original support message verbatim
+        label: Original Message
+      priority:
+        description: Ticket priority (1 = highest, 5 = lowest)
+        label: Priority
+      resolution_notes:
+        description: Notes from the agent who resolved the ticket
+        label: Resolution Notes
+      routing_reason:
+        description: Why triage routed the ticket the way it did
+        label: Routing Reason
+      severity:
+        description: Issue severity level
+        label: Severity
+        values:
+          critical: Critical
+          high: High
+          low: Low
+          medium: Medium
+      sla_minutes:
+        description: Expected resolution time in minutes
+        label: SLA Minutes
+      status:
+        description: Current workflow state of the ticket
+        label: Status
+        values:
+          classified: Classified
+          closed: Closed
+          escalated: Escalated
+          in_progress: In Progress
+          open: Open
+          resolved: Resolved
+          triaged: Triaged
+      subcategory:
+        description: More specific classification within the category
+        label: Subcategory
+      triage_action:
+        description: Routing decision from the triage table
+        label: Triage Action
+        values:
+          auto_resolve: Auto Resolve
+          escalate_human: Escalate to Human
+          flag_fraud: Flag Fraud
+          request_info: Request Info
+    label: Support Ticket
+  users:
+    description: Customer profile with identity and contact information
+    fields:
+      email:
+        description: Primary email for notifications
+        label: Email
+      full_name:
+        description: Customer's full legal name
+        label: Full Name
+      name:
+        description: Unique username for authentication
+        label: Username
+      phone:
+        description: Contact phone number
+        label: Phone
+      preferred_channel:
+        description: Customer's preferred support channel
+        label: Preferred Channel
+        values:
+          app: App
+          email: Email
+          web: Web
+    label: User Profile
+flows:
+  support_triage_flow:
+    description: Main triage flow for incoming customer support requests
+    label: Support Triage
+    on_completion:
+      auto_resolve:
+        control_message: "{{state.response.message}}"
+      escalate_or_fraud:
+        control_message: "Your case has been assigned to a specialist. Ticket number: {{state.ticket.data.id}}. Expected response time: {{state.decision.sla_minutes}} minutes."
+    on_error:
+      validate:
+        control_message: We couldn't process your request. Please try again.
+  ticket_triage_flow:
+    description: "Triages a new ticket by its classification: it resolves what the assistant answered and leaves the rest triaged for a person, who starts it before its deadline"
+    label: Ticket Triage
+    on_completion:
+      triaged:
+        control_message: "Ticket {{state.ticket_id}} was triaged: {{state.decision.action}}."
+llm_services:
+  backup:
+    description: Answers when the assistant before it cannot.
+    label: Gemini Flash-Lite
+  primary:
+    description: The assistant that answers first.
+    label: Claude Sonnet
+metadata:
+  label: Fintech Support Triage
+roles:
+  customer:
+    description: End user of the fintech platform who initiates support requests
+    label: Customer
+  fraud_specialist:
+    description: Specialist who investigates fraud reports and unauthorized transactions
+    label: Fraud Specialist
+  support_agent:
+    description: Human support agent who starts the tickets triage leaves for a person, works the escalated ones, resolves and closes
+    label: Support Agent
+  system:
+    description: Autonomous runtime actor executing triage and routing transitions
+    label: System
+  ticket_triager:
+    description: Machine role the triage of a new ticket runs as, which moves a ticket down its automatic transitions
+    label: Ticket Triager
+schemas:
+  auto_response:
+    description: LLM-generated customer-facing response
+  classification_result:
+    description: LLM classification output for a support request
+  support_request:
+    description: Validated incoming support request from the customer
+  triage_decision:
+    description: Deterministic triage routing decision

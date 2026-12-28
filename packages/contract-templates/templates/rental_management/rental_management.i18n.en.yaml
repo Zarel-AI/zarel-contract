@@ -1,0 +1,424 @@
+actions:
+  charge_rent_month:
+    description: Charge one month's rent to a lease
+  list_rental_policy:
+    description: Read the rental policy
+entities:
+  deposit_deductions:
+    aliases:
+      - deduction
+      - deposit retention
+    checks:
+      deductions_within_deposit_on_create:
+        description: The deductions cannot add up to more than the deposit paid.
+        label: Within the deposit
+      deductions_within_deposit_on_update:
+        description: The deductions cannot add up to more than the deposit paid.
+        label: Within the deposit (change)
+      lease_open_for_deductions:
+        description: Deductions change only after the lease has ended and before the deposit is settled.
+        label: Deductions are open
+    description: An amount kept from the deposit at the end of a lease, with its reason.
+    fields:
+      amount:
+        label: Amount kept
+      is_mine_as_renter:
+        description: True for the renter of this record; it is what the renter's read grant asks.
+        label: Mine, as the renter
+      kept_for:
+        label: Reason
+      lease:
+        label: Lease
+    label: Deposit deductions
+  estimates:
+    aliases:
+      - quote
+      - contractor estimate
+    checks:
+      amount_frozen_once_decided:
+        description: The amount of an estimate cannot change once it has been decided.
+        label: Amount frozen once decided
+      born_submitted:
+        description: A new record starts as awaiting a decision; it moves on only through its own steps.
+        label: Starts at the beginning
+      owner_decides_only_above_limit:
+        description: Within the limit staff go ahead without asking the owner.
+        label: Owner decides only above the limit
+      refusal_needs_reason:
+        description: Refusing an estimate needs the reason.
+        label: Refusal needs a reason
+      request_must_be_open:
+        description: An estimate is recorded only for an open request.
+        label: Request must be open
+      staff_clear_only_below_limit:
+        description: An estimate above the limit needs its property owner's approval.
+        label: Staff go ahead only within the limit
+    description: A contractor's estimate for a repair; above the limit the property owner approves or refuses it.
+    fields:
+      above_limit:
+        label: Above the limit
+      amount:
+        label: Estimated amount
+      contractor:
+        label: Contractor
+      is_mine_as_landlord:
+        description: True for the property's owner; it is what the owner's read grant asks.
+        label: Mine, as the owner
+      landlord:
+        description: The person who owns the property.
+        label: Property owner
+      property_address:
+        label: Property
+      refusal_reason:
+        label: Reason for refusing
+      request:
+        label: Repair request
+      request_description:
+        label: Problem reported
+      request_urgency:
+        label: Urgency
+      status:
+        label: Status
+        transitions:
+          submitted->approved:
+            label: Approve
+          submitted->cleared:
+            label: Go ahead (within the limit)
+          submitted->refused:
+            label: Refuse
+        values:
+          approved: Approved by the owner
+          cleared: Cleared by staff
+          refused: Refused by the owner
+          submitted: Awaiting a decision
+    label: Estimates
+  leases:
+    aliases:
+      - lease
+      - rental agreement
+    checks:
+      born_running:
+        description: A new record starts as running; it moves on only through its own steps.
+        label: Starts at the beginning
+      close_only_when_settled:
+        description: A lease closes once it is inspected and the deposit settled, returning exactly what remains after the deductions.
+        label: Close only when settled
+      end_after_start:
+        description: The lease must end after it starts.
+        label: End after start
+      not_ended_before_term:
+        description: Staff end a lease only once its end date has come; ending sooner is for the manager.
+        label: Not before its term
+      refund_within_deposit:
+        description: The deposit cannot be returned for more than was paid.
+        label: Refund within the deposit
+      settlement_after_end:
+        description: The inspection and the settlement of the deposit are recorded once the lease has ended.
+        label: Settlement after the end
+    description: Which renter lives in which property, for how long, at what rent and with what deposit.
+    fields:
+      deposit_deducted:
+        label: Deposit deducted
+      deposit_paid:
+        label: Deposit paid
+      deposit_refunded:
+        description: What goes back to the renter. It is recorded here; the transfer itself happens outside this system.
+        label: Deposit returned
+      deposit_settled_on:
+        label: Deposit settled on
+      deposit_to_return:
+        label: Deposit to return
+      due_day:
+        description: From the 1st to the 20th.
+        label: Due day of the month
+      end_date:
+        label: Ends
+      inspected_on:
+        label: Inspected on
+      inspection_notes:
+        label: Inspection notes
+      is_mine_as_landlord:
+        description: True for the property's owner; it is what the owner's read grant asks.
+        label: Mine, as the owner
+      is_mine_as_renter:
+        description: True for the renter of this record; it is what the renter's read grant asks.
+        label: Mine, as the renter
+      is_rent_due:
+        description: "Computed: whether the lease is running and its rent falls due on this day."
+        label: Rent due today
+      landlord:
+        description: The person who owns the property.
+        label: Property owner
+      last_paid_on:
+        label: Last paid on
+      monthly_rent:
+        description: Agreed once; it cannot be changed afterwards.
+        label: Monthly rent agreed
+      months_charged:
+        label: Months charged
+      months_late:
+        label: Months late
+      months_paid:
+        label: Months paid
+      property:
+        label: Property
+      property_address:
+        label: Property
+      rent_owed:
+        label: Rent owed
+      renter:
+        description: The person who rents the property.
+        label: Renter
+      start_date:
+        label: Starts
+      status:
+        label: Status
+        transitions:
+          active->ended:
+            label: End the lease at its term
+          active->ended_early:
+            label: End the lease early
+          ended->closed:
+            label: "Close the lease: deposit settled"
+          ended_early->closed:
+            label: "Close the lease: deposit settled"
+        values:
+          active: Running
+          closed: Closed
+          ended: Ended, deposit pending
+          ended_early: Ended early, deposit pending
+    label: Leases
+  maintenance_requests:
+    aliases:
+      - repair
+      - problem
+      - issue
+    checks:
+      born_open:
+        description: A new record starts as open; it moves on only through its own steps.
+        label: Starts at the beginning
+      close_needs_final_cost:
+        description: Closing a request needs what the work finally cost.
+        label: Closing needs the final cost
+      decline_needs_refusal:
+        description: A request is closed without work only after its owner refused the estimate.
+        label: Closing without work needs a refusal
+      lease_is_the_renters_own:
+        description: A renter reports a problem only for their own lease.
+        label: A renter reports only for their own lease
+      lease_must_be_active:
+        description: A problem is reported only on a running lease.
+        label: Lease must be running
+      work_needs_go_ahead:
+        description: Work starts once the estimate is cleared by staff or approved by the owner.
+        label: Work needs a go-ahead
+    description: A problem a renter reports, from the report to its closing.
+    fields:
+      description:
+        label: What is wrong
+      final_cost:
+        description: What the work finally cost, recorded when the request is closed.
+        label: Final cost
+      go_aheads:
+        label: Estimates cleared to go ahead
+      is_mine_as_landlord:
+        description: True for the property's owner; it is what the owner's read grant asks.
+        label: Mine, as the owner
+      is_mine_as_renter:
+        description: True for the renter of this record; it is what the renter's read grant asks.
+        label: Mine, as the renter
+      lease:
+        label: Lease
+      property_address:
+        label: Property
+      refusals:
+        label: Estimates refused
+      status:
+        label: Status
+        transitions:
+          in_progress->closed:
+            label: Close with the final cost
+          open->declined:
+            label: Close without work
+          open->in_progress:
+            label: Start the work
+        values:
+          closed: Closed
+          declined: Closed without work
+          in_progress: Work in progress
+          open: Open
+      urgency:
+        label: Urgency
+        values:
+          emergency: Emergency
+          high: High
+          low: Low
+          normal: Normal
+    label: Repair requests
+  properties:
+    aliases:
+      - apartment
+      - home
+      - flat
+    description: A home we manage, its owner and the rent we ask for it.
+    fields:
+      address:
+        label: Address
+      current_lease_end:
+        label: Current lease ends
+      current_rent:
+        label: Rent agreed now
+      estimates_pending:
+        label: Estimates awaiting you
+      is_mine_as_landlord:
+        description: True for the property's owner; it is what the owner's read grant asks.
+        label: Mine, as the owner
+      landlord:
+        description: The person who owns the property.
+        label: Property owner
+      late_months:
+        label: Months late
+      monthly_rent:
+        label: Monthly rent asked
+      open_requests:
+        label: Open repair requests
+      rent_outstanding:
+        label: Rent outstanding
+      rent_received:
+        label: Rent received
+      running_leases:
+        label: Running leases
+    label: Properties
+  rent_charges:
+    aliases:
+      - rent
+      - rent month
+      - charge
+    checks:
+      amount_is_the_lease_rent:
+        description: The rent charged is the monthly rent agreed in the lease.
+        label: Amount is the lease rent
+      born_due:
+        description: A new record starts as due; it moves on only through its own steps.
+        label: Starts at the beginning
+      due_on_lease_day:
+        description: The rent is due on the lease's due day.
+        label: Due on the lease day
+      due_within_the_lease:
+        description: No month is charged after the lease ends.
+        label: Due within the lease
+      late_days_follow_policy:
+        description: The days until late equal the late-rent days of the rental policy.
+        label: Late days follow the policy
+      lease_must_be_active:
+        description: Rent is charged only to a running lease.
+        label: Lease must be running
+      payment_needs_details:
+        description: Recording a payment needs the day it was received and the amount.
+        label: Payment needs its details
+    description: The rent of one month for one lease, and whether it has been paid.
+    fields:
+      amount:
+        label: Rent charged
+      amount_received:
+        label: Amount received
+      bank_reference:
+        description: As it appears on the bank statement.
+        label: Bank reference
+      charge_key:
+        description: Keeps a lease from being charged the same month twice.
+        label: Charge key
+      due_date:
+        label: Due date
+      is_mine_as_landlord:
+        description: True for the property's owner; it is what the owner's read grant asks.
+        label: Mine, as the owner
+      is_mine_as_renter:
+        description: True for the renter of this record; it is what the renter's read grant asks.
+        label: Mine, as the renter
+      late_after_days:
+        description: Taken from the rental policy the day the month is charged.
+        label: Days until late
+      lease:
+        label: Lease
+      paid_on:
+        label: Paid on
+      rent_month:
+        description: The first day of the month charged.
+        label: Rent month
+      status:
+        label: Status
+        transitions:
+          due->late:
+            label: Mark late
+          due->paid:
+            label: Record the payment
+          late->paid:
+            label: Record the payment
+        values:
+          due: Due
+          late: Late
+          paid: Paid
+    label: Rent months
+  rental_policy:
+    aliases:
+      - limits
+      - settings
+    description: "The two numbers the manager changes: the estimate limit and the late-rent days."
+    fields:
+      estimate_limit:
+        description: A repair estimate above this amount waits for the property owner.
+        label: Estimate limit
+      late_rent_days:
+        description: Days after the due day before unpaid rent is marked late. Each month takes the value it has the day it is charged.
+        label: Late-rent days
+    label: Rental policy
+  users:
+    aliases:
+      - person
+      - user
+    description: "Everyone who signs in: staff, owners and renters."
+    fields:
+      email:
+        label: Email address
+      full_name:
+        label: Full name
+      name:
+        description: The name they sign in with.
+        label: User name
+      phone:
+        label: Phone number
+    label: People
+flows:
+  charge_rent:
+    description: Charges a month of rent on its due day and lines up the next one
+llm_services:
+  backup:
+    description: Answers when the assistant before it cannot.
+    label: Gemini Flash-Lite
+  primary:
+    description: The assistant that answers first.
+    label: Claude Sonnet
+metadata:
+  description: "Homes managed for their owners: leases, monthly rent, repairs and deposits."
+  label: Rental management
+roles:
+  manager:
+    description: "Held together with staff: sets the estimate limit and the late-rent days, and may end a lease early."
+    label: Manager
+  property_owner:
+    description: "Owns properties we manage: follows how they are doing and decides on repairs above the limit."
+    label: Property owner
+  rent_clock:
+    description: "Nobody holds it: the platform acts as it to charge each month and to mark late rent."
+    label: Rent clock
+  renter:
+    description: "Lives in a property under a lease: sees their own lease and rent, and reports problems."
+    label: Renter
+  staff:
+    description: "Does the day-to-day work: properties, leases, payments, estimates, inspections and deposits."
+    label: Property manager (staff)
+schedules:
+  every_morning:
+    description: Charges its month to each lease whose due day it is.
+    label: Every morning

@@ -24,12 +24,13 @@
  * answering what the engine answers for every shape this admits.
  */
 import { isPersonNameField } from '@zarel-ai/core';
-import { ACTOR_BASE, type AggregationFunction, type AggregationNode, type ExpressionAST } from '@zarel-ai/expression-core';
+import { ACTOR_BASE, AS_OF_NAME, type AggregationFunction, type AggregationNode, type ExpressionAST } from '@zarel-ai/expression-core';
 import { all, codedAggregateSqlOf } from '@zarel-ai/contract-model/field-types';
 import type { ValidatableEntity } from './expression-validator.js';
 import { resolveAggregationSource, resolveBackChain, type BackLinkRefusal } from './aggregation-target.js';
 import { buildTypeScope } from './type-scope.js';
 import { inferExpressionType, isCodedMagnitudeType, type ExpressionType, type TypeScope } from './type-inference.js';
+import type { SuppliedValues } from './supplied-values.js';
 
 /** Which rows the aggregate reads. */
 export type AggregationRows =
@@ -379,10 +380,10 @@ export interface RowReader {
     /** The lookup's written-side parameters, by node identity — absent outside a lookup. */
     readonly parameters?: ParameterTable;
     /**
-     * The acting person's `users` record id as text: `actor` reads as this, a bound constant. Absent, `actor` reads as a field the
-     * row does not store, which refuses — nothing but a lowering made for one actor may read it.
+     * What `actor` and `as_of` read as, each a bound constant. One absent reads as a field the row does not store, which
+     * refuses: nothing but a lowering made for one person, or one day, may read it.
      */
-    readonly actor?: string;
+    readonly supplied?: SuppliedValues;
     /**
      * What a computed field's lowering reads beyond the row's stored fields: a read-strategy field
      * of the row, a navigation through one reference and an aggregation. Absent, as for an
@@ -535,7 +536,10 @@ export function lower(node: ExpressionAST, reader: RowReader): Lowered {
         return ok({ op: 'instant', epoch: node.epoch, reading: 'instant' });
     case 'Identifier': {
         if (node.name === ACTOR_BASE) {
-            return reader.actor === undefined ? { kind: 'refused', refusal: { kind: 'not-stored', node } } : ok({ op: 'constant', value: reader.actor, reading: 'text' });
+            return reader.supplied?.actor === undefined ? { kind: 'refused', refusal: { kind: 'not-stored', node } } : ok({ op: 'constant', value: reader.supplied.actor, reading: 'text' });
+        }
+        if (node.name === AS_OF_NAME) {
+            return reader.supplied?.asOf === undefined ? { kind: 'refused', refusal: { kind: 'not-stored', node } } : ok({ op: 'instant', epoch: reader.supplied.asOf, reading: 'instant' });
         }
         if (reader.sealed(node.name)) return { kind: 'refused', refusal: { kind: 'sealed', node } };
         if (!reader.stored(node.name)) {
@@ -764,6 +768,7 @@ export function describeNode(node: ExpressionAST): string {
     case 'TimeLiteral': return 'time literal';
     case 'PeriodLiteral': return 'period literal';
     case 'CalendarOp': return 'calendar arithmetic';
+    case 'TemporalText': return 'a date or time joined to a text';
     default: return `'${node.type}' node`;
     }
 }

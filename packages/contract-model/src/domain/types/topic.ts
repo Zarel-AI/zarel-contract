@@ -75,11 +75,10 @@ export interface EmbeddingsConfig {
 
 /**
  * Auto-derived topic signature, synthesized when the contract is loaded from entity
- * semantic_triggers, entity labels, and every locale's entity aliases
- * (`entities.<name>.aliases` in the i18n sidecars). Invalidated with the rest of the tenant cache.
+ * entity labels and every locale's entity aliases (`entities.<name>.aliases` in the i18n
+ * sidecars), the one matching vocabulary. Invalidated with the rest of the tenant cache.
  */
 export interface TopicSignature {
-    readonly keywords: readonly string[];
     readonly alias_terms: readonly string[];
     readonly entity_labels: readonly string[];
     readonly computed_at: string;

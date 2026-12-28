@@ -112,6 +112,20 @@ export function msOfDayToTimeString(ms: unknown): string | null {
 }
 
 /**
+ * Render a UTC-millisecond epoch as the calendar day a `date` reads as: `YYYY-MM-DD`. The text of a
+ * `date` value, as {@link msOfDayToTimeString} is the text of a `time`; both are what a person reads
+ * and what a file states, never the engine's number. `null` for a non-finite input or a year outside
+ * 0000-9999 (fail-safe null, never a bad string).
+ */
+export function epochToDateString(ms: unknown): string | null {
+    if (typeof ms !== 'number' || !Number.isFinite(ms)) return null;
+    const day = new Date(ms);
+    const year = day.getUTCFullYear();
+    if (Number.isNaN(year) || year < 0 || year > 9999) return null;
+    return day.toISOString().slice(0, 10);
+}
+
+/**
  * Parse the WALL-CLOCK components of a stored/literal/`now()`-derived `datetime` string.
  * Reads the calendar + time-of-day parts via the shared {@link STRICT_DATETIME_RE}
  * — the SAME parser used for stored datetimes, literals, and the `instantToWallClock` result
