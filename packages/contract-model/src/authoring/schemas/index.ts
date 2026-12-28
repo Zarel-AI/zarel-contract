@@ -4,7 +4,7 @@
  * @zarel-ai/contract-model/authoring/schemas
  *
  * Type-shape surface for authoring entities, fields, policies, roles, actions,
- * flows, traces, bundles, dry-runs, and trust-keys. Consumers that
+ * and flows. Consumers that
  * only need the *shape* of an authoring construct (not its Zod validator, not
  * its YAML serializer, not the broad TenantContract aggregate) import from
  * here.
@@ -16,10 +16,9 @@
  *
  *   The underlying `domain/types/*.ts` files colocate Zod schemas alongside
  *   the type aliases they describe (e.g., `tool-catalog.ts` exports both
- *   `EntityToolDefinition` interface and `mapFieldToToolDefinition` function;
- *   `trace.ts` exports both `Trace` type and `TraceQueryFilterSchema` Zod const). Because this barrel uses `export * from '../../domain/types/index.js'`,
+ *   `EntityToolDefinition` interface and `mapFieldToToolDefinition` function). Because this barrel uses `export * from '../../domain/types/index.js'`,
  *   those runtime values (`mapFieldToToolDefinition`, `contractEntityToEntityWithDetails`,
- *   `QueryFilterSchema`, `TraceQueryFilterSchema`,
+ *   `QueryFilterSchema`,
  *   `CONSTRAINT_TYPES`, all Zod schemas in domain/types, etc.) ARE transitively
  *   reachable from `/schemas`.
  *
@@ -27,23 +26,19 @@
  *   bifurcating every `domain/types/*.ts` file, ballooning the diff and
  *   churning unrelated modules. The sub-surface boundary is enforced by the
  *   *import path* the consumer chooses (and the dep-cruiser rule that polices
- *   it), NOT by the per-symbol disjointness of `/schemas` vs `/validators`
- *   vs `/conversions` vs `/registries`.
+ *   it), NOT by the per-symbol disjointness of `/schemas` vs `/validators`.
  *
  *   What `/schemas` does NOT re-export (and cannot, by source-tree boundary):
  *
  *     - `ContractParser`, `validateContract`, the SlugSchema kit, the
  *       intent-foundation Zod kit — those live in `parser/`, surfaced via `/validators`.
- *     - `EntitySerializer`, serializer-diff/extractors/roles/yaml-import — those live in
- *       `serializer*.ts`, surfaced via `/conversions`.
  *
- *   A compile-time fitness test (`tests/authoring/sub-surface-isolation.test.ts`)
- *   asserts these directional boundaries with `@ts-expect-error`.
+ *   A compile-time test (`tests/authoring-sub-surfaces.test.ts`)
+ *   asserts this boundary with `@ts-expect-error`.
  */
 
-// Domain authoring types — re-exports all 19 domain type files.
+// Domain authoring types — re-exports every domain type file.
 export * from '../../domain/types/index.js';
-export { resolveFlowSchemas, declarationOfField } from '../../domain/flow-schema.js';
 
 // Who produced a declaration, and the one rule each producer follows (QI-001): the only reader of a producer.
 export * from '../../domain/provenance/producer-rule.js';
@@ -55,13 +50,6 @@ export * from '../../domain/provenance/producer-rule.js';
 // declarations as data would have to reach for the BROAD `/authoring` barrel and pull the
 // whole TenantContract aggregate to name one type.
 export type { ChannelDeclaration } from '../../schemas/channels.js';
-
-// Compilation context family — type aliases for the authoring compiler.
-export type { ConversationScope, PolicyDefinition, RoleDefinition, StateMachineTransition, EntityDefinition, ContractEntityRules, ConversationTurn, TurnOrigin, PendingPrerequisiteContext, PendingConfirmationContext, CompilationContext, CompilationResult, ManagementOpDescriptor } from '../../domain/type-modules/compilation.js';
-
-// Serializer-canonical type aliases. The `EntitySerializer` class lives in
-// `/conversions`; consumers needing only the type shape import from here.
-export type { AgentSurfaceConfig, FlowSections } from '../../serializer.js';
 
 // SystemContract is a Zod-inferred aggregate type. The runtime SystemContractSchema
 // lives in /validators; the type alias is surfaced here so type-only consumers
@@ -94,11 +82,12 @@ export type { PseudoRoleName } from '../../parser/reserved-roles.js';
  * `mcp-server`, `tenant-context`, `cognitive-engine` and `flow-engine` all read it from here
  * rather than each keeping a copy; measured 2026-09-05, there were five and they disagreed.
  */
-export { ENTITY_ACTIONS, ENTITY_ACTIONS_NAMING_A_TARGET, TARGET_NOT_NAMED_RULE, TARGET_NOT_NAMED_WORDS, type EntityAction } from '../../schemas/intent.js';
+export { ACTION_VERBS, ENTITY_ACTIONS, ENTITY_ACTIONS_NAMING_A_TARGET, TARGET_NOT_NAMED_RULE, TARGET_NOT_NAMED_WORDS, type ActionVerb, type EntityAction } from '../../schemas/intent.js';
 export {
     RECORD_VERB_TOOL_PREFIX,
     MANAGEMENT_TOOL_NAMES,
     WORKFLOW_TOOL_NAMES,
+    asActionVerb,
     asRecordVerb,
     composedToolNames,
     recordToolName,

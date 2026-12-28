@@ -3,8 +3,10 @@
 import { z } from 'zod';
 import { ownValue } from '@zarel-ai/core';
 import {
-    AUTHORIZATION_FAMILIES,
     ALL_AUTHORIZATION_ACTIONS,
+    actionsOfPath,
+    FLOW_ANSWER_ACTION,
+    RECORD_ERASE_ACTION,
     CONTRACT_SECTION_NAMES,
     OPERATIONAL_ON_PATH_PATTERNS,
     qualifiersFor,
@@ -13,16 +15,16 @@ import {
     RECORD_OWNER_ASSIGNMENT_ACTION,
     RECORD_SYNC_ACTION,
     RECORD_AVAILABILITY_ACTION,
-    SYSTEM_ROOT,
     classifyOnPath,
+    renamedSectionGuidance,
     type OnPathKind,
     type AuthorizationQualifierName,
 } from '../domain/types/authorization.js';
 import { recordConditionIssue } from '../domain/types/authorization-conditions.js';
+import { RUNTIME_RESOURCES, retiredSystemActionGuidance, runtimeVerbOf } from '../domain/types/runtime-resources.js';
 import { CANONICAL_LOCALE, SUPPORTED_LOCALES } from './locale.js';
 import { TransitionEndpointsSchema } from './transition-ref-schema.js';
 import { selectorOf } from './selector-schema.js';
-import { supportedConditionsSchema } from './conditions-schema.js';
 import { PolicyRoleSchema, isPseudoRole } from './reserved-roles.js';
 
 // Role-centric, path-addressed
@@ -83,13 +85,13 @@ const QualifiersSchema = z.object({
     scope: z.array(z.enum(['contract', 'runtime'])).min(1, 'a `scope` must name at least one plane').optional(),
     // A records grant's `when` is the name of a boolean field of the record.
     when: z.string().optional(),
-    // A `system` grant's condition block (the closed conditions vocabulary): a key of its own, because `when` has one type.
-    conditions: z.record(z.string(), z.unknown()).optional(),
     // `labels` only (admitted by the on-path, `qualifiersOfPath`): the locales a label write is confined to.
     locales: selectorOf(z.enum(LOCALE_TAGS), { emptyMessage: 'a `locales` must name at least one locale', none: false }).optional(),
     // `approve` on `records/<entity>` only: the transitions whose approval the grant decides, grouped by field; and (below) the checks.
     transitions: selectorOf(ApprovedFieldSchema, { emptyMessage: 'a `transitions` must name at least one field', none: true }).optional(),
     checks: selectorOf(z.string().min(1), { emptyMessage: 'a `checks` must name at least one check', none: true }).optional(),
+    // `update` on a credential kind whose services name a provider: the providers a credential may be written for.
+    providers: selectorOf(z.string().min(1), { emptyMessage: 'a `providers` must name at least one provider', none: false }).optional(),
 }).strict();
 
 /** The closed action vocabulary, from the single family table. */
@@ -106,10 +108,21 @@ const ActionNameSchema = z.enum(ALL_AUTHORIZATION_ACTIONS as readonly [string, .
  * The exactly-one-key rule is enforced in `refineStatement`.
  */
 const StatementSchema = z.partialRecord(ActionNameSchema, QualifiersSchema, {
-    // An action is always a map: the bare word (and a bare `- action:` with no value) is refused naming its successor.
-    error: (issue) => (issue.code === 'invalid_type'
-        ? `a grant statement is a map from its action to the qualifiers the action takes, \`all\` for the whole set: \`- ${typeof issue.input === 'string' ? issue.input : '<action>'}: { fields: { kind: all } }\` for an action that takes \`fields\`, \`: {}\` for one that takes none`
-        : undefined),
+    error: (issue) => {
+        // An action is always a map: the bare word (and a bare `- action:` with no value) is refused naming its successor.
+        if (issue.code === 'invalid_type') {
+            return `a grant statement is a map from its action to the qualifiers the action takes, \`all\` for the whole set: \`- ${typeof issue.input === 'string' ? issue.input : '<action>'}: { fields: { kind: all } }\` for an action that takes \`fields\`, \`: {}\` for one that takes none`;
+        }
+        // An action the `system` root held until ADR-0157 is told where it went, or that nothing enforced it. It is
+        // answered HERE because the closed key space refuses the name before any refinement of the statement reads it.
+        // zod reports a name outside an enum-keyed record as `unrecognized_keys`, which its type for this map leaves out.
+        const refused: { readonly code: string; readonly keys?: ReadonlyArray<string> } = issue;
+        if (refused.code === 'unrecognized_keys') {
+            const retired = (refused.keys ?? []).map(retiredSystemActionGuidance).filter((guidance) => guidance !== undefined);
+            if (retired.length > 0) return retired.join(' ');
+        }
+        return undefined;
+    },
 });
 
 /**
@@ -124,7 +137,8 @@ const OPERATIONAL_ON_PATH_ARMS = OPERATIONAL_ON_PATH_PATTERNS.map((pattern) => z
 
 const OnPathSchema = z.union([
     z.enum(CONTRACT_SECTION_NAMES),
-    z.literal(SYSTEM_ROOT),
+    // The runtime resources, from their one declaration (ADR-0157): a literal each, as a section is.
+    z.enum(RUNTIME_RESOURCES.map((resource) => resource.path) as [string, ...string[]]),
     // DERIVED from the prefix table, never enumerated here. Three prefixes were listed by
     // hand and a fourth (`channels/`) reached the canonical source
     // without reaching this union — so a valid grant parsed in TypeScript and was REJECTED
@@ -132,7 +146,12 @@ const OnPathSchema = z.union([
     // artifact third-party tooling reads. The closed-vocabulary gate does not see it: that
     // gate pins the config-section vocabulary, not the operational prefixes.
     ...(OPERATIONAL_ON_PATH_ARMS as [z.ZodString, ...z.ZodString[]]),
-]);
+], {
+    // A path a section had that no arm takes (`api_keys`) is told the section's path here, where it is refused:
+    // the grant's own refinement never runs on an `on` the union refused. One that an arm does take
+    // (`channels/credentials`, a channel's item path) is told there.
+    error: (issue) => (typeof issue.input === 'string' ? renamedSectionGuidance(issue.input) : undefined),
+});
 
 const GrantSchema = z.object({
     on: OnPathSchema,
@@ -146,22 +165,6 @@ const RoleAuthorizationSchema = z.object({
     role: ContractAuthorizationRoleSchema,
     grants: z.array(GrantSchema).min(1, 'a role entry must carry at least one grant'),
 }).strict();
-
-// ── Canonical per-family action / qualifier / condition-shape tables ─────────
-// Derived from AUTHORIZATION_FAMILIES — the single source. These were previously
-// redeclared here, a second copy of a closed vocabulary that could drift from
-// the domain declaration without anything noticing.
-
-function byKind<T>(pick: (family: (typeof AUTHORIZATION_FAMILIES)[OnPathKind]) => T): Record<OnPathKind, T> {
-    const out = {} as Record<OnPathKind, T>;
-    for (const kind of Object.keys(AUTHORIZATION_FAMILIES) as OnPathKind[]) {
-        out[kind] = pick(AUTHORIZATION_FAMILIES[kind]);
-    }
-    return out;
-}
-
-const ACTIONS_BY_KIND = byKind<ReadonlySet<string>>((f) => new Set(f.actions));
-const CONDITION_SHAPE_BY_KIND = byKind((f) => f.conditionShape);
 
 type Statement = z.infer<typeof StatementSchema>;
 
@@ -179,8 +182,12 @@ function refineStatement(
     }
     const qualifiers = ownValue(statement, action) as Record<string, unknown> | undefined;
 
-    if (!ACTIONS_BY_KIND[kind].has(action)) {
-        ctx.addIssue({ code: 'custom', path, message: `"${action}" is not a valid action for a ${kind} on-path` });
+    const admitted = actionsOfPath(kind, onPath);
+    if (!admitted.includes(action)) {
+        // A runtime resource admits its own verbs, so the refusal names them: `read` is a verb of the family and not of every path.
+        ctx.addIssue({ code: 'custom', path, message: kind === 'runtime'
+            ? `"${action}" is not a verb of "${onPath}", which admits ${admitted.map((verb) => `"${verb}"`).join(', ')}`
+            : `"${action}" is not a valid action for a ${kind} on-path` });
         return;
     }
 
@@ -231,18 +238,7 @@ function refineStatement(
             const issue = recordConditionIssue(qualifiers.when);
             if (issue !== undefined) ctx.addIssue({ code: 'custom', path: [...path, 'when'], message: issue });
         } else {
-            ctx.addIssue({ code: 'custom', path: [...path, 'when'], message: `\`when\` names a boolean field of a record: a ${kind} on-path writes its conditions as \`conditions\`` });
-        }
-    }
-    if (qualifiers.conditions !== undefined) {
-        const shape = CONDITION_SHAPE_BY_KIND[kind];
-        if (shape) {
-            const res = supportedConditionsSchema(shape).safeParse(qualifiers.conditions);
-            if (!res.success) {
-                for (const issue of res.error.issues) {
-                    ctx.addIssue({ code: 'custom', path: [...path, 'conditions', ...issue.path], message: issue.message });
-                }
-            }
+            ctx.addIssue({ code: 'custom', path: [...path, 'when'], message: `\`when\` names a boolean field of a record: a ${kind} on-path takes none` });
         }
     }
 }
@@ -254,24 +250,21 @@ function refineStatement(
  * by someone else, the authority to import a tenant snapshot — whose `clean` mode deletes every
  * record of the tenant first — the authority to issue a credential code, which sets another
  * person's password, and the authority to answer a flow callback, which resumes a run someone else
- * started on the payload it sends.
+ * started on the payload it sends. A runtime resource's are stated in its declaration, beside its verbs.
  *
  * And one refusal of `owner` alone: an external tool call names no row, so "your own rows" grants
  * nothing there, and a grant that grants nothing must not be stored as if it did. `public` holds an
  * `mcp` grant like any other role (`authorization.md` §6).
  */
-export function pseudoRoleRefusal(kind: OnPathKind, action: string | undefined, role: string): string | undefined {
+export function pseudoRoleRefusal(kind: OnPathKind, action: string | undefined, role: string, onPath: string): string | undefined {
     if (kind === 'mcp' && role === 'owner') return 'calls a tool and names no row';
-    if ((kind === 'records' && action === RECORD_OWNER_ASSIGNMENT_ACTION)
-        || (kind === 'system' && action === 'assign_record_owner')) {
-        return 'names another record owner';
-    }
+    // A runtime resource states its own refusals, beside its verbs (ADR-0157).
+    if (kind === 'runtime') return action === undefined ? undefined : runtimeVerbOf(onPath, action)?.refusedToPseudoRoles;
+    if (kind === 'records' && action === RECORD_ERASE_ACTION) return 'destroys a data subject\'s key, which nothing undoes';
+    if (kind === 'flows' && action === FLOW_ANSWER_ACTION) return 'resumes a run someone else started';
+    if (kind === 'records' && action === RECORD_OWNER_ASSIGNMENT_ACTION) return 'names another record owner';
     if (kind === 'records' && action === RECORD_AVAILABILITY_ACTION && role === 'owner') return 'reads no row of its own: a free time is no one\'s, so \'owner\' scopes nothing here (grant it to a role, or to \'public\')';
     if (kind === 'records' && action === RECORD_SYNC_ACTION) return 'writes the mirror of an external system, and only an integration does';
-    if (kind === 'system' && action === 'import_tenant_data') return 'empties or restores the whole tenant';
-    if (kind === 'system' && action === 'issue_credential_codes') return 'sets another person\'s password';
-    if (kind === 'system' && action === 'erase_subject') return 'destroys a data subject\'s key, which nothing undoes';
-    if (kind === 'system' && action === 'answer_flow_callbacks') return 'resumes a run someone else started';
     return undefined;
 }
 
@@ -374,6 +367,14 @@ export const AuthorizationSchema = z
                 }
                 seenOnPaths.add(grant.on);
 
+                // A path a section had until ADR-0157 is told the section's path, whatever it grants: it parses
+                // as a channel's item path, and no channel can be declared under it.
+                const renamed = renamedSectionGuidance(grant.on);
+                if (renamed !== undefined) {
+                    ctx.addIssue({ code: 'custom', path: [...grantPath, 'on'], message: renamed });
+                    return;
+                }
+
                 const kind = classifyOnPath(grant.on);
                 if (kind === null) {
                     ctx.addIssue({
@@ -412,7 +413,7 @@ export const AuthorizationSchema = z
                 if (isPseudoRole(entry.role)) {
                     grant.actions.forEach((statement, statementIndex) => {
                         const action = Object.keys(statement)[0];
-                        const refusal = pseudoRoleRefusal(kind, action, entry.role);
+                        const refusal = pseudoRoleRefusal(kind, action, entry.role, grant.on);
                         if (refusal !== undefined) {
                             ctx.addIssue({
                                 code: 'custom',

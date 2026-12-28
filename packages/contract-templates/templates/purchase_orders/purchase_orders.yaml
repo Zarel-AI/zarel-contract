@@ -1,0 +1,541 @@
+spec_version: "1.0"
+metadata:
+  domain: procurement
+timezone: UTC
+
+roles:
+  - name: user
+    auto_assign: true
+  - name: manager
+  - name: finance
+  - name: purchasing
+  - name: warehouse
+
+entities:
+  - name: users
+    fields:
+      - name: name
+        type: string
+        required: true
+        constraints: { unique: true, min_length: 3 }
+      - { name: full_name, type: string }
+      - name: email
+        type: string
+        # The sign-in identifier: a person is found by the keyed digest of this value, so it is not sealed.
+        personal: false
+        constraints: { unique: true, format: email }
+
+  - name: purchase_policy
+    records: { single: true }
+    fields:
+      - name: approval_limit
+        type: number
+        required: true
+        default: 1000
+        constraints: { minimum: 0 }
+
+  - name: suppliers
+    display_field: name
+    fields:
+      - name: name
+        type: string
+        required: true
+        constraints: { min_length: 2, max_length: 200, unique: true }
+      - name: contact_person
+        type: string
+        required: true
+        personal: false
+      - name: email
+        type: string
+        required: true
+        personal: false
+        constraints: { format: email }
+      - name: status
+        type: enum
+        options: [active, retired]
+        default: active
+        transitions:
+          - name: active->retired
+
+  - name: purchase_requests
+    display_field: item
+    default_sort: [{ field: created_at, dir: desc }]
+    fields:
+      - name: item
+        type: string
+        required: true
+        constraints: { min_length: 2, max_length: 200 }
+      - name: quantity
+        type: number
+        required: true
+        constraints: { exclusive_minimum: 0, multiple_of: 1 }
+      - name: estimated_amount
+        type: number
+        required: true
+        constraints: { exclusive_minimum: 0 }
+      - name: reason
+        type: string
+        required: true
+        constraints: { min_length: 3, max_length: 1000 }
+      - name: requester_name
+        type: string
+        binding: { kind: bind, from: actor.user_name }
+      - name: supplier
+        type: reference
+        references: suppliers
+        display_field: name
+      - name: received_quantity
+        type: number
+        compute:
+          expression: "deliveries@request.sum(quantity)"
+          strategy: read
+      # Why a request was rejected or cancelled, or an order closed short: the person who does it writes it in the same update.
+      - name: decision_reason
+        type: string
+        constraints: { min_length: 3, max_length: 1000 }
+      - name: status
+        type: enum
+        options: [pending_manager, pending_finance, approved, rejected, ordered, closed, closed_short, cancelled]
+        default: pending_manager
+        transitions:
+          - name: pending_manager->pending_finance
+          - name: pending_manager->approved
+          - name: pending_manager->rejected
+          - name: pending_finance->approved
+          - name: pending_finance->rejected
+          - name: approved->ordered
+          - name: ordered->closed
+          - name: ordered->closed_short
+          - name: pending_manager->cancelled
+          - name: pending_finance->cancelled
+          - name: approved->cancelled
+          - name: ordered->cancelled
+    checks:
+      # nobody approves their own request
+      - name: no_self_approval_manager
+        on:
+          - { kind: transition, transition: "status.pending_manager->pending_finance" }
+          - { kind: transition, transition: "status.pending_manager->approved" }
+        expression: "requester_name == actor.user_name"
+        message: no_self_approval_manager
+      - name: no_self_approval_finance
+        on: [{ kind: transition, transition: "status.pending_finance->approved" }]
+        expression: "requester_name == actor.user_name"
+        message: no_self_approval_finance
+      # approval level follows the amount; a missing limit means finance is needed
+      - name: manager_alone_only_under_limit
+        on: [{ kind: transition, transition: "status.pending_manager->approved" }]
+        expression: "purchase_policy.approval_limit == null or estimated_amount > purchase_policy.approval_limit"
+        message: manager_alone_only_under_limit
+      - name: finance_only_over_limit
+        on: [{ kind: transition, transition: "status.pending_manager->pending_finance" }]
+        expression: "purchase_policy.approval_limit != null and estimated_amount <= purchase_policy.approval_limit"
+        message: finance_only_over_limit
+      # ordering
+      - name: order_needs_registered_supplier
+        on: [{ kind: transition, transition: "status.approved->ordered" }]
+        expression: "supplier == null or supplier.status != 'active'"
+        message: order_needs_registered_supplier
+      - name: supplier_fixed_once_ordered
+        on: [{ kind: verb, verb: update }]
+        expression: "persisted.status != 'approved' and persisted.status != 'pending_manager' and persisted.status != 'pending_finance' and supplier != persisted.supplier"
+        message: supplier_fixed_once_ordered
+      # closing
+      - name: close_only_when_complete
+        on: [{ kind: transition, transition: "status.ordered->closed" }]
+        expression: "received_quantity == null or received_quantity < quantity"
+        message: close_only_when_complete
+      - name: close_short_needs_some_delivery
+        on: [{ kind: transition, transition: "status.ordered->closed_short" }]
+        expression: "received_quantity == null or received_quantity <= 0 or received_quantity >= quantity"
+        message: close_short_needs_some_delivery
+      - name: cancel_ordered_only_if_nothing_arrived
+        on: [{ kind: transition, transition: "status.ordered->cancelled" }]
+        expression: "received_quantity != null and received_quantity > 0"
+        message: cancel_ordered_only_if_nothing_arrived
+      - name: a_reason_is_stated
+        on:
+          - { kind: transition, transition: "status.pending_manager->rejected" }
+          - { kind: transition, transition: "status.pending_finance->rejected" }
+          - { kind: transition, transition: "status.pending_manager->cancelled" }
+          - { kind: transition, transition: "status.pending_finance->cancelled" }
+          - { kind: transition, transition: "status.approved->cancelled" }
+          - { kind: transition, transition: "status.ordered->cancelled" }
+          - { kind: transition, transition: "status.ordered->closed_short" }
+        expression: "decision_reason == null"
+        message: a_reason_is_stated
+
+  - name: deliveries
+    fields:
+      - name: request
+        type: reference
+        references: purchase_requests
+        display_field: item
+        required: true
+        binding: { kind: immutable }
+      - name: quantity
+        type: number
+        required: true
+        constraints: { exclusive_minimum: 0, multiple_of: 1 }
+      - name: note
+        type: string
+        constraints: { max_length: 500 }
+    checks:
+      - name: only_for_open_orders
+        on: [{ kind: verb, verb: create }]
+        expression: "request.status != 'ordered'"
+        message: only_for_open_orders
+      - name: not_more_than_ordered
+        on: [{ kind: verb, verb: create }]
+        expression: "(request.received_quantity == null and quantity > request.quantity) or (request.received_quantity != null and request.received_quantity + quantity > request.quantity)"
+        message: not_more_than_ordered
+
+authorization:
+  - role: user
+    grants:
+      - on: records/purchase_requests
+        actions:
+          - create:
+              fields:
+                kind: only
+                only:
+                  - field: item
+                  - field: quantity
+                  - field: estimated_amount
+                  - field: reason
+      - on: llm/services/backup
+        actions:
+          - use: {}
+      - on: llm/services/primary
+        actions:
+          - use: {}
+  - role: manager
+    grants:
+      - on: records/deliveries
+        actions:
+          - read:
+              fields:
+                kind: all
+          - list:
+              fields:
+                kind: all
+      - on: records/purchase_policy
+        actions:
+          - read:
+              fields:
+                kind: all
+          - list:
+              fields:
+                kind: all
+      - on: records/purchase_requests
+        actions:
+          - read:
+              fields:
+                kind: all
+          - update:
+              fields:
+                kind: only
+                only:
+                  - field: decision_reason
+                  - field: status
+                    transitions:
+                      kind: only
+                      only:
+                        - transition: pending_manager->pending_finance
+                        - transition: pending_manager->approved
+                        - transition: pending_manager->rejected
+          - list:
+              fields:
+                kind: all
+  - role: finance
+    grants:
+      - on: records/deliveries
+        actions:
+          - read:
+              fields:
+                kind: all
+          - list:
+              fields:
+                kind: all
+      - on: records/purchase_policy
+        actions:
+          - create:
+              fields:
+                kind: all
+          - read:
+              fields:
+                kind: all
+          - update:
+              fields:
+                kind: all
+          - list:
+              fields:
+                kind: all
+      - on: records/purchase_requests
+        actions:
+          - read:
+              fields:
+                kind: all
+          - update:
+              fields:
+                kind: only
+                only:
+                  - field: decision_reason
+                  - field: status
+                    transitions:
+                      kind: only
+                      only:
+                        - transition: pending_finance->approved
+                        - transition: pending_finance->rejected
+          - list:
+              fields:
+                kind: all
+  - role: purchasing
+    grants:
+      - on: records/deliveries
+        actions:
+          - read:
+              fields:
+                kind: all
+          - list:
+              fields:
+                kind: all
+      - on: records/purchase_requests
+        actions:
+          - read:
+              fields:
+                kind: all
+          - update:
+              fields:
+                kind: only
+                only:
+                  - field: supplier
+                  - field: decision_reason
+                  - field: status
+                    transitions:
+                      kind: only
+                      only:
+                        - transition: approved->ordered
+                        - transition: ordered->closed_short
+                        - transition: ordered->cancelled
+          - list:
+              fields:
+                kind: all
+      - on: records/suppliers
+        actions:
+          - create:
+              fields:
+                kind: only
+                only:
+                  - field: name
+                  - field: contact_person
+                  - field: email
+          - read:
+              fields:
+                kind: all
+          - update:
+              fields:
+                kind: only
+                only:
+                  - field: name
+                  - field: contact_person
+                  - field: email
+                  - field: status
+                    transitions:
+                      kind: only
+                      only:
+                        - transition: active->retired
+          - list:
+              fields:
+                kind: all
+  - role: warehouse
+    grants:
+      - on: records/deliveries
+        actions:
+          - create:
+              fields:
+                kind: all
+          - read:
+              fields:
+                kind: all
+          - list:
+              fields:
+                kind: all
+      - on: records/purchase_requests
+        actions:
+          - read:
+              fields:
+                kind: all
+          - update:
+              fields:
+                kind: only
+                only:
+                  - field: status
+                    transitions:
+                      kind: only
+                      only:
+                        - transition: ordered->closed
+          - list:
+              fields:
+                kind: all
+  - role: admin
+    grants:
+      - on: records/deliveries
+        actions:
+          - create:
+              fields:
+                kind: all
+          - read:
+              fields:
+                kind: all
+          - list:
+              fields:
+                kind: all
+      - on: records/purchase_policy
+        actions:
+          - create:
+              fields:
+                kind: all
+          - read:
+              fields:
+                kind: all
+          - list:
+              fields:
+                kind: all
+      - on: records/purchase_requests
+        actions:
+          - create:
+              fields:
+                kind: all
+          - read:
+              fields:
+                kind: all
+          - list:
+              fields:
+                kind: all
+      - on: records/suppliers
+        actions:
+          - create:
+              fields:
+                kind: all
+          - read:
+              fields:
+                kind: all
+          - list:
+              fields:
+                kind: all
+      - on: records/users
+        actions:
+          - create:
+              fields:
+                kind: all
+          - read:
+              fields:
+                kind: all
+          - update:
+              fields:
+                kind: all
+          - list:
+              fields:
+                kind: all
+      - on: llm/services/backup
+        actions:
+          - use:
+              scope:
+                - contract
+                - runtime
+      - on: llm/services/primary
+        actions:
+          - use:
+              scope:
+                - contract
+                - runtime
+  - role: owner
+    grants:
+      - on: records/purchase_requests
+        actions:
+          - read:
+              fields:
+                kind: only
+                only:
+                  - field: item
+                  - field: quantity
+                  - field: estimated_amount
+                  - field: reason
+                  - field: requester_name
+                  - field: supplier
+                  - field: received_quantity
+                  - field: decision_reason
+                  - field: status
+          - update:
+              fields:
+                kind: only
+                only:
+                  - field: decision_reason
+                  - field: status
+                    transitions:
+                      kind: only
+                      only:
+                        - transition: pending_manager->cancelled
+                        - transition: pending_finance->cancelled
+                        - transition: approved->cancelled
+          - list:
+              fields:
+                kind: only
+                only:
+                  - field: item
+                  - field: quantity
+                  - field: estimated_amount
+                  - field: reason
+                  - field: requester_name
+                  - field: supplier
+                  - field: received_quantity
+                  - field: decision_reason
+                  - field: status
+events:
+  rules:
+    - name: order.placed
+      on: state.transitioned
+      entity: purchase_requests
+      field: status
+      from: approved
+      to: ordered
+      do:
+        # The order is announced as an event; sending it to the supplier is outside this system and simulated.
+        - type: webhook
+          emit: order.placed
+          payload: { include: [id, item, quantity, supplier] }
+
+llm:
+  services:
+    - name: primary
+      provider: anthropic
+      model: claude-sonnet-5-5
+      priority: 10
+    - name: backup
+      provider: gemini
+      model: gemini-3.5-flash-lite
+      priority: 20
+embeddings:
+  services:
+    - name: primary
+      provider: gemini
+      model: gemini-embedding-001
+treatment:
+  topic_scope:
+    strategy: embedding_similarity
+    embedding_service: primary
+    description: Help staff ask for purchases and follow them, and help managers, finance, purchasing and the warehouse work the requests.
+    off_topic_instruction: Politely decline anything that is not about purchases and point back to what you can do.
+  persona: |
+    You are the purchasing assistant of a small company.
+    You help staff request purchases and follow them, and you help managers, finance, purchasing and the warehouse work them.
+  instructions:
+    - Refer to every request by its number and state its exact status and what happens next.
+    - Staff see only their own requests; never reveal other people's requests.
+    - Payments and invoices to suppliers are handled by accounting outside this system; say so if asked.
+    - A rejection or cancellation always needs a reason; ask for it before acting.
+    - The order is sent to the supplier by email outside this system, and that sending is simulated here; never claim an email was delivered.
+    - Never approve, reject or order on behalf of a person who did not ask for it in this conversation.
+    - Include 2-4 short next-step suggestions the person could say next.
+    - If the action failed, say what went wrong; if the error is temporary, tell the person to try again later.

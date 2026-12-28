@@ -1,0 +1,79 @@
+{
+  "metadata": {
+    "format_version": "1.0",
+    "tenant": "appointments",
+    "description": "A studio with five professionals and their hours (Monday to Saturday, 9:00 to 18:00), four customers and the reception. It stands on the services and the policy of the setup, and holds no appointments: a later state is reached by a person's transition, and the first booking of a job that also writes the hours is refused (see the README)."
+  },
+
+  "users": [
+    { "user_name": "rosa-reception", "roles": ["reception"] },
+    { "user_name": "ana-customer", "roles": ["customer"] },
+    { "user_name": "bruno-customer", "roles": ["customer"] },
+    { "user_name": "carla-customer", "roles": ["customer"] },
+    { "user_name": "dora-customer", "roles": ["customer"] },
+    { "user_name": "lucia-professional", "roles": ["professional"] },
+    { "user_name": "marcos-professional", "roles": ["professional"] }
+  ],
+
+  "records": {
+    "professionals": [
+      { "id": 1, "owner_name": "rosa-reception", "data": {"name": "Lucía", "active": true, "user": 7} },
+      { "id": 2, "owner_name": "rosa-reception", "data": {"name": "Marcos", "active": true, "user": 8} },
+      { "id": 3, "owner_name": "rosa-reception", "data": {"name": "Elena", "active": true} },
+      { "id": 4, "owner_name": "rosa-reception", "data": {"name": "Pablo", "active": true} },
+      { "id": 5, "owner_name": "rosa-reception", "data": {"name": "Irene", "active": true} }
+    ],
+    "opening_hours": [
+      { "id": 1, "owner_name": "rosa-reception", "data": {"professional": 1, "weekday": 1, "opens_at": "09:00:00", "closes_at": "18:00:00"} },
+      { "id": 2, "owner_name": "rosa-reception", "data": {"professional": 1, "weekday": 2, "opens_at": "09:00:00", "closes_at": "18:00:00"} },
+      { "id": 3, "owner_name": "rosa-reception", "data": {"professional": 1, "weekday": 3, "opens_at": "09:00:00", "closes_at": "18:00:00"} },
+      { "id": 4, "owner_name": "rosa-reception", "data": {"professional": 1, "weekday": 4, "opens_at": "09:00:00", "closes_at": "18:00:00"} },
+      { "id": 5, "owner_name": "rosa-reception", "data": {"professional": 1, "weekday": 5, "opens_at": "09:00:00", "closes_at": "18:00:00"} },
+      { "id": 6, "owner_name": "rosa-reception", "data": {"professional": 1, "weekday": 6, "opens_at": "09:00:00", "closes_at": "18:00:00"} },
+      { "id": 7, "owner_name": "rosa-reception", "data": {"professional": 2, "weekday": 1, "opens_at": "09:00:00", "closes_at": "18:00:00"} },
+      { "id": 8, "owner_name": "rosa-reception", "data": {"professional": 2, "weekday": 2, "opens_at": "09:00:00", "closes_at": "18:00:00"} },
+      { "id": 9, "owner_name": "rosa-reception", "data": {"professional": 2, "weekday": 3, "opens_at": "09:00:00", "closes_at": "18:00:00"} },
+      { "id": 10, "owner_name": "rosa-reception", "data": {"professional": 2, "weekday": 4, "opens_at": "09:00:00", "closes_at": "18:00:00"} },
+      { "id": 11, "owner_name": "rosa-reception", "data": {"professional": 2, "weekday": 5, "opens_at": "09:00:00", "closes_at": "18:00:00"} },
+      { "id": 12, "owner_name": "rosa-reception", "data": {"professional": 2, "weekday": 6, "opens_at": "09:00:00", "closes_at": "18:00:00"} },
+      { "id": 13, "owner_name": "rosa-reception", "data": {"professional": 3, "weekday": 1, "opens_at": "09:00:00", "closes_at": "18:00:00"} },
+      { "id": 14, "owner_name": "rosa-reception", "data": {"professional": 3, "weekday": 2, "opens_at": "09:00:00", "closes_at": "18:00:00"} },
+      { "id": 15, "owner_name": "rosa-reception", "data": {"professional": 3, "weekday": 3, "opens_at": "09:00:00", "closes_at": "18:00:00"} },
+      { "id": 16, "owner_name": "rosa-reception", "data": {"professional": 3, "weekday": 4, "opens_at": "09:00:00", "closes_at": "18:00:00"} },
+      { "id": 17, "owner_name": "rosa-reception", "data": {"professional": 3, "weekday": 5, "opens_at": "09:00:00", "closes_at": "18:00:00"} },
+      { "id": 18, "owner_name": "rosa-reception", "data": {"professional": 3, "weekday": 6, "opens_at": "09:00:00", "closes_at": "18:00:00"} },
+      { "id": 19, "owner_name": "rosa-reception", "data": {"professional": 4, "weekday": 1, "opens_at": "09:00:00", "closes_at": "18:00:00"} },
+      { "id": 20, "owner_name": "rosa-reception", "data": {"professional": 4, "weekday": 2, "opens_at": "09:00:00", "closes_at": "18:00:00"} },
+      { "id": 21, "owner_name": "rosa-reception", "data": {"professional": 4, "weekday": 3, "opens_at": "09:00:00", "closes_at": "18:00:00"} },
+      { "id": 22, "owner_name": "rosa-reception", "data": {"professional": 4, "weekday": 4, "opens_at": "09:00:00", "closes_at": "18:00:00"} },
+      { "id": 23, "owner_name": "rosa-reception", "data": {"professional": 4, "weekday": 5, "opens_at": "09:00:00", "closes_at": "18:00:00"} },
+      { "id": 24, "owner_name": "rosa-reception", "data": {"professional": 4, "weekday": 6, "opens_at": "09:00:00", "closes_at": "18:00:00"} },
+      { "id": 25, "owner_name": "rosa-reception", "data": {"professional": 5, "weekday": 1, "opens_at": "09:00:00", "closes_at": "18:00:00"} },
+      { "id": 26, "owner_name": "rosa-reception", "data": {"professional": 5, "weekday": 2, "opens_at": "09:00:00", "closes_at": "18:00:00"} },
+      { "id": 27, "owner_name": "rosa-reception", "data": {"professional": 5, "weekday": 3, "opens_at": "09:00:00", "closes_at": "18:00:00"} },
+      { "id": 28, "owner_name": "rosa-reception", "data": {"professional": 5, "weekday": 4, "opens_at": "09:00:00", "closes_at": "18:00:00"} },
+      { "id": 29, "owner_name": "rosa-reception", "data": {"professional": 5, "weekday": 5, "opens_at": "09:00:00", "closes_at": "18:00:00"} },
+      { "id": 30, "owner_name": "rosa-reception", "data": {"professional": 5, "weekday": 6, "opens_at": "09:00:00", "closes_at": "18:00:00"} }
+    ],
+    "users": [
+      { "id": 2, "owner_name": "rosa-reception", "data": {"name": "rosa-reception", "full_name": "Rosa Beltrán", "language": "es"} },
+      { "id": 3, "owner_name": "ana-customer", "data": {"name": "ana-customer", "full_name": "Ana Prieto", "phone": "+34600000101", "language": "es"} },
+      { "id": 4, "owner_name": "bruno-customer", "data": {"name": "bruno-customer", "full_name": "Bruno Lara", "phone": "+34600000102", "language": "en"} },
+      { "id": 5, "owner_name": "carla-customer", "data": {"name": "carla-customer", "full_name": "Carla Mena", "phone": "+34600000103", "language": "es"} },
+      { "id": 6, "owner_name": "dora-customer", "data": {"name": "dora-customer", "full_name": "Dora Ibáñez", "phone": "+34600000104", "language": "en"} },
+      { "id": 7, "owner_name": "lucia-professional", "data": {"name": "lucia-professional", "full_name": "Lucía Marín", "language": "es"} },
+      { "id": 8, "owner_name": "marcos-professional", "data": {"name": "marcos-professional", "full_name": "Marcos Vidal", "language": "es"} }
+    ],
+    "service_professionals": [
+      { "id": 1, "owner_name": "rosa-reception", "data": {"service": 1, "professional": 1, "pair": 1000001} },
+      { "id": 2, "owner_name": "rosa-reception", "data": {"service": 1, "professional": 2, "pair": 1000002} },
+      { "id": 3, "owner_name": "rosa-reception", "data": {"service": 2, "professional": 1, "pair": 2000001} },
+      { "id": 4, "owner_name": "rosa-reception", "data": {"service": 2, "professional": 2, "pair": 2000002} },
+      { "id": 5, "owner_name": "rosa-reception", "data": {"service": 3, "professional": 3, "pair": 3000003} },
+      { "id": 6, "owner_name": "rosa-reception", "data": {"service": 3, "professional": 4, "pair": 3000004} },
+      { "id": 7, "owner_name": "rosa-reception", "data": {"service": 4, "professional": 3, "pair": 4000003} },
+      { "id": 8, "owner_name": "rosa-reception", "data": {"service": 4, "professional": 4, "pair": 4000004} },
+      { "id": 9, "owner_name": "rosa-reception", "data": {"service": 5, "professional": 5, "pair": 5000005} }
+    ]
+  }
+}

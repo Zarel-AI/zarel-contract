@@ -1,0 +1,107 @@
+actions:
+  create_incident:
+    description: Registra un nuevo incidente de producción
+    label: Crear Incidente
+  diagnose_incident:
+    description: Analiza logs y métricas para identificar la causa raíz
+    label: Diagnosticar Incidente
+  escalate_incident:
+    description: Escala el incidente a un ingeniero humano
+    label: Escalar Incidente
+  execute_resolution:
+    description: Ejecuta la acción de remediación
+    label: Ejecutar Resolución
+  select_resolution:
+    description: Selecciona la acción de remediación
+    label: Seleccionar Resolución
+  triage_incident:
+    description: Clasifica la severidad e impacto del incidente
+    label: Clasificar Incidente
+entities:
+  incidents:
+    checks:
+      confirm_resolution_execution:
+        description: Esto ejecutará la remediación seleccionada sobre producción. Confirmá que querés continuar.
+        label: Confirmar Ejecución de la Resolución
+      sign_resolution_execution:
+        description: Esto ejecutará la remediación seleccionada sobre producción. Otra persona la firma antes, porque no hay nadie presente que la confirme.
+        label: Firmar Ejecución de la Resolución
+    description: Incidente de producción detectado mediante sistemas de monitoreo
+    fields:
+      confidence:
+        description: Nivel de confianza en el análisis de causa raíz
+        label: Confianza
+      escalation_reason:
+        description: Motivo por el cual este incidente fue escalado a un ingeniero humano
+        label: Motivo de Escalación
+      execution_result:
+        description: Resultado de la remediación ejecutada
+        label: Resultado de Ejecución
+      root_cause:
+        description: Causa subyacente identificada
+        label: Causa Raíz
+      selected_action:
+        description: Acción de remediación elegida para ejecución
+        label: Acción Seleccionada
+      severity:
+        description: Clasificación de severidad del incidente
+        label: Severidad
+        values:
+          critical: Crítica
+          high: Alta
+          low: Baja
+          medium: Media
+      status:
+        description: Fase actual del ciclo de vida del incidente
+        label: Estado
+        values:
+          detected: Detectado
+          diagnosing: En Diagnóstico
+          escalated: Escalado
+          failed: Fallido
+          resolved: Resuelto
+          resolving: En Resolución
+          triaged: Clasificado
+      title:
+        description: Resumen breve del incidente
+        label: Título
+    label: Incidente
+  users:
+    description: Perfil de usuario con identidad e información de contacto para responders de incidentes
+    fields:
+      email:
+        description: Correo principal para notificaciones de incidentes
+        label: Correo Electrónico
+      full_name:
+        description: Nombre completo del responder
+        label: Nombre Completo
+      name:
+        description: Nombre de usuario único para autenticación
+        label: Nombre de Usuario
+      team:
+        description: Equipo o unidad organizacional
+        label: Equipo
+        values:
+          oncall: Guardia
+          platform: Plataforma
+          reliability: Confiabilidad
+    label: Perfil de Usuario
+llm_services:
+  backup:
+    description: Responde cuando el asistente anterior no puede.
+    label: Gemini Flash-Lite
+  primary:
+    description: El asistente que responde primero.
+    label: Claude Sonnet
+metadata:
+  label: Respuesta Autónoma a Incidentes
+roles:
+  oncall:
+    description: Ingeniero responsable del manejo urgente de incidentes
+    label: Ingeniero de Guardia
+  sre:
+    description: Ingeniero humano responsable de la infraestructura y escalaciones
+    label: Ingeniero SRE
+  system:
+    description: Sistema autónomo de runtime que ejecuta los flujos de incidentes
+    label: Sistema

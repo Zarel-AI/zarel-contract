@@ -79,7 +79,7 @@ describe('approvalRequestSubjectOf — the discriminated half of a stored row', 
             kind: 'write', entity_name: 'tickets', verb: 'update', record_id: 7, write_payload: { status: 'closed' },
             write_identity_mac: 'mac',
             guard_deciders: [{ guard: 'confirm_close', deciders: ['supervisor'], element: 'check', entity: 'tickets', reads: [] }], record_digest: 'a'.repeat(64),
-            owner_name: undefined, action_name: undefined, carried_out_at: undefined, not_carried_out_reason: undefined,
+            judged_by_transition: false, owner_name: undefined, action_name: undefined, carried_out_at: undefined, not_carried_out_reason: undefined,
         });
     });
 

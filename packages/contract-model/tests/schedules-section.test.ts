@@ -102,7 +102,7 @@ describe('a rule reacts to a schedule through the typed `schedule:` selector (FR
 
     it('publishes a webhook rule on a declared schedule, with the closed payload', () => {
         const result = parse(SCHEDULES + rule('      event: schedule.fired\n      schedule: nightly\n'
-            + WEBHOOK('schedule, slot, slot_local, timezone, missed')));
+            + WEBHOOK('schedule, slot, slot_local, slot_date, slot_day, timezone, missed')));
         if (!result.ok) throw new Error(result.message);
         expect(result.value.events?.rules?.[0]).toMatchObject({ event: 'schedule.fired', schedule: 'nightly' });
     });
@@ -146,7 +146,7 @@ describe('a rule reacts to a schedule through the typed `schedule:` selector (FR
 
     it('refuses a webhook include outside the payload', () => {
         expect(refusedWith(SCHEDULES + rule('      event: schedule.fired\n      schedule: nightly\n' + WEBHOOK('slot, id'))))
-            .toMatch(/may include only schedule, slot, slot_local, timezone, missed; 'id' is not one of them/);
+            .toMatch(/may include only schedule, slot, slot_local, slot_date, slot_day, timezone, missed; 'id' is not one of them/);
     });
 
     it('refuses a flow started without as_role — a slot has no actor', () => {

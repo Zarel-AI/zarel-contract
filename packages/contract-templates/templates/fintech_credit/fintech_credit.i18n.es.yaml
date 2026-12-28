@@ -1,0 +1,188 @@
+actions:
+  approve_limit_request:
+    description: Aprueba una solicitud de aumento de límite de crédito
+  auto_approve_limit_request:
+    description: Aprueba automáticamente una solicitud dentro de la política, según una decisión determinística
+  auto_reject_limit_request:
+    description: Rechaza una solicitud que la política crediticia refuta, según una decisión determinística
+  create_limit_request:
+    description: Presenta una nueva solicitud de aumento de límite de crédito. No es para consultas de saldo ni para procesar pagos
+  escalate_limit_request:
+    description: Envía una solicitud validada por la política a un oficial de riesgo para que decida
+  read_credit_account:
+    description: Lee la cuenta de crédito contra la que se evalúa una solicitud
+  reject_limit_request:
+    description: Rechaza una solicitud de aumento de límite de crédito
+  review_limit_request:
+    description: Revisa una solicitud de aumento de límite pendiente con contexto crediticio
+  validate_limit_request:
+    description: Marca una solicitud como evaluada por la política crediticia
+capabilities:
+  evaluate_credit_policy:
+    description: Política determinística para cambios de límite de crédito
+  log_credit_flow:
+    description: Registra la traza de ejecución del flujo crediticio
+  validate_credit_request:
+    description: Valida la entrada de la solicitud de límite de crédito
+entities:
+  credit_accounts:
+    aliases:
+      - línea de crédito rotativa
+      - ficha del titular
+      - ficha del deudor
+    description: Cuenta crediticia del cliente con información de límite, score y saldo
+    fields:
+      credit_score:
+        description: Score crediticio del buró (rango típico 300-850)
+        label: Score Crediticio
+      current_limit:
+        description: Límite de crédito aprobado actual en moneda local
+        label: Límite de Crédito Actual
+      holder_name:
+        description: Nombre del titular principal de la cuenta
+        label: Nombre del Titular
+      outstanding_balance:
+        description: Monto actual adeudado en la cuenta
+        label: Saldo Pendiente
+      risk_tier:
+        description: Clasificación de riesgo según historial y comportamiento crediticio
+        label: Nivel de Riesgo
+        values:
+          high: Alto
+          low: Bajo
+          medium: Medio
+    label: Cuenta de Crédito
+  credit_policy:
+    description: La política de crédito del banco, un único registro cuyos umbrales lee toda decisión sobre una solicitud de límite
+    fields:
+      approval_ratio:
+        description: Cuántas veces el límite de la cuenta puede aprobar un analista una solicitud
+        label: Ratio de Aprobación
+      auto_approve_score:
+        description: El score crediticio desde el cual una solicitud dentro de la banda se aprueba sin intervención de una persona
+        label: Score de Aprobación Automática
+      minimum_score:
+        description: El score crediticio por debajo del cual una solicitud se rechaza
+        label: Score Mínimo
+      review_ceiling_ratio:
+        description: Hasta cuántas veces el límite de la cuenta revisa una solicitud un oficial de riesgo
+        label: Ratio Máximo de Revisión
+    label: Política de Crédito
+  limit_requests:
+    aliases:
+      - aumento de línea
+      - aumento de límite
+      - suba de límite
+    checks:
+      confirm_hitl_required_to_approved:
+        description: Aprobar compromete al banco con el límite de crédito solicitado. Confirmá esta decisión.
+        label: Aprobar Solicitud
+      confirm_hitl_required_to_rejected:
+        description: Rechazar cierra esta solicitud para el cliente. Confirmá esta decisión.
+        label: Rechazar Solicitud
+    description: Una solicitud para aumentar el límite de crédito de una cuenta
+    fields:
+      account:
+        description: Referencia a la cuenta de crédito para esta solicitud de aumento de límite
+        label: Referencia de Cuenta
+      justification:
+        description: Razón del cliente para solicitar el aumento del límite de crédito
+        label: Justificación
+      requested_amount:
+        description: Nuevo monto de límite de crédito deseado
+        label: Nuevo Límite Solicitado
+      resolved_at:
+        description: Marca temporal de cuando la solicitud fue aprobada o rechazada
+        label: Fecha de Resolución
+      resolved_by:
+        description: Nombre de usuario del analista u oficial que resolvió esta solicitud
+        label: Resuelto Por
+      risk_assessment:
+        description: Evaluación de riesgo del analista y justificación de la decisión
+        label: Notas de Evaluación de Riesgo
+      status:
+        description: Estado actual del flujo de trabajo de la solicitud de aumento de límite
+        label: Estado de la Solicitud
+        transitions:
+          hitl_required->approved:
+            description: Aprobar compromete al banco con el límite de crédito solicitado. Confirmá esta decisión.
+            label: Aprobar Solicitud
+          hitl_required->rejected:
+            description: Rechazar cierra esta solicitud para el cliente. Confirmá esta decisión.
+            label: Rechazar Solicitud
+        values:
+          approved: Aprobada
+          executed: Ejecutada
+          hitl_required: Requiere Revisión Humana
+          policy_validated: Política Validada
+          rejected: Rechazada
+          requested: Solicitada
+    label: Solicitud de Aumento de Límite de Crédito
+  users:
+    description: Perfil de usuario con información de identidad y nivel financiero
+    fields:
+      credit_tier:
+        description: Clasificación de nivel crediticio del cliente para beneficios y límites
+        label: Nivel Crediticio
+        values:
+          gold: Oro
+          platinum: Platino
+          silver: Plata
+          standard: Estándar
+      document_id:
+        description: Número de identificación oficial (único por cliente)
+        label: Documento de Identidad
+      email:
+        description: Correo principal para notificaciones y estados de cuenta
+        label: Correo Electrónico
+      full_name:
+        description: Nombre legal completo del cliente según documentos de identidad
+        label: Nombre Completo
+      name:
+        description: Nombre de usuario único para autenticación
+        label: Nombre de Usuario
+    label: Perfil de Usuario
+flows:
+  credit_evaluation_flow:
+    description: Evalúa una nueva solicitud de límite según la política crediticia, y la aprueba, la rechaza o la envía a un oficial de riesgo
+    label: Evaluación Crediticia
+    on_completion:
+      decided:
+        control_message: "La política crediticia decidió la solicitud {{state.request_id}}: {{state.policy_decision.action}}."
+  credit_limit_flow:
+    description: Solicitud de aumento de límite de crédito, presentada en la conversación y evaluada por la política crediticia
+    label: Aumento de Límite de Crédito
+    on_completion:
+      submitted:
+        control_message: Recibimos tu solicitud {{state.request.data.id}} y la estamos evaluando según la política crediticia.
+    on_error:
+      validate:
+        control_message: No pudimos validar tu solicitud. Indicá una cuenta válida y el monto que solicitás.
+llm_services:
+  backup:
+    description: Responde cuando el asistente anterior no puede.
+    label: Gemini Flash-Lite
+  primary:
+    description: El asistente que responde primero.
+    label: Claude Sonnet
+metadata:
+  label: Plataforma de Operaciones Crediticias
+roles:
+  credit_analyst:
+    description: Revisa y procesa solicitudes de límite de crédito
+    label: Analista de Crédito
+  credit_evaluator:
+    description: Rol de máquina que ejecuta la evaluación crediticia determinística y no tiene otra autoridad
+    label: Evaluador de Crédito
+  customer:
+    description: Usuario final que solicita cambios de límite de crédito
+    label: Titular de Cuenta
+  risk_officer:
+    description: Aprueba operaciones crediticias de alto riesgo
+    label: Oficial de Riesgo
+  system:
+    description: Actor autónomo de runtime que ejecuta flujos crediticios impulsados por políticas
+    label: Sistema
+schemas:
+  credit_limit_request:
+    description: Solicitud validada de aumento de límite de crédito

@@ -1,0 +1,258 @@
+actions:
+  accept_quote:
+    description: Accept a quote for exactly its total
+  cancel_payment:
+    description: Take back a payment that has not settled yet
+  complete_job:
+    description: Close a paid job once it is done
+  decline_quote:
+    description: Decline a quote, saying why
+  pay_quote:
+    description: Pay an accepted quote on the provider's payment page
+  price_quote:
+    description: Set the discount and the validity of a quote being priced
+  refund_quote:
+    description: Refund a paid quote in full, saying why
+  request_quote:
+    description: Ask for a quote for a job
+  send_back_quote:
+    description: Ask for a quote to be priced again
+  send_quote:
+    description: Send a priced quote to its customer
+  turn_down_request:
+    description: Say that a job will not be quoted, and why
+  withdraw_quote:
+    description: Withdraw one's own request before paying
+entities:
+  price_list:
+    description: What the business sells and at what price.
+    fields:
+      active:
+        label: On sale
+      name:
+        label: Item
+      unit:
+        label: Unit
+      unit_price:
+        label: Unit price
+    label: Price list
+  quote_lines:
+    checks:
+      item_is_active:
+        description: This item is no longer on sale.
+        label: An item on sale
+      lines_stand_once_sent:
+        description: The lines of a quote change only while it is being priced.
+        label: The lines stand once sent
+    description: One item of the price list in a quote.
+    fields:
+      amount:
+        description: "Computed: unit price by quantity."
+        label: Amount
+      is_of_my_sent_quote:
+        description: "Computed: whether the quote is the reader's own and was sent."
+        label: Of my quote
+      item:
+        label: Item
+      item_name:
+        description: "Computed: the item's name."
+        label: Item name
+      quantity:
+        label: Quantity
+      quote:
+        label: Quote
+      unit_price:
+        description: The price list's at the moment the line was written.
+        label: Unit price
+    label: Quote lines
+  quotes:
+    aliases:
+      - estimate
+      - quotation
+      - proposal
+    checks:
+      a_large_discount_is_signed:
+        description: This discount is above the limit, so a sales manager other than who sends it must sign it.
+        label: A large discount is signed
+      a_reason_is_stated:
+        description: This step needs a reason of its own.
+        label: A reason is stated
+      a_reason_stands:
+        description: A reason is stated with the decision it explains and does not change afterwards.
+        label: A reason stands
+      accepts_the_exact_total:
+        description: The accepted total must be the quote's total.
+        label: The exact total is accepted
+      asked_for_oneself:
+        description: A customer asks for quotes only for themselves.
+        label: Asked for oneself
+      confirm_the_acceptance:
+        description: You are accepting this quote for its total. Confirm it.
+        label: Confirm the acceptance
+      confirm_the_refund:
+        description: The whole charge is returned and this cannot be undone. Confirm it.
+        label: Confirm the refund
+      discount_below_the_subtotal:
+        description: The discount must be less than the subtotal.
+        label: The discount is below the subtotal
+      needs_a_line:
+        description: A quote with no line cannot be sent.
+        label: It holds a line
+      the_accepted_total_stands:
+        description: The accepted total is stated when the quote is accepted and does not change afterwards.
+        label: The accepted total stands
+      the_price_stands_once_sent:
+        description: A quote that was sent cannot change. Take it back to price it again.
+        label: The price stands once sent
+    description: A job a customer asked about, its price, and where it stands until it is paid and done.
+    fields:
+      accepted_total:
+        description: What the customer accepted, and what is charged.
+        label: Accepted total
+      customer:
+        label: Customer
+      decision_reason:
+        description: Why it was not quoted, sent back, declined or refunded.
+        label: Reason
+      discount:
+        description: An amount off the subtotal.
+        label: Discount
+      is_mine:
+        description: "Computed: whether the quote is the reader's own."
+        label: Mine
+      job:
+        label: Job
+      line_count:
+        description: "Computed: how many lines the quote holds."
+        label: Number of lines
+      paid_amount:
+        description: What was charged, as the provider confirmed it.
+        label: Paid amount
+      paid_at:
+        label: Paid at
+      quoted_discount:
+        description: "Computed: the discount the customer reads, once the quote is sent."
+        label: Quoted discount
+      quoted_subtotal:
+        description: "Computed: the subtotal the customer reads, once the quote is sent."
+        label: Quoted subtotal
+      quoted_total:
+        description: "Computed: the total the customer reads and accepts, once the quote is sent."
+        label: Quoted total
+      status:
+        label: Status
+        transitions:
+          accepted->awaiting_payment:
+            description: Opens the payment page for the accepted total.
+            label: Pay
+          accepted->withdrawn:
+            description: The customer changes their mind before paying.
+            label: Withdraw
+          awaiting_payment->refunding_charge:
+            description: Returns a charge that has not settled yet.
+            label: Refund this payment
+          expired->requested:
+            description: The customer still wants the job after the quote expired.
+            label: Price again
+          paid->completed:
+            description: The job is done.
+            label: Close the job
+          paid->refunding:
+            description: The sales manager returns the whole charge and says why.
+            label: Refund
+          payment_failed->awaiting_payment:
+            description: Opens a new payment page for the accepted total.
+            label: Try to pay again
+          payment_failed->withdrawn:
+            description: The customer changes their mind after a payment that did not go through.
+            label: Withdraw
+          requested->dropped:
+            description: The customer no longer wants the quote.
+            label: Withdraw
+          requested->not_quoted:
+            description: Sales says that this job will not be quoted, and why.
+            label: Do not quote
+          requested->sent:
+            description: Sales sends the priced quote to the customer.
+            label: Send
+          sent->accepted:
+            description: The customer accepts exactly the total they were quoted.
+            label: Accept
+          sent->declined:
+            description: The customer declines it and says why.
+            label: Decline
+          sent->expired:
+            description: Nobody answered within its validity.
+            label: Expire
+          sent->requested:
+            description: The customer or sales asks for a change, and says which.
+            label: Price again
+        values:
+          accepted: Accepted, to be paid
+          awaiting_payment: Awaiting payment
+          completed: Job done
+          declined: Declined
+          dropped: Withdrawn before it was sent
+          expired: Expired
+          not_quoted: Not quoted
+          paid: Paid
+          payment_failed: Payment failed
+          refunded: Refunded
+          refunding: Refunding
+          refunding_charge: Refunding the charge
+          requested: Being priced
+          sent: Waiting for the customer
+          withdrawn: Withdrawn
+      subtotal:
+        description: "Computed: the sum of its lines."
+        label: Subtotal
+      total:
+        description: "Computed: the subtotal less the discount."
+        label: Total
+      valid_days:
+        description: How long the customer has to accept once it is sent.
+        label: Valid for (days)
+      was_sent:
+        description: "Computed: whether the customer was given a price."
+        label: Was sent
+    label: Quotes
+  sales_policy:
+    description: The one record with the discount limit. The sales manager changes it.
+    fields:
+      discount_limit_percent:
+        description: A discount above this share of the subtotal waits for a sales manager.
+        label: Discount limit (%)
+    label: Sales policy
+  users:
+    description: A customer or a person of the sales team.
+    fields:
+      email:
+        label: Email
+      full_name:
+        label: Full name
+      name:
+        label: User name
+    label: Users
+llm_services:
+  backup:
+    description: Answers when the assistant before it cannot.
+    label: Gemini Flash-Lite
+  primary:
+    description: The assistant that answers first.
+    label: Claude Sonnet
+metadata:
+  description: A customer asks what a job costs, accepts the quote and pays exactly what they accepted.
+  label: Quotes
+roles:
+  customer:
+    description: Asks for quotes, accepts or declines them, and pays.
+    label: Customer
+  quote_clock:
+    description: "Nobody holds it: the platform acts as it to expire a quote nobody answered."
+    label: Quote clock
+  sales:
+    description: Prices and sends quotes, keeps the price list and closes finished jobs.
+    label: Sales
+  sales_manager:
+    description: "Held together with sales: signs large discounts, sets their limit and refunds."
+    label: Sales manager

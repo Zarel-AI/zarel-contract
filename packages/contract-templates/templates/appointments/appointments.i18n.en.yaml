@@ -1,0 +1,147 @@
+entities:
+  appointments:
+    aliases:
+      - booking
+      - reservation
+      - session
+    checks:
+      attendance_after_start:
+        description: Attendance can only be recorded once the appointment has started.
+      late_cancel_needs_reception:
+        description: This cancellation is inside the notice period. Reception must accept or refuse it; until then the appointment stands as it was.
+      late_change_needs_reception:
+        description: This change is inside the notice period. Reception must accept or refuse it; until then the appointment stands as it was.
+      no_overlap:
+        description: That time is taken, or it is outside the studio's opening hours.
+      not_in_past:
+        description: An appointment cannot be in the past.
+      service_is_given_by_the_professional:
+        description: The professional must be one who gives the service.
+        label: The professional gives the service
+    fields:
+      customer:
+        label: Customer
+      duration_minutes:
+        label: Duration (minutes)
+      ends_at:
+        label: Ends at
+      is_booked:
+        description: "Computed: whether the appointment still stands, neither held nor cancelled."
+        label: Still booked
+      is_my_agenda:
+        description: True for the professional whose agenda this appointment is in.
+        label: In my agenda
+      professional:
+        label: Professional
+      professional_name:
+        label: Professional (name)
+      service:
+        label: Service
+      service_name:
+        label: Service (name)
+      service_pair:
+        label: Service and professional
+      starts_at:
+        label: Starts at
+      status:
+        label: Status
+        values:
+          attended: Attended
+          booked: Booked
+          cancelled: Cancelled
+          no_show: Did not show up
+    label: Appointments
+    operations:
+      create:
+        description: Book an appointment once the service, the professional, the day and the time are known; read the professional's free times first.
+  opening_hours:
+    aliases:
+      - schedule
+      - hours
+    checks:
+      closes_after_opens:
+        description: Closing time must be after opening time.
+    description: The hours each professional works, one row per professional and weekday; at the studio they are the same for everyone.
+    fields:
+      closes_at:
+        label: Closes at
+      opens_at:
+        label: Opens at
+      professional:
+        label: Professional
+      weekday:
+        description: Monday is 1, Tuesday 2, and so on to Sunday 7.
+        label: Weekday
+    label: Opening hours
+  professionals:
+    aliases:
+      - staff
+      - therapist
+      - hairdresser
+    fields:
+      active:
+        label: Active
+      name:
+        label: Name
+      user:
+        description: The person who signs in as this professional.
+        label: Signs in as
+    label: Professionals
+  service_professionals:
+    fields:
+      pair:
+        label: Service and professional
+      professional:
+        label: Professional
+      service:
+        label: Service
+    label: Who gives which service
+  services:
+    aliases:
+      - treatment
+      - menu
+    fields:
+      active:
+        label: Offered
+      duration_minutes:
+        label: Duration (minutes)
+      name:
+        label: Name
+      price:
+        label: Price
+    label: Services
+  studio_policy:
+    description: The one record that holds how much notice a change needs.
+    fields:
+      change_notice_hours:
+        description: A move or a cancellation made closer than this to the appointment waits for reception.
+        label: Hours of notice for a change
+    label: Studio policy
+  users:
+    aliases:
+      - customer
+      - client
+    fields:
+      full_name:
+        label: Name
+      language:
+        label: Language
+      name:
+        label: Sign-in name
+      no_show_count:
+        label: Times they did not show up
+      phone:
+        label: Mobile phone
+    label: People
+metadata:
+  description: Appointment booking for a studio with several professionals; customers book, move and cancel their own, and reception handles the late changes and records who came.
+  label: Studio appointments
+roles:
+  customer:
+    label: Customer
+  notifier:
+    label: Notices
+  professional:
+    label: Professional
+  reception:
+    label: Reception

@@ -1,0 +1,47 @@
+{
+  "metadata": {
+    "format_version": "1.0",
+    "tenant": "expense-claims",
+    "description": "Six fictional people and seven claims at every point of the cycle, standing on the policy and the categories of the setup."
+  },
+
+  "users": [
+    { "user_name": "emma-employee", "roles": ["employee"] },
+    { "user_name": "omar-employee", "roles": ["employee"] },
+    { "user_name": "mara-manager", "roles": ["employee", "manager"] },
+    { "user_name": "dina-director", "roles": ["employee", "manager"] },
+    { "user_name": "felix-finance", "roles": ["employee", "finance"] },
+    { "user_name": "fiona-finance", "roles": ["employee", "finance"] }
+  ],
+
+  "records": {
+    "users": [
+      { "id": 5, "owner_name": "dina-director", "data": {"name": "dina-director", "full_name": "Dina Walsh", "email": "dina@example.com"} },
+      { "id": 4, "owner_name": "mara-manager", "data": {"name": "mara-manager", "full_name": "Mara Costa", "email": "mara@example.com", "manager": 5} },
+      { "id": 2, "owner_name": "emma-employee", "data": {"name": "emma-employee", "full_name": "Emma Lindqvist", "email": "emma@example.com", "manager": 4} },
+      { "id": 3, "owner_name": "omar-employee", "data": {"name": "omar-employee", "full_name": "Omar Said", "email": "omar@example.com", "manager": 4} },
+      { "id": 6, "owner_name": "felix-finance", "data": {"name": "felix-finance", "full_name": "Felix Brandt", "email": "felix@example.com", "manager": 5} },
+      { "id": 7, "owner_name": "fiona-finance", "data": {"name": "fiona-finance", "full_name": "Fiona Achebe", "email": "fiona@example.com", "manager": 5} }
+    ],
+    "claims": [
+      { "id": 1, "owner_name": "emma-employee", "data": {"employee": 2, "purpose": "Visit to the client in Porto", "status": "draft"} },
+      { "id": 2, "owner_name": "emma-employee", "data": {"employee": 2, "purpose": "Trade fair in Lyon", "status": "pending_finance"} },
+      { "id": 3, "owner_name": "omar-employee", "data": {"employee": 3, "purpose": "Supplier lunch", "status": "submitted"} },
+      { "id": 4, "owner_name": "omar-employee", "data": {"employee": 3, "purpose": "Cables for the meeting room", "status": "returned", "decision_reason": "The receipt number does not match the receipt."} },
+      { "id": 5, "owner_name": "mara-manager", "data": {"employee": 4, "purpose": "Team training day", "status": "approved"} },
+      { "id": 6, "owner_name": "emma-employee", "data": {"employee": 2, "purpose": "Workshop in Madrid", "status": "paid", "payment_reference": "TRF-20261118-0042", "paid_on": "2026-11-18"} },
+      { "id": 7, "owner_name": "omar-employee", "data": {"employee": 3, "purpose": "Weekend parking", "status": "rejected", "decision_reason": "Private use of the car."} }
+    ],
+    "expenses": [
+      { "id": 1, "owner_name": "emma-employee", "data": {"claim": 1, "category": 1, "spent_on": "2026-12-10", "merchant": "Northern Rail", "amount": {"amount": 84, "currency_code": "USD"}, "receipt_number": "NR-55120", "receipt_key": "NR-55120 2026-12-10"} },
+      { "id": 2, "owner_name": "emma-employee", "data": {"claim": 1, "category": 3, "spent_on": "2026-12-10", "merchant": "Cafe Ribeira", "amount": {"amount": 18.5, "currency_code": "USD"}, "note": "Lunch"} },
+      { "id": 3, "owner_name": "emma-employee", "data": {"claim": 2, "category": 1, "spent_on": "2026-11-24", "merchant": "Skyway Air", "amount": {"amount": 412, "currency_code": "USD"}, "receipt_number": "SW-90311", "receipt_key": "SW-90311 2026-11-24"} },
+      { "id": 4, "owner_name": "emma-employee", "data": {"claim": 2, "category": 2, "spent_on": "2026-11-25", "merchant": "Hotel Bellecour", "amount": {"amount": 230, "currency_code": "USD"}, "receipt_number": "HB-1187", "receipt_key": "HB-1187 2026-11-25"} },
+      { "id": 5, "owner_name": "omar-employee", "data": {"claim": 3, "category": 3, "spent_on": "2026-12-04", "merchant": "Trattoria Lucia", "amount": {"amount": 55, "currency_code": "USD"}, "receipt_number": "TL-3302", "receipt_key": "TL-3302 2026-12-04"} },
+      { "id": 6, "owner_name": "omar-employee", "data": {"claim": 4, "category": 4, "spent_on": "2026-12-01", "merchant": "Cable Corner", "amount": {"amount": 47, "currency_code": "USD"}, "receipt_number": "CC-0981", "receipt_key": "CC-0981 2026-12-01"} },
+      { "id": 7, "owner_name": "mara-manager", "data": {"claim": 5, "category": 1, "spent_on": "2026-11-30", "merchant": "City Cabs", "amount": {"amount": 36, "currency_code": "USD"}, "receipt_number": "CB-7714", "receipt_key": "CB-7714 2026-11-30"} },
+      { "id": 8, "owner_name": "emma-employee", "data": {"claim": 6, "category": 1, "spent_on": "2026-11-05", "merchant": "Iberline Trains", "amount": {"amount": 128, "currency_code": "USD"}, "receipt_number": "IT-22019", "receipt_key": "IT-22019 2026-11-05"} },
+      { "id": 9, "owner_name": "omar-employee", "data": {"claim": 7, "category": 1, "spent_on": "2026-11-21", "merchant": "Harbor Parking", "amount": {"amount": 30, "currency_code": "USD"}, "receipt_number": "HP-6605", "receipt_key": "HP-6605 2026-11-21"} }
+    ]
+  }
+}

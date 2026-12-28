@@ -17,7 +17,15 @@ export type { ChannelName, IntentStatus, ActorContext, ValidationError, Validati
 // Entity Intent Types
 // =============================================================================
 
-export const ENTITY_ACTIONS = ['create', 'read', 'update', 'delete', 'list'] as const;
+/** The verbs a declared action's `type` may take: the operations a contract may give a name of its own. */
+export const ACTION_VERBS = ['create', 'read', 'update', 'delete', 'list'] as const;
+export type ActionVerb = typeof ACTION_VERBS[number];
+
+/**
+ * Every verb a bare `<entity>.<verb>` intent carries, each with one record tool. `availability` reads the
+ * free times of an entity whose exclusion declares `within`; no action gives it a name, because it reads no record.
+ */
+export const ENTITY_ACTIONS = [...ACTION_VERBS, 'availability'] as const;
 export type EntityAction = typeof ENTITY_ACTIONS[number];
 
 /**

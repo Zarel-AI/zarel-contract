@@ -1,0 +1,188 @@
+actions:
+  classify_ticket:
+    description: Actualiza el ticket con los resultados de clasificación
+  close_ticket:
+    description: Cierra un ticket resuelto
+  create_ticket:
+    description: Crea un nuevo ticket de soporte para una solicitud del cliente
+  escalate_ticket:
+    description: Escala el ticket a soporte humano o al equipo de fraude
+  read_ticket:
+    description: Leer un ticket en triaje
+  resolve_ticket:
+    description: Marca el ticket como resuelto con auto-respuesta o notas del agente
+  start_ticket:
+    description: Empezar a trabajar un ticket que el triaje responde solo
+  triage_ticket:
+    description: Actualiza el ticket con la decisión de clasificación
+capabilities:
+  classify_issue:
+    description: Clasifica la solicitud de soporte en categoría, subcategoría y severidad
+  evaluate_triage:
+    description: Aplica la tabla determinística de clasificación al resultado de la clasificación
+  generate_auto_response:
+    description: Genera una respuesta útil y empática para problemas auto-resueltos
+  log_execution:
+    description: Registra la traza completa de ejecución para esta instancia del flujo
+  validate_request:
+    description: Valida la solicitud de soporte entrante contra el esquema support_request
+entities:
+  tickets:
+    aliases:
+      - caso
+      - consulta por contracargo
+      - disputa
+      - reclamo
+      - reporte de incidente
+    description: Un ticket de soporte al cliente con clasificación, enrutamiento y seguimiento de resolución
+    fields:
+      answered:
+        description: Si el ticket tiene una respuesta que lo resuelve
+        label: Respondido
+      assigned_to:
+        description: Equipo o agente al que está asignado el ticket
+        label: Asignado A
+        values:
+          compliance_team: Equipo de Cumplimiento
+          fraud_team: Equipo de Fraude
+          llm_agent: Agente LLM
+          tier1_support: Soporte Nivel 1
+          tier2_support: Soporte Nivel 2
+      auto_response:
+        description: Respuesta generada por LLM para tickets auto-resueltos
+        label: Auto-Respuesta
+      category:
+        description: Categoría clasificada del problema
+        label: Categoría
+        values:
+          account_access: Acceso a la Cuenta
+          card_issue: Problema con la Tarjeta
+          fraud_report: Denuncia de Fraude
+          general_inquiry: Consulta General
+          kyc_compliance: Cumplimiento KYC
+          payment_failure: Pago Fallido
+          transaction_dispute: Disputa de Transacción
+      confidence:
+        description: Puntaje de confianza del LLM para la clasificación (0.0-1.0)
+        label: Confianza de Clasificación
+      original_message:
+        description: Mensaje de soporte original del cliente literal
+        label: Mensaje Original
+      priority:
+        description: Prioridad del ticket (1 = más alta, 5 = más baja)
+        label: Prioridad
+      resolution_notes:
+        description: Notas del agente que resolvió el ticket
+        label: Notas de Resolución
+      routing_reason:
+        description: Por qué el triaje enrutó el ticket como lo hizo
+        label: Motivo de Enrutamiento
+      severity:
+        description: Nivel de severidad del problema
+        label: Severidad
+        values:
+          critical: Crítica
+          high: Alta
+          low: Baja
+          medium: Media
+      sla_minutes:
+        description: Tiempo esperado de resolución en minutos
+        label: Minutos de SLA
+      status:
+        description: Estado actual del flujo de trabajo del ticket
+        label: Estado
+        values:
+          classified: Clasificado
+          closed: Cerrado
+          escalated: Escalado
+          in_progress: En Curso
+          open: Abierto
+          resolved: Resuelto
+          triaged: Priorizado
+      subcategory:
+        description: Clasificación más específica dentro de la categoría
+        label: Subcategoría
+      triage_action:
+        description: Decisión de enrutamiento de la tabla de clasificación
+        label: Acción de Clasificación
+        values:
+          auto_resolve: Resolver Automáticamente
+          escalate_human: Escalar a una Persona
+          flag_fraud: Marcar como Fraude
+          request_info: Solicitar Información
+    label: Ticket de Soporte
+  users:
+    description: Perfil del cliente con identidad e información de contacto
+    fields:
+      email:
+        description: Correo principal para notificaciones
+        label: Correo Electrónico
+      full_name:
+        description: Nombre legal completo del cliente
+        label: Nombre Completo
+      name:
+        description: Nombre de usuario único para autenticación
+        label: Nombre de Usuario
+      phone:
+        description: Número de teléfono de contacto
+        label: Teléfono
+      preferred_channel:
+        description: Canal de soporte preferido del cliente
+        label: Canal Preferido
+        values:
+          app: Aplicación
+          email: Correo Electrónico
+          web: Web
+    label: Perfil de Usuario
+flows:
+  support_triage_flow:
+    description: Flujo principal de clasificación para solicitudes de soporte entrantes
+    label: Clasificación de Soporte
+    on_completion:
+      auto_resolve:
+        control_message: "{{state.response.message}}"
+      escalate_or_fraud:
+        control_message: "Tu caso fue asignado a un especialista. Número de ticket: {{state.ticket.data.id}}. Tiempo de respuesta estimado: {{state.decision.sla_minutes}} minutos."
+    on_error:
+      validate:
+        control_message: No pudimos procesar tu solicitud. Probá de nuevo.
+  ticket_triage_flow:
+    description: "Hace el triaje de un ticket nuevo según su clasificación: resuelve lo que el asistente respondió y deja el resto en triaje para una persona, que lo empieza antes de su plazo"
+    label: Triaje de Tickets
+    on_completion:
+      triaged:
+        control_message: "El ticket {{state.ticket_id}} pasó por el triaje: {{state.decision.action}}."
+llm_services:
+  backup:
+    description: Responde cuando el asistente anterior no puede.
+    label: Gemini Flash-Lite
+  primary:
+    description: El asistente que responde primero.
+    label: Claude Sonnet
+metadata:
+  label: Clasificación de Soporte Fintech
+roles:
+  customer:
+    description: Usuario final de la plataforma fintech que inicia solicitudes de soporte
+    label: Cliente
+  fraud_specialist:
+    description: Especialista que investiga reportes de fraude y transacciones no autorizadas
+    label: Especialista en Fraude
+  support_agent:
+    description: Agente humano de soporte que empieza los tickets que el triaje deja para una persona, trabaja los escalados, los resuelve y los cierra
+    label: Agente de Soporte
+  system:
+    description: Actor autónomo de runtime que ejecuta transiciones de clasificación y enrutamiento
+    label: Sistema
+  ticket_triager:
+    description: Rol de máquina con el que corre el triaje de un ticket nuevo, que mueve el ticket por sus transiciones automáticas
+    label: Triaje de Tickets
+schemas:
+  auto_response:
+    description: Respuesta generada por LLM orientada al cliente
+  classification_result:
+    description: Salida de clasificación del LLM para una solicitud de soporte
+  support_request:
+    description: Solicitud de soporte entrante validada del cliente
+  triage_decision:
+    description: Decisión determinística de enrutamiento de clasificación

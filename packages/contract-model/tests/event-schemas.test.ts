@@ -716,6 +716,19 @@ describe('validateEventDefinitions', () => {
         expect(() => validateEventDefinitions(contract)).toThrow(expect.objectContaining({ errors: expect.arrayContaining([expect.stringMatching(/Duplicate event emit name 'ticket.event'/)]) }));
     });
 
+    it('refuses a rule that starts one flow twice, since the second start would be taken for the first, and admits two rules that each start it', () => {
+        const start = { type: 'flow', start: 'triage', payload: {} };
+        const judged = (dos: ReadonlyArray<ReadonlyArray<unknown>>): (() => void) => {
+            const contract = SystemContractSchema.parse(minimalContract({
+                flows: [{ name: 'triage', trigger: { type: 'headless' }, steps: [{ name: 'say', action: 'respond_to_user', input: {} }] }],
+                events: { rules: dos.map((effects, i) => ({ name: `rule_${i}`, on: 'record.created', entity: 'tickets', do: effects })) },
+            }));
+            return () => validateEventDefinitions(contract);
+        };
+        expect(judged([[start, { ...start, payload: { region: 'b' } }]])).toThrow(expect.objectContaining({ errors: [expect.stringMatching(/'rule_0' starts flow 'triage' twice/)] }));
+        expect(judged([[start], [start]])).not.toThrow();
+    });
+
     it('throws for duplicate emit names across rules', () => {
         const contract = SystemContractSchema.parse(minimalContract({
             events: {
@@ -998,9 +1011,9 @@ describe('RecordDueRuleSchema', () => {
         do: [{ type: 'webhook', emit: 'ticket.reminder', payload: { include: ['title'] } }],
     };
 
-    it('takes an entity, a field, a signed fixed-length offset, a condition and effects', () => {
+    it('takes an entity, a field, a signed fixed-length offset, a boolean field and effects', () => {
         expect(EventRuleSchema.safeParse(base).success).toBe(true);
-        expect(EventRuleSchema.safeParse({ ...base, offset: 'PT1H', condition: 'title == "x"' }).success).toBe(true);
+        expect(EventRuleSchema.safeParse({ ...base, offset: 'PT1H', when: 'is_open' }).success).toBe(true);
         expect(EventRuleSchema.safeParse({ ...base, offset: '+P1D' }).success).toBe(true);
     });
 
@@ -1016,7 +1029,7 @@ describe('RecordDueRuleSchema', () => {
         expect(EventRuleSchema.safeParse(flow('system_runner')).success).toBe(true);
     });
 
-    it('requires field and offset, and takes no actor_is', () => {
+    it('requires field and offset where it follows no schedule, and takes no actor_is', () => {
         const { field: _f, ...noField } = base;
         const { offset: _o, ...noOffset } = base;
         expect(EventRuleSchema.safeParse(noField).success).toBe(false);
@@ -1025,7 +1038,58 @@ describe('RecordDueRuleSchema', () => {
     });
 });
 
+// A record is due by a moment of its own or by every slot of a schedule, exactly one of the two.
+describe('RecordDueRuleSchema: a rule that follows a schedule', () => {
+    const base = {
+        on: 'record.due', name: 'rent', entity: 'leases', schedule: 'daily',
+        do: [{ type: 'flow', start: 'charge', as_role: 'system_runner', payload: { due_date: '{{event.slot_date}}', lease_id: '{{record.id}}' } }],
+    };
+    const messagesOf = (rule: Record<string, unknown>): string => {
+        const parsed = EventRuleSchema.safeParse(rule);
+        return parsed.success ? '' : parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('\n');
+    };
+
+    it('takes a schedule in place of field and offset, and reads the slot in its payload', () => {
+        expect(messagesOf(base)).toBe('');
+        expect(messagesOf({ ...base, when: 'is_rent_due' })).toBe('');
+    });
+
+    it.each([{ field: 'due_at' }, { offset: 'PT1H' }, { field: 'due_at', offset: 'PT1H' }])('refuses a schedule beside %j', (moment) => {
+        expect(messagesOf({ ...base, ...moment })).toMatch(/due by its `schedule` or by `field` and `offset`, not both/);
+    });
+
+    it('refuses a rule that says neither', () => {
+        const { schedule: _s, ...neither } = base;
+        expect(messagesOf(neither)).toMatch(/names when each record is due/);
+    });
+
+    it('refuses a payload key no slot carries', () => {
+        expect(messagesOf({ ...base, do: [{ ...base.do[0], payload: { x: '{{event.month}}' } }] })).toMatch(/do\.0\.payload\.x: '\{\{event\.month\}\}' is not something a slot carries: it has schedule, slot,/);
+    });
+
+    it('refuses the slot in a rule due at a moment of the record, where it would read nothing', () => {
+        const { schedule: _s, ...rest } = base;
+        const moment = { ...rest, field: 'due_at', offset: 'PT1H' };
+        expect(messagesOf(moment)).toMatch(/reads the slot of a schedule, and this rule follows none/);
+    });
+
+    it('still requires as_role on a flow: a slot has no actor', () => {
+        expect(messagesOf({ ...base, do: [{ type: 'flow', start: 'charge', payload: {} }] })).toMatch(/must declare 'as_role'/);
+    });
+});
+
 describe('validateEventDefinitions: record.due', () => {
+    it('refuses a schedule nothing declares, and takes one that is declared', () => {
+        const contract = (schedules: unknown[]): SystemContract => SystemContractSchema.parse(minimalContract({
+            timezone: 'UTC', schedules,
+            entities: [{ name: 'tickets', fields: [{ name: 'title', type: 'string', required: true }] }],
+            events: { rules: [{ name: 'digest', on: 'record.due', entity: 'tickets', schedule: 'daily', do: [{ type: 'webhook', emit: 'ticket.digest', payload: { include: ['id'] } }] }] },
+        }));
+        expect(() => validateEventDefinitions(contract([{ name: 'daily', cron: '0 9 * * *' }]))).not.toThrow();
+        expect(() => validateEventDefinitions(contract([{ name: 'weekly', cron: '0 9 * * 1' }])))
+            .toThrow(expect.objectContaining({ errors: expect.arrayContaining([expect.stringMatching(/'daily' does not resolve in 'schedules'/)]) }));
+    });
+
     const contractWith = (field: Record<string, unknown>, rule: Record<string, unknown> = {}): SystemContract => SystemContractSchema.parse(minimalContract({
         entities: [{ name: 'tickets', fields: [{ name: 'title', type: 'string', required: true }, field] }],
         events: { rules: [{

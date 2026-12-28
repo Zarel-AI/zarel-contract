@@ -258,3 +258,33 @@ describe('action-writes: an action declares what it writes', () => {
         expect(refusals({ name: 'a', entity: 'orders', type: 'create', effects: writes(['orders', 'note']) })).toBe('');
     });
 });
+
+describe('update-reason: an update takes `reason` as why it takes its transition, so it writes no field of that name', () => {
+    const withReason = (over: Record<string, unknown>): string => {
+        const contract = makeContract({ entities: [{ name: 'orders', label: 'Order', description: '', fields: [{ name: 'reason', type: 'string' }] }] as never, ...over });
+        try { validateActionSurface(contract); } catch (e) { return (e as ValidationError).errors.join(' | '); }
+        return '';
+    };
+    const grant = (statement: Record<string, unknown>): Record<string, unknown> => ({ authorization: [{ role: 'clerk', grants: [{ on: 'records/orders', actions: [statement] }] }] });
+
+    it('refuses an update grant that names it', () => {
+        expect(withReason(grant({ update: { fields: { kind: 'only', only: [{ field: 'reason' }] } } }))).toMatch(/role 'clerk'.*"update-reason".*'orders\.reason'/);
+    });
+
+    it('refuses an update action that writes it', () => {
+        const effects = { writes: [{ entity: 'orders', field: 'reason' }] };
+        expect(withReason({ actions: [{ name: 'a', entity: 'orders', type: 'update', effects }] })).toMatch(/Action 'a'.*"update-reason"/);
+        expect(withReason({ actions: [{ name: 'a', entity: 'orders', type: 'create', effects }] })).toBe('');
+    });
+
+    it('refuses a transition whose action writes it', () => {
+        const fields = [{ name: 'reason', type: 'string' }, { name: 'status', type: 'enum', transitions: [{ name: 'open->rejected', as: 'reject_order', writes: ['reason'] }] }];
+        expect(withReason({ entities: [{ name: 'orders', label: 'Order', description: '', fields }] })).toMatch(/Action 'reject_order'.*"update-reason"/);
+    });
+
+    it('accepts a create that writes it, and a reader', () => {
+        const fields = { fields: { kind: 'only', only: [{ field: 'reason' }] } };
+        expect(withReason(grant({ create: fields }))).toBe('');
+        expect(withReason(grant({ read: fields }))).toBe('');
+    });
+});

@@ -6795,5 +6795,6319 @@
         "property": "adjuster_approval_limit"
       }
     }
+  },
+  "amount > 10000": {
+    "type": "Binary",
+    "operator": ">",
+    "left": {
+      "type": "Identifier",
+      "name": "amount"
+    },
+    "right": {
+      "type": "Literal",
+      "value": 10000
+    }
+  },
+  "opens_at != null and closes_at != null and closes_at <= opens_at": {
+    "type": "Binary",
+    "operator": "and",
+    "left": {
+      "type": "Binary",
+      "operator": "and",
+      "left": {
+        "type": "Binary",
+        "operator": "!=",
+        "left": {
+          "type": "Identifier",
+          "name": "opens_at"
+        },
+        "right": {
+          "type": "Literal",
+          "value": null
+        }
+      },
+      "right": {
+        "type": "Binary",
+        "operator": "!=",
+        "left": {
+          "type": "Identifier",
+          "name": "closes_at"
+        },
+        "right": {
+          "type": "Literal",
+          "value": null
+        }
+      }
+    },
+    "right": {
+      "type": "Binary",
+      "operator": "<=",
+      "left": {
+        "type": "Identifier",
+        "name": "closes_at"
+      },
+      "right": {
+        "type": "Identifier",
+        "name": "opens_at"
+      }
+    }
+  },
+  "appointments@customer.count(1, status == 'no_show')": {
+    "type": "Aggregation",
+    "collection": "appointments",
+    "fn": "count",
+    "expression": {
+      "type": "Literal",
+      "value": 1
+    },
+    "filter": {
+      "type": "Binary",
+      "operator": "==",
+      "left": {
+        "type": "Identifier",
+        "name": "status"
+      },
+      "right": {
+        "type": "Literal",
+        "value": "no_show"
+      }
+    },
+    "backRef": "customer"
+  },
+  "value == service.duration_minutes": {
+    "type": "Binary",
+    "operator": "==",
+    "left": {
+      "type": "Identifier",
+      "name": "value"
+    },
+    "right": {
+      "type": "Member",
+      "object": {
+        "type": "Identifier",
+        "name": "service"
+      },
+      "property": "duration_minutes"
+    }
+  },
+  "starts_at + duration(0, 0, duration_minutes, 0)": {
+    "type": "Binary",
+    "operator": "+",
+    "left": {
+      "type": "Identifier",
+      "name": "starts_at"
+    },
+    "right": {
+      "type": "Call",
+      "callee": "duration",
+      "args": [
+        {
+          "type": "Literal",
+          "value": 0
+        },
+        {
+          "type": "Literal",
+          "value": 0
+        },
+        {
+          "type": "Identifier",
+          "name": "duration_minutes"
+        },
+        {
+          "type": "Literal",
+          "value": 0
+        }
+      ]
+    }
+  },
+  "professional.name": {
+    "type": "Member",
+    "object": {
+      "type": "Identifier",
+      "name": "professional"
+    },
+    "property": "name"
+  },
+  "service.name": {
+    "type": "Member",
+    "object": {
+      "type": "Identifier",
+      "name": "service"
+    },
+    "property": "name"
+  },
+  "starts_at != null and starts_at < now()": {
+    "type": "Binary",
+    "operator": "and",
+    "left": {
+      "type": "Binary",
+      "operator": "!=",
+      "left": {
+        "type": "Identifier",
+        "name": "starts_at"
+      },
+      "right": {
+        "type": "Literal",
+        "value": null
+      }
+    },
+    "right": {
+      "type": "Binary",
+      "operator": "<",
+      "left": {
+        "type": "Identifier",
+        "name": "starts_at"
+      },
+      "right": {
+        "type": "Call",
+        "callee": "now",
+        "args": []
+      }
+    }
+  },
+  "persisted.starts_at - now() < duration(0, studio_policy.change_notice_hours, 0, 0) and not actor.has_role('reception')": {
+    "type": "Binary",
+    "operator": "and",
+    "left": {
+      "type": "Binary",
+      "operator": "<",
+      "left": {
+        "type": "Binary",
+        "operator": "-",
+        "left": {
+          "type": "Member",
+          "object": {
+            "type": "Identifier",
+            "name": "persisted"
+          },
+          "property": "starts_at"
+        },
+        "right": {
+          "type": "Call",
+          "callee": "now",
+          "args": []
+        }
+      },
+      "right": {
+        "type": "Call",
+        "callee": "duration",
+        "args": [
+          {
+            "type": "Literal",
+            "value": 0
+          },
+          {
+            "type": "Member",
+            "object": {
+              "type": "Identifier",
+              "name": "studio_policy"
+            },
+            "property": "change_notice_hours"
+          },
+          {
+            "type": "Literal",
+            "value": 0
+          },
+          {
+            "type": "Literal",
+            "value": 0
+          }
+        ]
+      }
+    },
+    "right": {
+      "type": "Unary",
+      "operator": "not",
+      "operand": {
+        "type": "Call",
+        "callee": "contains",
+        "args": [
+          {
+            "type": "Member",
+            "object": {
+              "type": "Identifier",
+              "name": "actor"
+            },
+            "property": "roles"
+          },
+          {
+            "type": "Literal",
+            "value": "reception"
+          }
+        ]
+      }
+    }
+  },
+  "starts_at > now()": {
+    "type": "Binary",
+    "operator": ">",
+    "left": {
+      "type": "Identifier",
+      "name": "starts_at"
+    },
+    "right": {
+      "type": "Call",
+      "callee": "now",
+      "args": []
+    }
+  },
+  "status == 'booked'": {
+    "type": "Binary",
+    "operator": "==",
+    "left": {
+      "type": "Identifier",
+      "name": "status"
+    },
+    "right": {
+      "type": "Literal",
+      "value": "booked"
+    }
+  },
+  "claims_policy.adjuster_approval_limit == null or approved_amount == null or (approved_amount > claims_policy.adjuster_approval_limit and not actor.has_role('claims_manager'))": {
+    "type": "Binary",
+    "operator": "or",
+    "left": {
+      "type": "Binary",
+      "operator": "or",
+      "left": {
+        "type": "Binary",
+        "operator": "==",
+        "left": {
+          "type": "Member",
+          "object": {
+            "type": "Identifier",
+            "name": "claims_policy"
+          },
+          "property": "adjuster_approval_limit"
+        },
+        "right": {
+          "type": "Literal",
+          "value": null
+        }
+      },
+      "right": {
+        "type": "Binary",
+        "operator": "==",
+        "left": {
+          "type": "Identifier",
+          "name": "approved_amount"
+        },
+        "right": {
+          "type": "Literal",
+          "value": null
+        }
+      }
+    },
+    "right": {
+      "type": "Binary",
+      "operator": "and",
+      "left": {
+        "type": "Binary",
+        "operator": ">",
+        "left": {
+          "type": "Identifier",
+          "name": "approved_amount"
+        },
+        "right": {
+          "type": "Member",
+          "object": {
+            "type": "Identifier",
+            "name": "claims_policy"
+          },
+          "property": "adjuster_approval_limit"
+        }
+      },
+      "right": {
+        "type": "Unary",
+        "operator": "not",
+        "operand": {
+          "type": "Call",
+          "callee": "contains",
+          "args": [
+            {
+              "type": "Member",
+              "object": {
+                "type": "Identifier",
+                "name": "actor"
+              },
+              "property": "roles"
+            },
+            {
+              "type": "Literal",
+              "value": "claims_manager"
+            }
+          ]
+        }
+      }
+    }
+  },
+  "deliveries@request.sum(quantity)": {
+    "type": "Aggregation",
+    "collection": "deliveries",
+    "fn": "sum",
+    "expression": {
+      "type": "Identifier",
+      "name": "quantity"
+    },
+    "backRef": "request"
+  },
+  "requester_name == actor.user_name": {
+    "type": "Binary",
+    "operator": "==",
+    "left": {
+      "type": "Identifier",
+      "name": "requester_name"
+    },
+    "right": {
+      "type": "Member",
+      "object": {
+        "type": "Identifier",
+        "name": "actor"
+      },
+      "property": "user_name"
+    }
+  },
+  "purchase_policy.approval_limit == null or estimated_amount > purchase_policy.approval_limit": {
+    "type": "Binary",
+    "operator": "or",
+    "left": {
+      "type": "Binary",
+      "operator": "==",
+      "left": {
+        "type": "Member",
+        "object": {
+          "type": "Identifier",
+          "name": "purchase_policy"
+        },
+        "property": "approval_limit"
+      },
+      "right": {
+        "type": "Literal",
+        "value": null
+      }
+    },
+    "right": {
+      "type": "Binary",
+      "operator": ">",
+      "left": {
+        "type": "Identifier",
+        "name": "estimated_amount"
+      },
+      "right": {
+        "type": "Member",
+        "object": {
+          "type": "Identifier",
+          "name": "purchase_policy"
+        },
+        "property": "approval_limit"
+      }
+    }
+  },
+  "purchase_policy.approval_limit != null and estimated_amount <= purchase_policy.approval_limit": {
+    "type": "Binary",
+    "operator": "and",
+    "left": {
+      "type": "Binary",
+      "operator": "!=",
+      "left": {
+        "type": "Member",
+        "object": {
+          "type": "Identifier",
+          "name": "purchase_policy"
+        },
+        "property": "approval_limit"
+      },
+      "right": {
+        "type": "Literal",
+        "value": null
+      }
+    },
+    "right": {
+      "type": "Binary",
+      "operator": "<=",
+      "left": {
+        "type": "Identifier",
+        "name": "estimated_amount"
+      },
+      "right": {
+        "type": "Member",
+        "object": {
+          "type": "Identifier",
+          "name": "purchase_policy"
+        },
+        "property": "approval_limit"
+      }
+    }
+  },
+  "supplier == null or supplier.status != 'active'": {
+    "type": "Binary",
+    "operator": "or",
+    "left": {
+      "type": "Binary",
+      "operator": "==",
+      "left": {
+        "type": "Identifier",
+        "name": "supplier"
+      },
+      "right": {
+        "type": "Literal",
+        "value": null
+      }
+    },
+    "right": {
+      "type": "Binary",
+      "operator": "!=",
+      "left": {
+        "type": "Member",
+        "object": {
+          "type": "Identifier",
+          "name": "supplier"
+        },
+        "property": "status"
+      },
+      "right": {
+        "type": "Literal",
+        "value": "active"
+      }
+    }
+  },
+  "persisted.status != 'approved' and persisted.status != 'pending_manager' and persisted.status != 'pending_finance' and supplier != persisted.supplier": {
+    "type": "Binary",
+    "operator": "and",
+    "left": {
+      "type": "Binary",
+      "operator": "and",
+      "left": {
+        "type": "Binary",
+        "operator": "and",
+        "left": {
+          "type": "Binary",
+          "operator": "!=",
+          "left": {
+            "type": "Member",
+            "object": {
+              "type": "Identifier",
+              "name": "persisted"
+            },
+            "property": "status"
+          },
+          "right": {
+            "type": "Literal",
+            "value": "approved"
+          }
+        },
+        "right": {
+          "type": "Binary",
+          "operator": "!=",
+          "left": {
+            "type": "Member",
+            "object": {
+              "type": "Identifier",
+              "name": "persisted"
+            },
+            "property": "status"
+          },
+          "right": {
+            "type": "Literal",
+            "value": "pending_manager"
+          }
+        }
+      },
+      "right": {
+        "type": "Binary",
+        "operator": "!=",
+        "left": {
+          "type": "Member",
+          "object": {
+            "type": "Identifier",
+            "name": "persisted"
+          },
+          "property": "status"
+        },
+        "right": {
+          "type": "Literal",
+          "value": "pending_finance"
+        }
+      }
+    },
+    "right": {
+      "type": "Binary",
+      "operator": "!=",
+      "left": {
+        "type": "Identifier",
+        "name": "supplier"
+      },
+      "right": {
+        "type": "Member",
+        "object": {
+          "type": "Identifier",
+          "name": "persisted"
+        },
+        "property": "supplier"
+      }
+    }
+  },
+  "received_quantity == null or received_quantity < quantity": {
+    "type": "Binary",
+    "operator": "or",
+    "left": {
+      "type": "Binary",
+      "operator": "==",
+      "left": {
+        "type": "Identifier",
+        "name": "received_quantity"
+      },
+      "right": {
+        "type": "Literal",
+        "value": null
+      }
+    },
+    "right": {
+      "type": "Binary",
+      "operator": "<",
+      "left": {
+        "type": "Identifier",
+        "name": "received_quantity"
+      },
+      "right": {
+        "type": "Identifier",
+        "name": "quantity"
+      }
+    }
+  },
+  "received_quantity == null or received_quantity <= 0 or received_quantity >= quantity": {
+    "type": "Binary",
+    "operator": "or",
+    "left": {
+      "type": "Binary",
+      "operator": "or",
+      "left": {
+        "type": "Binary",
+        "operator": "==",
+        "left": {
+          "type": "Identifier",
+          "name": "received_quantity"
+        },
+        "right": {
+          "type": "Literal",
+          "value": null
+        }
+      },
+      "right": {
+        "type": "Binary",
+        "operator": "<=",
+        "left": {
+          "type": "Identifier",
+          "name": "received_quantity"
+        },
+        "right": {
+          "type": "Literal",
+          "value": 0
+        }
+      }
+    },
+    "right": {
+      "type": "Binary",
+      "operator": ">=",
+      "left": {
+        "type": "Identifier",
+        "name": "received_quantity"
+      },
+      "right": {
+        "type": "Identifier",
+        "name": "quantity"
+      }
+    }
+  },
+  "received_quantity != null and received_quantity > 0": {
+    "type": "Binary",
+    "operator": "and",
+    "left": {
+      "type": "Binary",
+      "operator": "!=",
+      "left": {
+        "type": "Identifier",
+        "name": "received_quantity"
+      },
+      "right": {
+        "type": "Literal",
+        "value": null
+      }
+    },
+    "right": {
+      "type": "Binary",
+      "operator": ">",
+      "left": {
+        "type": "Identifier",
+        "name": "received_quantity"
+      },
+      "right": {
+        "type": "Literal",
+        "value": 0
+      }
+    }
+  },
+  "decision_reason == null": {
+    "type": "Binary",
+    "operator": "==",
+    "left": {
+      "type": "Identifier",
+      "name": "decision_reason"
+    },
+    "right": {
+      "type": "Literal",
+      "value": null
+    }
+  },
+  "request.status != 'ordered'": {
+    "type": "Binary",
+    "operator": "!=",
+    "left": {
+      "type": "Member",
+      "object": {
+        "type": "Identifier",
+        "name": "request"
+      },
+      "property": "status"
+    },
+    "right": {
+      "type": "Literal",
+      "value": "ordered"
+    }
+  },
+  "(request.received_quantity == null and quantity > request.quantity) or (request.received_quantity != null and request.received_quantity + quantity > request.quantity)": {
+    "type": "Binary",
+    "operator": "or",
+    "left": {
+      "type": "Binary",
+      "operator": "and",
+      "left": {
+        "type": "Binary",
+        "operator": "==",
+        "left": {
+          "type": "Member",
+          "object": {
+            "type": "Identifier",
+            "name": "request"
+          },
+          "property": "received_quantity"
+        },
+        "right": {
+          "type": "Literal",
+          "value": null
+        }
+      },
+      "right": {
+        "type": "Binary",
+        "operator": ">",
+        "left": {
+          "type": "Identifier",
+          "name": "quantity"
+        },
+        "right": {
+          "type": "Member",
+          "object": {
+            "type": "Identifier",
+            "name": "request"
+          },
+          "property": "quantity"
+        }
+      }
+    },
+    "right": {
+      "type": "Binary",
+      "operator": "and",
+      "left": {
+        "type": "Binary",
+        "operator": "!=",
+        "left": {
+          "type": "Member",
+          "object": {
+            "type": "Identifier",
+            "name": "request"
+          },
+          "property": "received_quantity"
+        },
+        "right": {
+          "type": "Literal",
+          "value": null
+        }
+      },
+      "right": {
+        "type": "Binary",
+        "operator": ">",
+        "left": {
+          "type": "Binary",
+          "operator": "+",
+          "left": {
+            "type": "Member",
+            "object": {
+              "type": "Identifier",
+              "name": "request"
+            },
+            "property": "received_quantity"
+          },
+          "right": {
+            "type": "Identifier",
+            "name": "quantity"
+          }
+        },
+        "right": {
+          "type": "Member",
+          "object": {
+            "type": "Identifier",
+            "name": "request"
+          },
+          "property": "quantity"
+        }
+      }
+    }
+  },
+  "leases@property.count(1, status == 'active')": {
+    "type": "Aggregation",
+    "collection": "leases",
+    "fn": "count",
+    "expression": {
+      "type": "Literal",
+      "value": 1
+    },
+    "filter": {
+      "type": "Binary",
+      "operator": "==",
+      "left": {
+        "type": "Identifier",
+        "name": "status"
+      },
+      "right": {
+        "type": "Literal",
+        "value": "active"
+      }
+    },
+    "backRef": "property"
+  },
+  "leases@property.sum(monthly_rent, status == 'active')": {
+    "type": "Aggregation",
+    "collection": "leases",
+    "fn": "sum",
+    "expression": {
+      "type": "Identifier",
+      "name": "monthly_rent"
+    },
+    "filter": {
+      "type": "Binary",
+      "operator": "==",
+      "left": {
+        "type": "Identifier",
+        "name": "status"
+      },
+      "right": {
+        "type": "Literal",
+        "value": "active"
+      }
+    },
+    "backRef": "property"
+  },
+  "leases@property.max(end_date, status == 'active')": {
+    "type": "Aggregation",
+    "collection": "leases",
+    "fn": "max",
+    "expression": {
+      "type": "Identifier",
+      "name": "end_date"
+    },
+    "filter": {
+      "type": "Binary",
+      "operator": "==",
+      "left": {
+        "type": "Identifier",
+        "name": "status"
+      },
+      "right": {
+        "type": "Literal",
+        "value": "active"
+      }
+    },
+    "backRef": "property"
+  },
+  "rent_charges@lease.property.sum(amount_received, status == 'paid')": {
+    "type": "Aggregation",
+    "collection": "rent_charges",
+    "fn": "sum",
+    "expression": {
+      "type": "Identifier",
+      "name": "amount_received"
+    },
+    "filter": {
+      "type": "Binary",
+      "operator": "==",
+      "left": {
+        "type": "Identifier",
+        "name": "status"
+      },
+      "right": {
+        "type": "Literal",
+        "value": "paid"
+      }
+    },
+    "backRef": "lease.property"
+  },
+  "rent_charges@lease.property.sum(amount, status != 'paid')": {
+    "type": "Aggregation",
+    "collection": "rent_charges",
+    "fn": "sum",
+    "expression": {
+      "type": "Identifier",
+      "name": "amount"
+    },
+    "filter": {
+      "type": "Binary",
+      "operator": "!=",
+      "left": {
+        "type": "Identifier",
+        "name": "status"
+      },
+      "right": {
+        "type": "Literal",
+        "value": "paid"
+      }
+    },
+    "backRef": "lease.property"
+  },
+  "rent_charges@lease.property.count(1, status == 'late')": {
+    "type": "Aggregation",
+    "collection": "rent_charges",
+    "fn": "count",
+    "expression": {
+      "type": "Literal",
+      "value": 1
+    },
+    "filter": {
+      "type": "Binary",
+      "operator": "==",
+      "left": {
+        "type": "Identifier",
+        "name": "status"
+      },
+      "right": {
+        "type": "Literal",
+        "value": "late"
+      }
+    },
+    "backRef": "lease.property"
+  },
+  "maintenance_requests@lease.property.count(1, status == 'open' or status == 'in_progress')": {
+    "type": "Aggregation",
+    "collection": "maintenance_requests",
+    "fn": "count",
+    "expression": {
+      "type": "Literal",
+      "value": 1
+    },
+    "filter": {
+      "type": "Binary",
+      "operator": "or",
+      "left": {
+        "type": "Binary",
+        "operator": "==",
+        "left": {
+          "type": "Identifier",
+          "name": "status"
+        },
+        "right": {
+          "type": "Literal",
+          "value": "open"
+        }
+      },
+      "right": {
+        "type": "Binary",
+        "operator": "==",
+        "left": {
+          "type": "Identifier",
+          "name": "status"
+        },
+        "right": {
+          "type": "Literal",
+          "value": "in_progress"
+        }
+      }
+    },
+    "backRef": "lease.property"
+  },
+  "estimates@request.lease.property.count(1, status == 'submitted')": {
+    "type": "Aggregation",
+    "collection": "estimates",
+    "fn": "count",
+    "expression": {
+      "type": "Literal",
+      "value": 1
+    },
+    "filter": {
+      "type": "Binary",
+      "operator": "==",
+      "left": {
+        "type": "Identifier",
+        "name": "status"
+      },
+      "right": {
+        "type": "Literal",
+        "value": "submitted"
+      }
+    },
+    "backRef": "request.lease.property"
+  },
+  "property.address": {
+    "type": "Member",
+    "object": {
+      "type": "Identifier",
+      "name": "property"
+    },
+    "property": "address"
+  },
+  "deposit_deductions@lease.sum(amount)": {
+    "type": "Aggregation",
+    "collection": "deposit_deductions",
+    "fn": "sum",
+    "expression": {
+      "type": "Identifier",
+      "name": "amount"
+    },
+    "backRef": "lease"
+  },
+  "deposit_paid - deposit_deducted": {
+    "type": "Binary",
+    "operator": "-",
+    "left": {
+      "type": "Identifier",
+      "name": "deposit_paid"
+    },
+    "right": {
+      "type": "Identifier",
+      "name": "deposit_deducted"
+    }
+  },
+  "rent_charges@lease.count(1, amount >= 0)": {
+    "type": "Aggregation",
+    "collection": "rent_charges",
+    "fn": "count",
+    "expression": {
+      "type": "Literal",
+      "value": 1
+    },
+    "filter": {
+      "type": "Binary",
+      "operator": ">=",
+      "left": {
+        "type": "Identifier",
+        "name": "amount"
+      },
+      "right": {
+        "type": "Literal",
+        "value": 0
+      }
+    },
+    "backRef": "lease"
+  },
+  "rent_charges@lease.count(1, status == 'paid')": {
+    "type": "Aggregation",
+    "collection": "rent_charges",
+    "fn": "count",
+    "expression": {
+      "type": "Literal",
+      "value": 1
+    },
+    "filter": {
+      "type": "Binary",
+      "operator": "==",
+      "left": {
+        "type": "Identifier",
+        "name": "status"
+      },
+      "right": {
+        "type": "Literal",
+        "value": "paid"
+      }
+    },
+    "backRef": "lease"
+  },
+  "rent_charges@lease.count(1, status == 'late')": {
+    "type": "Aggregation",
+    "collection": "rent_charges",
+    "fn": "count",
+    "expression": {
+      "type": "Literal",
+      "value": 1
+    },
+    "filter": {
+      "type": "Binary",
+      "operator": "==",
+      "left": {
+        "type": "Identifier",
+        "name": "status"
+      },
+      "right": {
+        "type": "Literal",
+        "value": "late"
+      }
+    },
+    "backRef": "lease"
+  },
+  "rent_charges@lease.sum(amount, status != 'paid')": {
+    "type": "Aggregation",
+    "collection": "rent_charges",
+    "fn": "sum",
+    "expression": {
+      "type": "Identifier",
+      "name": "amount"
+    },
+    "filter": {
+      "type": "Binary",
+      "operator": "!=",
+      "left": {
+        "type": "Identifier",
+        "name": "status"
+      },
+      "right": {
+        "type": "Literal",
+        "value": "paid"
+      }
+    },
+    "backRef": "lease"
+  },
+  "rent_charges@lease.max(paid_on, status == 'paid')": {
+    "type": "Aggregation",
+    "collection": "rent_charges",
+    "fn": "max",
+    "expression": {
+      "type": "Identifier",
+      "name": "paid_on"
+    },
+    "filter": {
+      "type": "Binary",
+      "operator": "==",
+      "left": {
+        "type": "Identifier",
+        "name": "status"
+      },
+      "right": {
+        "type": "Literal",
+        "value": "paid"
+      }
+    },
+    "backRef": "lease"
+  },
+  "status != 'active'": {
+    "type": "Binary",
+    "operator": "!=",
+    "left": {
+      "type": "Identifier",
+      "name": "status"
+    },
+    "right": {
+      "type": "Literal",
+      "value": "active"
+    }
+  },
+  "start_date != null and end_date != null and end_date <= start_date": {
+    "type": "Binary",
+    "operator": "and",
+    "left": {
+      "type": "Binary",
+      "operator": "and",
+      "left": {
+        "type": "Binary",
+        "operator": "!=",
+        "left": {
+          "type": "Identifier",
+          "name": "start_date"
+        },
+        "right": {
+          "type": "Literal",
+          "value": null
+        }
+      },
+      "right": {
+        "type": "Binary",
+        "operator": "!=",
+        "left": {
+          "type": "Identifier",
+          "name": "end_date"
+        },
+        "right": {
+          "type": "Literal",
+          "value": null
+        }
+      }
+    },
+    "right": {
+      "type": "Binary",
+      "operator": "<=",
+      "left": {
+        "type": "Identifier",
+        "name": "end_date"
+      },
+      "right": {
+        "type": "Identifier",
+        "name": "start_date"
+      }
+    }
+  },
+  "end_date > today()": {
+    "type": "Binary",
+    "operator": ">",
+    "left": {
+      "type": "Identifier",
+      "name": "end_date"
+    },
+    "right": {
+      "type": "Call",
+      "callee": "today",
+      "args": []
+    }
+  },
+  "deposit_refunded != null and deposit_refunded > deposit_paid": {
+    "type": "Binary",
+    "operator": "and",
+    "left": {
+      "type": "Binary",
+      "operator": "!=",
+      "left": {
+        "type": "Identifier",
+        "name": "deposit_refunded"
+      },
+      "right": {
+        "type": "Literal",
+        "value": null
+      }
+    },
+    "right": {
+      "type": "Binary",
+      "operator": ">",
+      "left": {
+        "type": "Identifier",
+        "name": "deposit_refunded"
+      },
+      "right": {
+        "type": "Identifier",
+        "name": "deposit_paid"
+      }
+    }
+  },
+  "status == 'active' and (deposit_settled_on != null or deposit_refunded != null or inspected_on != null)": {
+    "type": "Binary",
+    "operator": "and",
+    "left": {
+      "type": "Binary",
+      "operator": "==",
+      "left": {
+        "type": "Identifier",
+        "name": "status"
+      },
+      "right": {
+        "type": "Literal",
+        "value": "active"
+      }
+    },
+    "right": {
+      "type": "Binary",
+      "operator": "or",
+      "left": {
+        "type": "Binary",
+        "operator": "or",
+        "left": {
+          "type": "Binary",
+          "operator": "!=",
+          "left": {
+            "type": "Identifier",
+            "name": "deposit_settled_on"
+          },
+          "right": {
+            "type": "Literal",
+            "value": null
+          }
+        },
+        "right": {
+          "type": "Binary",
+          "operator": "!=",
+          "left": {
+            "type": "Identifier",
+            "name": "deposit_refunded"
+          },
+          "right": {
+            "type": "Literal",
+            "value": null
+          }
+        }
+      },
+      "right": {
+        "type": "Binary",
+        "operator": "!=",
+        "left": {
+          "type": "Identifier",
+          "name": "inspected_on"
+        },
+        "right": {
+          "type": "Literal",
+          "value": null
+        }
+      }
+    }
+  },
+  "inspected_on == null or deposit_settled_on == null or deposit_refunded == null or (deposit_deducted == null and deposit_refunded != deposit_paid) or (deposit_deducted != null and deposit_refunded != deposit_to_return)": {
+    "type": "Binary",
+    "operator": "or",
+    "left": {
+      "type": "Binary",
+      "operator": "or",
+      "left": {
+        "type": "Binary",
+        "operator": "or",
+        "left": {
+          "type": "Binary",
+          "operator": "or",
+          "left": {
+            "type": "Binary",
+            "operator": "==",
+            "left": {
+              "type": "Identifier",
+              "name": "inspected_on"
+            },
+            "right": {
+              "type": "Literal",
+              "value": null
+            }
+          },
+          "right": {
+            "type": "Binary",
+            "operator": "==",
+            "left": {
+              "type": "Identifier",
+              "name": "deposit_settled_on"
+            },
+            "right": {
+              "type": "Literal",
+              "value": null
+            }
+          }
+        },
+        "right": {
+          "type": "Binary",
+          "operator": "==",
+          "left": {
+            "type": "Identifier",
+            "name": "deposit_refunded"
+          },
+          "right": {
+            "type": "Literal",
+            "value": null
+          }
+        }
+      },
+      "right": {
+        "type": "Binary",
+        "operator": "and",
+        "left": {
+          "type": "Binary",
+          "operator": "==",
+          "left": {
+            "type": "Identifier",
+            "name": "deposit_deducted"
+          },
+          "right": {
+            "type": "Literal",
+            "value": null
+          }
+        },
+        "right": {
+          "type": "Binary",
+          "operator": "!=",
+          "left": {
+            "type": "Identifier",
+            "name": "deposit_refunded"
+          },
+          "right": {
+            "type": "Identifier",
+            "name": "deposit_paid"
+          }
+        }
+      }
+    },
+    "right": {
+      "type": "Binary",
+      "operator": "and",
+      "left": {
+        "type": "Binary",
+        "operator": "!=",
+        "left": {
+          "type": "Identifier",
+          "name": "deposit_deducted"
+        },
+        "right": {
+          "type": "Literal",
+          "value": null
+        }
+      },
+      "right": {
+        "type": "Binary",
+        "operator": "!=",
+        "left": {
+          "type": "Identifier",
+          "name": "deposit_refunded"
+        },
+        "right": {
+          "type": "Identifier",
+          "name": "deposit_to_return"
+        }
+      }
+    }
+  },
+  "lease + rent_month": {
+    "type": "Binary",
+    "operator": "+",
+    "left": {
+      "type": "Identifier",
+      "name": "lease"
+    },
+    "right": {
+      "type": "Identifier",
+      "name": "rent_month"
+    }
+  },
+  "status != 'due'": {
+    "type": "Binary",
+    "operator": "!=",
+    "left": {
+      "type": "Identifier",
+      "name": "status"
+    },
+    "right": {
+      "type": "Literal",
+      "value": "due"
+    }
+  },
+  "lease.status != 'active'": {
+    "type": "Binary",
+    "operator": "!=",
+    "left": {
+      "type": "Member",
+      "object": {
+        "type": "Identifier",
+        "name": "lease"
+      },
+      "property": "status"
+    },
+    "right": {
+      "type": "Literal",
+      "value": "active"
+    }
+  },
+  "amount != lease.monthly_rent": {
+    "type": "Binary",
+    "operator": "!=",
+    "left": {
+      "type": "Identifier",
+      "name": "amount"
+    },
+    "right": {
+      "type": "Member",
+      "object": {
+        "type": "Identifier",
+        "name": "lease"
+      },
+      "property": "monthly_rent"
+    }
+  },
+  "day(due_date) != lease.due_day": {
+    "type": "Binary",
+    "operator": "!=",
+    "left": {
+      "type": "Call",
+      "callee": "day",
+      "args": [
+        {
+          "type": "Identifier",
+          "name": "due_date"
+        }
+      ]
+    },
+    "right": {
+      "type": "Member",
+      "object": {
+        "type": "Identifier",
+        "name": "lease"
+      },
+      "property": "due_day"
+    }
+  },
+  "due_date > lease.end_date": {
+    "type": "Binary",
+    "operator": ">",
+    "left": {
+      "type": "Identifier",
+      "name": "due_date"
+    },
+    "right": {
+      "type": "Member",
+      "object": {
+        "type": "Identifier",
+        "name": "lease"
+      },
+      "property": "end_date"
+    }
+  },
+  "rental_policy.late_rent_days == null or late_after_days != rental_policy.late_rent_days": {
+    "type": "Binary",
+    "operator": "or",
+    "left": {
+      "type": "Binary",
+      "operator": "==",
+      "left": {
+        "type": "Member",
+        "object": {
+          "type": "Identifier",
+          "name": "rental_policy"
+        },
+        "property": "late_rent_days"
+      },
+      "right": {
+        "type": "Literal",
+        "value": null
+      }
+    },
+    "right": {
+      "type": "Binary",
+      "operator": "!=",
+      "left": {
+        "type": "Identifier",
+        "name": "late_after_days"
+      },
+      "right": {
+        "type": "Member",
+        "object": {
+          "type": "Identifier",
+          "name": "rental_policy"
+        },
+        "property": "late_rent_days"
+      }
+    }
+  },
+  "paid_on == null or amount_received == null": {
+    "type": "Binary",
+    "operator": "or",
+    "left": {
+      "type": "Binary",
+      "operator": "==",
+      "left": {
+        "type": "Identifier",
+        "name": "paid_on"
+      },
+      "right": {
+        "type": "Literal",
+        "value": null
+      }
+    },
+    "right": {
+      "type": "Binary",
+      "operator": "==",
+      "left": {
+        "type": "Identifier",
+        "name": "amount_received"
+      },
+      "right": {
+        "type": "Literal",
+        "value": null
+      }
+    }
+  },
+  "lease.property_address": {
+    "type": "Member",
+    "object": {
+      "type": "Identifier",
+      "name": "lease"
+    },
+    "property": "property_address"
+  },
+  "estimates@request.count(1, status == 'approved' or status == 'cleared')": {
+    "type": "Aggregation",
+    "collection": "estimates",
+    "fn": "count",
+    "expression": {
+      "type": "Literal",
+      "value": 1
+    },
+    "filter": {
+      "type": "Binary",
+      "operator": "or",
+      "left": {
+        "type": "Binary",
+        "operator": "==",
+        "left": {
+          "type": "Identifier",
+          "name": "status"
+        },
+        "right": {
+          "type": "Literal",
+          "value": "approved"
+        }
+      },
+      "right": {
+        "type": "Binary",
+        "operator": "==",
+        "left": {
+          "type": "Identifier",
+          "name": "status"
+        },
+        "right": {
+          "type": "Literal",
+          "value": "cleared"
+        }
+      }
+    },
+    "backRef": "request"
+  },
+  "estimates@request.count(1, status == 'refused')": {
+    "type": "Aggregation",
+    "collection": "estimates",
+    "fn": "count",
+    "expression": {
+      "type": "Literal",
+      "value": 1
+    },
+    "filter": {
+      "type": "Binary",
+      "operator": "==",
+      "left": {
+        "type": "Identifier",
+        "name": "status"
+      },
+      "right": {
+        "type": "Literal",
+        "value": "refused"
+      }
+    },
+    "backRef": "request"
+  },
+  "status != 'open'": {
+    "type": "Binary",
+    "operator": "!=",
+    "left": {
+      "type": "Identifier",
+      "name": "status"
+    },
+    "right": {
+      "type": "Literal",
+      "value": "open"
+    }
+  },
+  "go_aheads == 0": {
+    "type": "Binary",
+    "operator": "==",
+    "left": {
+      "type": "Identifier",
+      "name": "go_aheads"
+    },
+    "right": {
+      "type": "Literal",
+      "value": 0
+    }
+  },
+  "refusals == 0": {
+    "type": "Binary",
+    "operator": "==",
+    "left": {
+      "type": "Identifier",
+      "name": "refusals"
+    },
+    "right": {
+      "type": "Literal",
+      "value": 0
+    }
+  },
+  "final_cost == null": {
+    "type": "Binary",
+    "operator": "==",
+    "left": {
+      "type": "Identifier",
+      "name": "final_cost"
+    },
+    "right": {
+      "type": "Literal",
+      "value": null
+    }
+  },
+  "rental_policy.estimate_limit == null or amount > rental_policy.estimate_limit": {
+    "type": "Binary",
+    "operator": "or",
+    "left": {
+      "type": "Binary",
+      "operator": "==",
+      "left": {
+        "type": "Member",
+        "object": {
+          "type": "Identifier",
+          "name": "rental_policy"
+        },
+        "property": "estimate_limit"
+      },
+      "right": {
+        "type": "Literal",
+        "value": null
+      }
+    },
+    "right": {
+      "type": "Binary",
+      "operator": ">",
+      "left": {
+        "type": "Identifier",
+        "name": "amount"
+      },
+      "right": {
+        "type": "Member",
+        "object": {
+          "type": "Identifier",
+          "name": "rental_policy"
+        },
+        "property": "estimate_limit"
+      }
+    }
+  },
+  "request.description": {
+    "type": "Member",
+    "object": {
+      "type": "Identifier",
+      "name": "request"
+    },
+    "property": "description"
+  },
+  "request.urgency": {
+    "type": "Member",
+    "object": {
+      "type": "Identifier",
+      "name": "request"
+    },
+    "property": "urgency"
+  },
+  "request.property_address": {
+    "type": "Member",
+    "object": {
+      "type": "Identifier",
+      "name": "request"
+    },
+    "property": "property_address"
+  },
+  "status != 'submitted'": {
+    "type": "Binary",
+    "operator": "!=",
+    "left": {
+      "type": "Identifier",
+      "name": "status"
+    },
+    "right": {
+      "type": "Literal",
+      "value": "submitted"
+    }
+  },
+  "request.status != 'open'": {
+    "type": "Binary",
+    "operator": "!=",
+    "left": {
+      "type": "Member",
+      "object": {
+        "type": "Identifier",
+        "name": "request"
+      },
+      "property": "status"
+    },
+    "right": {
+      "type": "Literal",
+      "value": "open"
+    }
+  },
+  "rental_policy.estimate_limit != null and amount <= rental_policy.estimate_limit": {
+    "type": "Binary",
+    "operator": "and",
+    "left": {
+      "type": "Binary",
+      "operator": "!=",
+      "left": {
+        "type": "Member",
+        "object": {
+          "type": "Identifier",
+          "name": "rental_policy"
+        },
+        "property": "estimate_limit"
+      },
+      "right": {
+        "type": "Literal",
+        "value": null
+      }
+    },
+    "right": {
+      "type": "Binary",
+      "operator": "<=",
+      "left": {
+        "type": "Identifier",
+        "name": "amount"
+      },
+      "right": {
+        "type": "Member",
+        "object": {
+          "type": "Identifier",
+          "name": "rental_policy"
+        },
+        "property": "estimate_limit"
+      }
+    }
+  },
+  "refusal_reason == null": {
+    "type": "Binary",
+    "operator": "==",
+    "left": {
+      "type": "Identifier",
+      "name": "refusal_reason"
+    },
+    "right": {
+      "type": "Literal",
+      "value": null
+    }
+  },
+  "persisted.status != 'submitted' and amount != persisted.amount": {
+    "type": "Binary",
+    "operator": "and",
+    "left": {
+      "type": "Binary",
+      "operator": "!=",
+      "left": {
+        "type": "Member",
+        "object": {
+          "type": "Identifier",
+          "name": "persisted"
+        },
+        "property": "status"
+      },
+      "right": {
+        "type": "Literal",
+        "value": "submitted"
+      }
+    },
+    "right": {
+      "type": "Binary",
+      "operator": "!=",
+      "left": {
+        "type": "Identifier",
+        "name": "amount"
+      },
+      "right": {
+        "type": "Member",
+        "object": {
+          "type": "Identifier",
+          "name": "persisted"
+        },
+        "property": "amount"
+      }
+    }
+  },
+  "(lease.status != 'ended' and lease.status != 'ended_early') or lease.deposit_settled_on != null": {
+    "type": "Binary",
+    "operator": "or",
+    "left": {
+      "type": "Binary",
+      "operator": "and",
+      "left": {
+        "type": "Binary",
+        "operator": "!=",
+        "left": {
+          "type": "Member",
+          "object": {
+            "type": "Identifier",
+            "name": "lease"
+          },
+          "property": "status"
+        },
+        "right": {
+          "type": "Literal",
+          "value": "ended"
+        }
+      },
+      "right": {
+        "type": "Binary",
+        "operator": "!=",
+        "left": {
+          "type": "Member",
+          "object": {
+            "type": "Identifier",
+            "name": "lease"
+          },
+          "property": "status"
+        },
+        "right": {
+          "type": "Literal",
+          "value": "ended_early"
+        }
+      }
+    },
+    "right": {
+      "type": "Binary",
+      "operator": "!=",
+      "left": {
+        "type": "Member",
+        "object": {
+          "type": "Identifier",
+          "name": "lease"
+        },
+        "property": "deposit_settled_on"
+      },
+      "right": {
+        "type": "Literal",
+        "value": null
+      }
+    }
+  },
+  "amount > lease.deposit_paid or (lease.deposit_deducted != null and lease.deposit_deducted + amount > lease.deposit_paid)": {
+    "type": "Binary",
+    "operator": "or",
+    "left": {
+      "type": "Binary",
+      "operator": ">",
+      "left": {
+        "type": "Identifier",
+        "name": "amount"
+      },
+      "right": {
+        "type": "Member",
+        "object": {
+          "type": "Identifier",
+          "name": "lease"
+        },
+        "property": "deposit_paid"
+      }
+    },
+    "right": {
+      "type": "Binary",
+      "operator": "and",
+      "left": {
+        "type": "Binary",
+        "operator": "!=",
+        "left": {
+          "type": "Member",
+          "object": {
+            "type": "Identifier",
+            "name": "lease"
+          },
+          "property": "deposit_deducted"
+        },
+        "right": {
+          "type": "Literal",
+          "value": null
+        }
+      },
+      "right": {
+        "type": "Binary",
+        "operator": ">",
+        "left": {
+          "type": "Binary",
+          "operator": "+",
+          "left": {
+            "type": "Member",
+            "object": {
+              "type": "Identifier",
+              "name": "lease"
+            },
+            "property": "deposit_deducted"
+          },
+          "right": {
+            "type": "Identifier",
+            "name": "amount"
+          }
+        },
+        "right": {
+          "type": "Member",
+          "object": {
+            "type": "Identifier",
+            "name": "lease"
+          },
+          "property": "deposit_paid"
+        }
+      }
+    }
+  },
+  "amount > lease.deposit_paid or (lease.deposit_deducted != null and lease.deposit_deducted - persisted.amount + amount > lease.deposit_paid)": {
+    "type": "Binary",
+    "operator": "or",
+    "left": {
+      "type": "Binary",
+      "operator": ">",
+      "left": {
+        "type": "Identifier",
+        "name": "amount"
+      },
+      "right": {
+        "type": "Member",
+        "object": {
+          "type": "Identifier",
+          "name": "lease"
+        },
+        "property": "deposit_paid"
+      }
+    },
+    "right": {
+      "type": "Binary",
+      "operator": "and",
+      "left": {
+        "type": "Binary",
+        "operator": "!=",
+        "left": {
+          "type": "Member",
+          "object": {
+            "type": "Identifier",
+            "name": "lease"
+          },
+          "property": "deposit_deducted"
+        },
+        "right": {
+          "type": "Literal",
+          "value": null
+        }
+      },
+      "right": {
+        "type": "Binary",
+        "operator": ">",
+        "left": {
+          "type": "Binary",
+          "operator": "+",
+          "left": {
+            "type": "Binary",
+            "operator": "-",
+            "left": {
+              "type": "Member",
+              "object": {
+                "type": "Identifier",
+                "name": "lease"
+              },
+              "property": "deposit_deducted"
+            },
+            "right": {
+              "type": "Member",
+              "object": {
+                "type": "Identifier",
+                "name": "persisted"
+              },
+              "property": "amount"
+            }
+          },
+          "right": {
+            "type": "Identifier",
+            "name": "amount"
+          }
+        },
+        "right": {
+          "type": "Member",
+          "object": {
+            "type": "Identifier",
+            "name": "lease"
+          },
+          "property": "deposit_paid"
+        }
+      }
+    }
+  },
+  "approval_policy.approval_threshold == null or amount > approval_policy.approval_threshold": {
+    "type": "Binary",
+    "operator": "or",
+    "left": {
+      "type": "Binary",
+      "operator": "==",
+      "left": {
+        "type": "Member",
+        "object": {
+          "type": "Identifier",
+          "name": "approval_policy"
+        },
+        "property": "approval_threshold"
+      },
+      "right": {
+        "type": "Literal",
+        "value": null
+      }
+    },
+    "right": {
+      "type": "Binary",
+      "operator": ">",
+      "left": {
+        "type": "Identifier",
+        "name": "amount"
+      },
+      "right": {
+        "type": "Member",
+        "object": {
+          "type": "Identifier",
+          "name": "approval_policy"
+        },
+        "property": "approval_threshold"
+      }
+    }
+  },
+  "service * 1000000 + professional": {
+    "type": "Binary",
+    "operator": "+",
+    "left": {
+      "type": "Binary",
+      "operator": "*",
+      "left": {
+        "type": "Identifier",
+        "name": "service"
+      },
+      "right": {
+        "type": "Literal",
+        "value": 1000000
+      }
+    },
+    "right": {
+      "type": "Identifier",
+      "name": "professional"
+    }
+  },
+  "professional.user == actor": {
+    "type": "Binary",
+    "operator": "==",
+    "left": {
+      "type": "Member",
+      "object": {
+        "type": "Identifier",
+        "name": "professional"
+      },
+      "property": "user"
+    },
+    "right": {
+      "type": "Identifier",
+      "name": "actor"
+    }
+  },
+  "service.service_professionals@service.count(null, pair == written.service_pair) == 0": {
+    "type": "Binary",
+    "operator": "==",
+    "left": {
+      "type": "Aggregation",
+      "collection": "service_professionals",
+      "fn": "count",
+      "expression": {
+        "type": "Literal",
+        "value": null
+      },
+      "filter": {
+        "type": "Binary",
+        "operator": "==",
+        "left": {
+          "type": "Identifier",
+          "name": "pair"
+        },
+        "right": {
+          "type": "Member",
+          "object": {
+            "type": "Identifier",
+            "name": "written"
+          },
+          "property": "service_pair"
+        }
+      },
+      "backRef": "service",
+      "via": "service"
+    },
+    "right": {
+      "type": "Literal",
+      "value": 0
+    }
+  },
+  "landlord == actor": {
+    "type": "Binary",
+    "operator": "==",
+    "left": {
+      "type": "Identifier",
+      "name": "landlord"
+    },
+    "right": {
+      "type": "Identifier",
+      "name": "actor"
+    }
+  },
+  "value == property.landlord": {
+    "type": "Binary",
+    "operator": "==",
+    "left": {
+      "type": "Identifier",
+      "name": "value"
+    },
+    "right": {
+      "type": "Member",
+      "object": {
+        "type": "Identifier",
+        "name": "property"
+      },
+      "property": "landlord"
+    }
+  },
+  "renter == actor": {
+    "type": "Binary",
+    "operator": "==",
+    "left": {
+      "type": "Identifier",
+      "name": "renter"
+    },
+    "right": {
+      "type": "Identifier",
+      "name": "actor"
+    }
+  },
+  "lease.renter == actor": {
+    "type": "Binary",
+    "operator": "==",
+    "left": {
+      "type": "Member",
+      "object": {
+        "type": "Identifier",
+        "name": "lease"
+      },
+      "property": "renter"
+    },
+    "right": {
+      "type": "Identifier",
+      "name": "actor"
+    }
+  },
+  "lease.landlord == actor": {
+    "type": "Binary",
+    "operator": "==",
+    "left": {
+      "type": "Member",
+      "object": {
+        "type": "Identifier",
+        "name": "lease"
+      },
+      "property": "landlord"
+    },
+    "right": {
+      "type": "Identifier",
+      "name": "actor"
+    }
+  },
+  "actor.has_role('renter') and not actor.has_role('staff') and not lease.is_mine_as_renter": {
+    "type": "Binary",
+    "operator": "and",
+    "left": {
+      "type": "Binary",
+      "operator": "and",
+      "left": {
+        "type": "Call",
+        "callee": "contains",
+        "args": [
+          {
+            "type": "Member",
+            "object": {
+              "type": "Identifier",
+              "name": "actor"
+            },
+            "property": "roles"
+          },
+          {
+            "type": "Literal",
+            "value": "renter"
+          }
+        ]
+      },
+      "right": {
+        "type": "Unary",
+        "operator": "not",
+        "operand": {
+          "type": "Call",
+          "callee": "contains",
+          "args": [
+            {
+              "type": "Member",
+              "object": {
+                "type": "Identifier",
+                "name": "actor"
+              },
+              "property": "roles"
+            },
+            {
+              "type": "Literal",
+              "value": "staff"
+            }
+          ]
+        }
+      }
+    },
+    "right": {
+      "type": "Unary",
+      "operator": "not",
+      "operand": {
+        "type": "Member",
+        "object": {
+          "type": "Identifier",
+          "name": "lease"
+        },
+        "property": "is_mine_as_renter"
+      }
+    }
+  },
+  "value == request.lease": {
+    "type": "Binary",
+    "operator": "==",
+    "left": {
+      "type": "Identifier",
+      "name": "value"
+    },
+    "right": {
+      "type": "Member",
+      "object": {
+        "type": "Identifier",
+        "name": "request"
+      },
+      "property": "lease"
+    }
+  },
+  "value == lease.landlord": {
+    "type": "Binary",
+    "operator": "==",
+    "left": {
+      "type": "Identifier",
+      "name": "value"
+    },
+    "right": {
+      "type": "Member",
+      "object": {
+        "type": "Identifier",
+        "name": "lease"
+      },
+      "property": "landlord"
+    }
+  },
+  "sales@holding.cash_account.sum(proceeds)": {
+    "type": "Aggregation",
+    "collection": "sales",
+    "fn": "sum",
+    "expression": {
+      "type": "Identifier",
+      "name": "proceeds"
+    },
+    "backRef": "holding.cash_account"
+  },
+  "stop_orders@holding.cash_account.sum(proceeds, status == 'triggered')": {
+    "type": "Aggregation",
+    "collection": "stop_orders",
+    "fn": "sum",
+    "expression": {
+      "type": "Identifier",
+      "name": "proceeds"
+    },
+    "filter": {
+      "type": "Binary",
+      "operator": "==",
+      "left": {
+        "type": "Identifier",
+        "name": "status"
+      },
+      "right": {
+        "type": "Literal",
+        "value": "triggered"
+      }
+    },
+    "backRef": "holding.cash_account"
+  },
+  "sale_proceeds == null ? stop_proceeds : (stop_proceeds == null ? sale_proceeds : sale_proceeds + stop_proceeds)": {
+    "type": "Conditional",
+    "test": {
+      "type": "Binary",
+      "operator": "==",
+      "left": {
+        "type": "Identifier",
+        "name": "sale_proceeds"
+      },
+      "right": {
+        "type": "Literal",
+        "value": null
+      }
+    },
+    "consequent": {
+      "type": "Identifier",
+      "name": "stop_proceeds"
+    },
+    "alternate": {
+      "type": "Conditional",
+      "test": {
+        "type": "Binary",
+        "operator": "==",
+        "left": {
+          "type": "Identifier",
+          "name": "stop_proceeds"
+        },
+        "right": {
+          "type": "Literal",
+          "value": null
+        }
+      },
+      "consequent": {
+        "type": "Identifier",
+        "name": "sale_proceeds"
+      },
+      "alternate": {
+        "type": "Binary",
+        "operator": "+",
+        "left": {
+          "type": "Identifier",
+          "name": "sale_proceeds"
+        },
+        "right": {
+          "type": "Identifier",
+          "name": "stop_proceeds"
+        }
+      }
+    }
+  },
+  "withdrawal_requests@account.cash_account.sum(amount, status != 'rejected')": {
+    "type": "Aggregation",
+    "collection": "withdrawal_requests",
+    "fn": "sum",
+    "expression": {
+      "type": "Identifier",
+      "name": "amount"
+    },
+    "filter": {
+      "type": "Binary",
+      "operator": "!=",
+      "left": {
+        "type": "Identifier",
+        "name": "status"
+      },
+      "right": {
+        "type": "Literal",
+        "value": "rejected"
+      }
+    },
+    "backRef": "account.cash_account"
+  },
+  "proceeds == null ? opening_balance : opening_balance + proceeds": {
+    "type": "Conditional",
+    "test": {
+      "type": "Binary",
+      "operator": "==",
+      "left": {
+        "type": "Identifier",
+        "name": "proceeds"
+      },
+      "right": {
+        "type": "Literal",
+        "value": null
+      }
+    },
+    "consequent": {
+      "type": "Identifier",
+      "name": "opening_balance"
+    },
+    "alternate": {
+      "type": "Binary",
+      "operator": "+",
+      "left": {
+        "type": "Identifier",
+        "name": "opening_balance"
+      },
+      "right": {
+        "type": "Identifier",
+        "name": "proceeds"
+      }
+    }
+  },
+  "withdrawn == null ? credited : credited - withdrawn": {
+    "type": "Conditional",
+    "test": {
+      "type": "Binary",
+      "operator": "==",
+      "left": {
+        "type": "Identifier",
+        "name": "withdrawn"
+      },
+      "right": {
+        "type": "Literal",
+        "value": null
+      }
+    },
+    "consequent": {
+      "type": "Identifier",
+      "name": "credited"
+    },
+    "alternate": {
+      "type": "Binary",
+      "operator": "-",
+      "left": {
+        "type": "Identifier",
+        "name": "credited"
+      },
+      "right": {
+        "type": "Identifier",
+        "name": "withdrawn"
+      }
+    }
+  },
+  "withdrawn != null and (proceeds == null ? opening_balance < withdrawn : opening_balance + proceeds < withdrawn)": {
+    "type": "Binary",
+    "operator": "and",
+    "left": {
+      "type": "Binary",
+      "operator": "!=",
+      "left": {
+        "type": "Identifier",
+        "name": "withdrawn"
+      },
+      "right": {
+        "type": "Literal",
+        "value": null
+      }
+    },
+    "right": {
+      "type": "Conditional",
+      "test": {
+        "type": "Binary",
+        "operator": "==",
+        "left": {
+          "type": "Identifier",
+          "name": "proceeds"
+        },
+        "right": {
+          "type": "Literal",
+          "value": null
+        }
+      },
+      "consequent": {
+        "type": "Binary",
+        "operator": "<",
+        "left": {
+          "type": "Identifier",
+          "name": "opening_balance"
+        },
+        "right": {
+          "type": "Identifier",
+          "name": "withdrawn"
+        }
+      },
+      "alternate": {
+        "type": "Binary",
+        "operator": "<",
+        "left": {
+          "type": "Binary",
+          "operator": "+",
+          "left": {
+            "type": "Identifier",
+            "name": "opening_balance"
+          },
+          "right": {
+            "type": "Identifier",
+            "name": "proceeds"
+          }
+        },
+        "right": {
+          "type": "Identifier",
+          "name": "withdrawn"
+        }
+      }
+    }
+  },
+  "sales@holding.sum(units)": {
+    "type": "Aggregation",
+    "collection": "sales",
+    "fn": "sum",
+    "expression": {
+      "type": "Identifier",
+      "name": "units"
+    },
+    "backRef": "holding"
+  },
+  "stop_orders@holding.sum(units, status == 'triggered')": {
+    "type": "Aggregation",
+    "collection": "stop_orders",
+    "fn": "sum",
+    "expression": {
+      "type": "Identifier",
+      "name": "units"
+    },
+    "filter": {
+      "type": "Binary",
+      "operator": "==",
+      "left": {
+        "type": "Identifier",
+        "name": "status"
+      },
+      "right": {
+        "type": "Literal",
+        "value": "triggered"
+      }
+    },
+    "backRef": "holding"
+  },
+  "units - (units_sold == null ? 0 : units_sold) - (units_stopped == null ? 0 : units_stopped)": {
+    "type": "Binary",
+    "operator": "-",
+    "left": {
+      "type": "Binary",
+      "operator": "-",
+      "left": {
+        "type": "Identifier",
+        "name": "units"
+      },
+      "right": {
+        "type": "Conditional",
+        "test": {
+          "type": "Binary",
+          "operator": "==",
+          "left": {
+            "type": "Identifier",
+            "name": "units_sold"
+          },
+          "right": {
+            "type": "Literal",
+            "value": null
+          }
+        },
+        "consequent": {
+          "type": "Literal",
+          "value": 0
+        },
+        "alternate": {
+          "type": "Identifier",
+          "name": "units_sold"
+        }
+      }
+    },
+    "right": {
+      "type": "Conditional",
+      "test": {
+        "type": "Binary",
+        "operator": "==",
+        "left": {
+          "type": "Identifier",
+          "name": "units_stopped"
+        },
+        "right": {
+          "type": "Literal",
+          "value": null
+        }
+      },
+      "consequent": {
+        "type": "Literal",
+        "value": 0
+      },
+      "alternate": {
+        "type": "Identifier",
+        "name": "units_stopped"
+      }
+    }
+  },
+  "units < (units_sold == null ? 0 : units_sold) + (units_stopped == null ? 0 : units_stopped)": {
+    "type": "Binary",
+    "operator": "<",
+    "left": {
+      "type": "Identifier",
+      "name": "units"
+    },
+    "right": {
+      "type": "Binary",
+      "operator": "+",
+      "left": {
+        "type": "Conditional",
+        "test": {
+          "type": "Binary",
+          "operator": "==",
+          "left": {
+            "type": "Identifier",
+            "name": "units_sold"
+          },
+          "right": {
+            "type": "Literal",
+            "value": null
+          }
+        },
+        "consequent": {
+          "type": "Literal",
+          "value": 0
+        },
+        "alternate": {
+          "type": "Identifier",
+          "name": "units_sold"
+        }
+      },
+      "right": {
+        "type": "Conditional",
+        "test": {
+          "type": "Binary",
+          "operator": "==",
+          "left": {
+            "type": "Identifier",
+            "name": "units_stopped"
+          },
+          "right": {
+            "type": "Literal",
+            "value": null
+          }
+        },
+        "consequent": {
+          "type": "Literal",
+          "value": 0
+        },
+        "alternate": {
+          "type": "Identifier",
+          "name": "units_stopped"
+        }
+      }
+    }
+  },
+  "units > holding.units_held": {
+    "type": "Binary",
+    "operator": ">",
+    "left": {
+      "type": "Identifier",
+      "name": "units"
+    },
+    "right": {
+      "type": "Member",
+      "object": {
+        "type": "Identifier",
+        "name": "holding"
+      },
+      "property": "units_held"
+    }
+  },
+  "executed_price == null or holding.current_price == null or executed_price != holding.current_price": {
+    "type": "Binary",
+    "operator": "or",
+    "left": {
+      "type": "Binary",
+      "operator": "or",
+      "left": {
+        "type": "Binary",
+        "operator": "==",
+        "left": {
+          "type": "Identifier",
+          "name": "executed_price"
+        },
+        "right": {
+          "type": "Literal",
+          "value": null
+        }
+      },
+      "right": {
+        "type": "Binary",
+        "operator": "==",
+        "left": {
+          "type": "Member",
+          "object": {
+            "type": "Identifier",
+            "name": "holding"
+          },
+          "property": "current_price"
+        },
+        "right": {
+          "type": "Literal",
+          "value": null
+        }
+      }
+    },
+    "right": {
+      "type": "Binary",
+      "operator": "!=",
+      "left": {
+        "type": "Identifier",
+        "name": "executed_price"
+      },
+      "right": {
+        "type": "Member",
+        "object": {
+          "type": "Identifier",
+          "name": "holding"
+        },
+        "property": "current_price"
+      }
+    }
+  },
+  "holding.current_price == null or holding.current_price > trigger_price": {
+    "type": "Binary",
+    "operator": "or",
+    "left": {
+      "type": "Binary",
+      "operator": "==",
+      "left": {
+        "type": "Member",
+        "object": {
+          "type": "Identifier",
+          "name": "holding"
+        },
+        "property": "current_price"
+      },
+      "right": {
+        "type": "Literal",
+        "value": null
+      }
+    },
+    "right": {
+      "type": "Binary",
+      "operator": ">",
+      "left": {
+        "type": "Member",
+        "object": {
+          "type": "Identifier",
+          "name": "holding"
+        },
+        "property": "current_price"
+      },
+      "right": {
+        "type": "Identifier",
+        "name": "trigger_price"
+      }
+    }
+  },
+  "proceeds == null or executed_price == null or proceeds != units * executed_price": {
+    "type": "Binary",
+    "operator": "or",
+    "left": {
+      "type": "Binary",
+      "operator": "or",
+      "left": {
+        "type": "Binary",
+        "operator": "==",
+        "left": {
+          "type": "Identifier",
+          "name": "proceeds"
+        },
+        "right": {
+          "type": "Literal",
+          "value": null
+        }
+      },
+      "right": {
+        "type": "Binary",
+        "operator": "==",
+        "left": {
+          "type": "Identifier",
+          "name": "executed_price"
+        },
+        "right": {
+          "type": "Literal",
+          "value": null
+        }
+      }
+    },
+    "right": {
+      "type": "Binary",
+      "operator": "!=",
+      "left": {
+        "type": "Identifier",
+        "name": "proceeds"
+      },
+      "right": {
+        "type": "Binary",
+        "operator": "*",
+        "left": {
+          "type": "Identifier",
+          "name": "units"
+        },
+        "right": {
+          "type": "Identifier",
+          "name": "executed_price"
+        }
+      }
+    }
+  },
+  "persisted.status == 'triggered' and (executed_price != persisted.executed_price or proceeds != persisted.proceeds)": {
+    "type": "Binary",
+    "operator": "and",
+    "left": {
+      "type": "Binary",
+      "operator": "==",
+      "left": {
+        "type": "Member",
+        "object": {
+          "type": "Identifier",
+          "name": "persisted"
+        },
+        "property": "status"
+      },
+      "right": {
+        "type": "Literal",
+        "value": "triggered"
+      }
+    },
+    "right": {
+      "type": "Binary",
+      "operator": "or",
+      "left": {
+        "type": "Binary",
+        "operator": "!=",
+        "left": {
+          "type": "Identifier",
+          "name": "executed_price"
+        },
+        "right": {
+          "type": "Member",
+          "object": {
+            "type": "Identifier",
+            "name": "persisted"
+          },
+          "property": "executed_price"
+        }
+      },
+      "right": {
+        "type": "Binary",
+        "operator": "!=",
+        "left": {
+          "type": "Identifier",
+          "name": "proceeds"
+        },
+        "right": {
+          "type": "Member",
+          "object": {
+            "type": "Identifier",
+            "name": "persisted"
+          },
+          "property": "proceeds"
+        }
+      }
+    }
+  },
+  "units * price": {
+    "type": "Binary",
+    "operator": "*",
+    "left": {
+      "type": "Identifier",
+      "name": "units"
+    },
+    "right": {
+      "type": "Identifier",
+      "name": "price"
+    }
+  },
+  "holding.current_price != null and price != holding.current_price": {
+    "type": "Binary",
+    "operator": "and",
+    "left": {
+      "type": "Binary",
+      "operator": "!=",
+      "left": {
+        "type": "Member",
+        "object": {
+          "type": "Identifier",
+          "name": "holding"
+        },
+        "property": "current_price"
+      },
+      "right": {
+        "type": "Literal",
+        "value": null
+      }
+    },
+    "right": {
+      "type": "Binary",
+      "operator": "!=",
+      "left": {
+        "type": "Identifier",
+        "name": "price"
+      },
+      "right": {
+        "type": "Member",
+        "object": {
+          "type": "Identifier",
+          "name": "holding"
+        },
+        "property": "current_price"
+      }
+    }
+  },
+  "cash_account.available": {
+    "type": "Member",
+    "object": {
+      "type": "Identifier",
+      "name": "cash_account"
+    },
+    "property": "available"
+  },
+  "amount > account.cash_available": {
+    "type": "Binary",
+    "operator": ">",
+    "left": {
+      "type": "Identifier",
+      "name": "amount"
+    },
+    "right": {
+      "type": "Member",
+      "object": {
+        "type": "Identifier",
+        "name": "account"
+      },
+      "property": "cash_available"
+    }
+  },
+  "service.active != true": {
+    "type": "Binary",
+    "operator": "!=",
+    "left": {
+      "type": "Member",
+      "object": {
+        "type": "Identifier",
+        "name": "service"
+      },
+      "property": "active"
+    },
+    "right": {
+      "type": "Literal",
+      "value": true
+    }
+  },
+  "provider.claims@provider.count(1, claimant == written.claimant and visit_key == written.visit_key and service_date == written.service_date and status != \"denied\") > 0": {
+    "type": "Binary",
+    "operator": ">",
+    "left": {
+      "type": "Aggregation",
+      "collection": "claims",
+      "fn": "count",
+      "expression": {
+        "type": "Literal",
+        "value": 1
+      },
+      "filter": {
+        "type": "Binary",
+        "operator": "and",
+        "left": {
+          "type": "Binary",
+          "operator": "and",
+          "left": {
+            "type": "Binary",
+            "operator": "and",
+            "left": {
+              "type": "Binary",
+              "operator": "==",
+              "left": {
+                "type": "Identifier",
+                "name": "claimant"
+              },
+              "right": {
+                "type": "Member",
+                "object": {
+                  "type": "Identifier",
+                  "name": "written"
+                },
+                "property": "claimant"
+              }
+            },
+            "right": {
+              "type": "Binary",
+              "operator": "==",
+              "left": {
+                "type": "Identifier",
+                "name": "visit_key"
+              },
+              "right": {
+                "type": "Member",
+                "object": {
+                  "type": "Identifier",
+                  "name": "written"
+                },
+                "property": "visit_key"
+              }
+            }
+          },
+          "right": {
+            "type": "Binary",
+            "operator": "==",
+            "left": {
+              "type": "Identifier",
+              "name": "service_date"
+            },
+            "right": {
+              "type": "Member",
+              "object": {
+                "type": "Identifier",
+                "name": "written"
+              },
+              "property": "service_date"
+            }
+          }
+        },
+        "right": {
+          "type": "Binary",
+          "operator": "!=",
+          "left": {
+            "type": "Identifier",
+            "name": "status"
+          },
+          "right": {
+            "type": "Literal",
+            "value": "denied"
+          }
+        }
+      },
+      "backRef": "provider",
+      "via": "provider"
+    },
+    "right": {
+      "type": "Literal",
+      "value": 0
+    }
+  },
+  "denial_reason == null": {
+    "type": "Binary",
+    "operator": "==",
+    "left": {
+      "type": "Identifier",
+      "name": "denial_reason"
+    },
+    "right": {
+      "type": "Literal",
+      "value": null
+    }
+  },
+  "service * 1000000 + provider": {
+    "type": "Binary",
+    "operator": "+",
+    "left": {
+      "type": "Binary",
+      "operator": "*",
+      "left": {
+        "type": "Identifier",
+        "name": "service"
+      },
+      "right": {
+        "type": "Literal",
+        "value": 1000000
+      }
+    },
+    "right": {
+      "type": "Identifier",
+      "name": "provider"
+    }
+  },
+  "(approved_amount != persisted.approved_amount and not (status == \"approved\" and persisted.status != \"approved\")) or (denial_reason != persisted.denial_reason and not (status == \"denied\" and persisted.status != \"denied\"))": {
+    "type": "Binary",
+    "operator": "or",
+    "left": {
+      "type": "Binary",
+      "operator": "and",
+      "left": {
+        "type": "Binary",
+        "operator": "!=",
+        "left": {
+          "type": "Identifier",
+          "name": "approved_amount"
+        },
+        "right": {
+          "type": "Member",
+          "object": {
+            "type": "Identifier",
+            "name": "persisted"
+          },
+          "property": "approved_amount"
+        }
+      },
+      "right": {
+        "type": "Unary",
+        "operator": "not",
+        "operand": {
+          "type": "Binary",
+          "operator": "and",
+          "left": {
+            "type": "Binary",
+            "operator": "==",
+            "left": {
+              "type": "Identifier",
+              "name": "status"
+            },
+            "right": {
+              "type": "Literal",
+              "value": "approved"
+            }
+          },
+          "right": {
+            "type": "Binary",
+            "operator": "!=",
+            "left": {
+              "type": "Member",
+              "object": {
+                "type": "Identifier",
+                "name": "persisted"
+              },
+              "property": "status"
+            },
+            "right": {
+              "type": "Literal",
+              "value": "approved"
+            }
+          }
+        }
+      }
+    },
+    "right": {
+      "type": "Binary",
+      "operator": "and",
+      "left": {
+        "type": "Binary",
+        "operator": "!=",
+        "left": {
+          "type": "Identifier",
+          "name": "denial_reason"
+        },
+        "right": {
+          "type": "Member",
+          "object": {
+            "type": "Identifier",
+            "name": "persisted"
+          },
+          "property": "denial_reason"
+        }
+      },
+      "right": {
+        "type": "Unary",
+        "operator": "not",
+        "operand": {
+          "type": "Binary",
+          "operator": "and",
+          "left": {
+            "type": "Binary",
+            "operator": "==",
+            "left": {
+              "type": "Identifier",
+              "name": "status"
+            },
+            "right": {
+              "type": "Literal",
+              "value": "denied"
+            }
+          },
+          "right": {
+            "type": "Binary",
+            "operator": "!=",
+            "left": {
+              "type": "Member",
+              "object": {
+                "type": "Identifier",
+                "name": "persisted"
+              },
+              "property": "status"
+            },
+            "right": {
+              "type": "Literal",
+              "value": "denied"
+            }
+          }
+        }
+      }
+    }
+  },
+  "date(year(due_date), month(due_date), 1)": {
+    "type": "Call",
+    "callee": "date",
+    "args": [
+      {
+        "type": "Call",
+        "callee": "year",
+        "args": [
+          {
+            "type": "Identifier",
+            "name": "due_date"
+          }
+        ]
+      },
+      {
+        "type": "Call",
+        "callee": "month",
+        "args": [
+          {
+            "type": "Identifier",
+            "name": "due_date"
+          }
+        ]
+      },
+      {
+        "type": "Literal",
+        "value": 1
+      }
+    ]
+  },
+  "registrations@event.count(1, status == 'awaiting_payment' or status == 'refunding_charge' or status == 'confirmed' or status == 'paid' or status == 'refunding' or status == 'attended' or status == 'no_show')": {
+    "type": "Aggregation",
+    "collection": "registrations",
+    "fn": "count",
+    "expression": {
+      "type": "Literal",
+      "value": 1
+    },
+    "filter": {
+      "type": "Binary",
+      "operator": "or",
+      "left": {
+        "type": "Binary",
+        "operator": "or",
+        "left": {
+          "type": "Binary",
+          "operator": "or",
+          "left": {
+            "type": "Binary",
+            "operator": "or",
+            "left": {
+              "type": "Binary",
+              "operator": "or",
+              "left": {
+                "type": "Binary",
+                "operator": "or",
+                "left": {
+                  "type": "Binary",
+                  "operator": "==",
+                  "left": {
+                    "type": "Identifier",
+                    "name": "status"
+                  },
+                  "right": {
+                    "type": "Literal",
+                    "value": "awaiting_payment"
+                  }
+                },
+                "right": {
+                  "type": "Binary",
+                  "operator": "==",
+                  "left": {
+                    "type": "Identifier",
+                    "name": "status"
+                  },
+                  "right": {
+                    "type": "Literal",
+                    "value": "refunding_charge"
+                  }
+                }
+              },
+              "right": {
+                "type": "Binary",
+                "operator": "==",
+                "left": {
+                  "type": "Identifier",
+                  "name": "status"
+                },
+                "right": {
+                  "type": "Literal",
+                  "value": "confirmed"
+                }
+              }
+            },
+            "right": {
+              "type": "Binary",
+              "operator": "==",
+              "left": {
+                "type": "Identifier",
+                "name": "status"
+              },
+              "right": {
+                "type": "Literal",
+                "value": "paid"
+              }
+            }
+          },
+          "right": {
+            "type": "Binary",
+            "operator": "==",
+            "left": {
+              "type": "Identifier",
+              "name": "status"
+            },
+            "right": {
+              "type": "Literal",
+              "value": "refunding"
+            }
+          }
+        },
+        "right": {
+          "type": "Binary",
+          "operator": "==",
+          "left": {
+            "type": "Identifier",
+            "name": "status"
+          },
+          "right": {
+            "type": "Literal",
+            "value": "attended"
+          }
+        }
+      },
+      "right": {
+        "type": "Binary",
+        "operator": "==",
+        "left": {
+          "type": "Identifier",
+          "name": "status"
+        },
+        "right": {
+          "type": "Literal",
+          "value": "no_show"
+        }
+      }
+    },
+    "backRef": "event"
+  },
+  "capacity - places_taken": {
+    "type": "Binary",
+    "operator": "-",
+    "left": {
+      "type": "Identifier",
+      "name": "capacity"
+    },
+    "right": {
+      "type": "Identifier",
+      "name": "places_taken"
+    }
+  },
+  "registrations@event.count(1, status == 'requested')": {
+    "type": "Aggregation",
+    "collection": "registrations",
+    "fn": "count",
+    "expression": {
+      "type": "Literal",
+      "value": 1
+    },
+    "filter": {
+      "type": "Binary",
+      "operator": "==",
+      "left": {
+        "type": "Identifier",
+        "name": "status"
+      },
+      "right": {
+        "type": "Literal",
+        "value": "requested"
+      }
+    },
+    "backRef": "event"
+  },
+  "registrations@event.count(1, status == 'requested' or status == 'awaiting_payment' or status == 'refunding_charge' or status == 'confirmed' or status == 'paid' or status == 'refunding')": {
+    "type": "Aggregation",
+    "collection": "registrations",
+    "fn": "count",
+    "expression": {
+      "type": "Literal",
+      "value": 1
+    },
+    "filter": {
+      "type": "Binary",
+      "operator": "or",
+      "left": {
+        "type": "Binary",
+        "operator": "or",
+        "left": {
+          "type": "Binary",
+          "operator": "or",
+          "left": {
+            "type": "Binary",
+            "operator": "or",
+            "left": {
+              "type": "Binary",
+              "operator": "or",
+              "left": {
+                "type": "Binary",
+                "operator": "==",
+                "left": {
+                  "type": "Identifier",
+                  "name": "status"
+                },
+                "right": {
+                  "type": "Literal",
+                  "value": "requested"
+                }
+              },
+              "right": {
+                "type": "Binary",
+                "operator": "==",
+                "left": {
+                  "type": "Identifier",
+                  "name": "status"
+                },
+                "right": {
+                  "type": "Literal",
+                  "value": "awaiting_payment"
+                }
+              }
+            },
+            "right": {
+              "type": "Binary",
+              "operator": "==",
+              "left": {
+                "type": "Identifier",
+                "name": "status"
+              },
+              "right": {
+                "type": "Literal",
+                "value": "refunding_charge"
+              }
+            }
+          },
+          "right": {
+            "type": "Binary",
+            "operator": "==",
+            "left": {
+              "type": "Identifier",
+              "name": "status"
+            },
+            "right": {
+              "type": "Literal",
+              "value": "confirmed"
+            }
+          }
+        },
+        "right": {
+          "type": "Binary",
+          "operator": "==",
+          "left": {
+            "type": "Identifier",
+            "name": "status"
+          },
+          "right": {
+            "type": "Literal",
+            "value": "paid"
+          }
+        }
+      },
+      "right": {
+        "type": "Binary",
+        "operator": "==",
+        "left": {
+          "type": "Identifier",
+          "name": "status"
+        },
+        "right": {
+          "type": "Literal",
+          "value": "refunding"
+        }
+      }
+    },
+    "backRef": "event"
+  },
+  "status != 'draft'": {
+    "type": "Binary",
+    "operator": "!=",
+    "left": {
+      "type": "Identifier",
+      "name": "status"
+    },
+    "right": {
+      "type": "Literal",
+      "value": "draft"
+    }
+  },
+  "starts_at <= now()": {
+    "type": "Binary",
+    "operator": "<=",
+    "left": {
+      "type": "Identifier",
+      "name": "starts_at"
+    },
+    "right": {
+      "type": "Call",
+      "callee": "now",
+      "args": []
+    }
+  },
+  "persisted.status != 'draft'": {
+    "type": "Binary",
+    "operator": "!=",
+    "left": {
+      "type": "Member",
+      "object": {
+        "type": "Identifier",
+        "name": "persisted"
+      },
+      "property": "status"
+    },
+    "right": {
+      "type": "Literal",
+      "value": "draft"
+    }
+  },
+  "places_taken == null or capacity < places_taken": {
+    "type": "Binary",
+    "operator": "or",
+    "left": {
+      "type": "Binary",
+      "operator": "==",
+      "left": {
+        "type": "Identifier",
+        "name": "places_taken"
+      },
+      "right": {
+        "type": "Literal",
+        "value": null
+      }
+    },
+    "right": {
+      "type": "Binary",
+      "operator": "<",
+      "left": {
+        "type": "Identifier",
+        "name": "capacity"
+      },
+      "right": {
+        "type": "Identifier",
+        "name": "places_taken"
+      }
+    }
+  },
+  "cancellation_reason == null": {
+    "type": "Binary",
+    "operator": "==",
+    "left": {
+      "type": "Identifier",
+      "name": "cancellation_reason"
+    },
+    "right": {
+      "type": "Literal",
+      "value": null
+    }
+  },
+  "persisted.status != 'open' and persisted.status != 'closed'": {
+    "type": "Binary",
+    "operator": "and",
+    "left": {
+      "type": "Binary",
+      "operator": "!=",
+      "left": {
+        "type": "Member",
+        "object": {
+          "type": "Identifier",
+          "name": "persisted"
+        },
+        "property": "status"
+      },
+      "right": {
+        "type": "Literal",
+        "value": "open"
+      }
+    },
+    "right": {
+      "type": "Binary",
+      "operator": "!=",
+      "left": {
+        "type": "Member",
+        "object": {
+          "type": "Identifier",
+          "name": "persisted"
+        },
+        "property": "status"
+      },
+      "right": {
+        "type": "Literal",
+        "value": "closed"
+      }
+    }
+  },
+  "unsettled == null or unsettled > 0": {
+    "type": "Binary",
+    "operator": "or",
+    "left": {
+      "type": "Binary",
+      "operator": "==",
+      "left": {
+        "type": "Identifier",
+        "name": "unsettled"
+      },
+      "right": {
+        "type": "Literal",
+        "value": null
+      }
+    },
+    "right": {
+      "type": "Binary",
+      "operator": ">",
+      "left": {
+        "type": "Identifier",
+        "name": "unsettled"
+      },
+      "right": {
+        "type": "Literal",
+        "value": 0
+      }
+    }
+  },
+  "starts_at > now() or unsettled == null or unsettled > 0": {
+    "type": "Binary",
+    "operator": "or",
+    "left": {
+      "type": "Binary",
+      "operator": "or",
+      "left": {
+        "type": "Binary",
+        "operator": ">",
+        "left": {
+          "type": "Identifier",
+          "name": "starts_at"
+        },
+        "right": {
+          "type": "Call",
+          "callee": "now",
+          "args": []
+        }
+      },
+      "right": {
+        "type": "Binary",
+        "operator": "==",
+        "left": {
+          "type": "Identifier",
+          "name": "unsettled"
+        },
+        "right": {
+          "type": "Literal",
+          "value": null
+        }
+      }
+    },
+    "right": {
+      "type": "Binary",
+      "operator": ">",
+      "left": {
+        "type": "Identifier",
+        "name": "unsettled"
+      },
+      "right": {
+        "type": "Literal",
+        "value": 0
+      }
+    }
+  },
+  "event.title": {
+    "type": "Member",
+    "object": {
+      "type": "Identifier",
+      "name": "event"
+    },
+    "property": "title"
+  },
+  "attendee == actor": {
+    "type": "Binary",
+    "operator": "==",
+    "left": {
+      "type": "Identifier",
+      "name": "attendee"
+    },
+    "right": {
+      "type": "Identifier",
+      "name": "actor"
+    }
+  },
+  "value == event.price": {
+    "type": "Binary",
+    "operator": "==",
+    "left": {
+      "type": "Identifier",
+      "name": "value"
+    },
+    "right": {
+      "type": "Member",
+      "object": {
+        "type": "Identifier",
+        "name": "event"
+      },
+      "property": "price"
+    }
+  },
+  "value == event.starts_at": {
+    "type": "Binary",
+    "operator": "==",
+    "left": {
+      "type": "Identifier",
+      "name": "value"
+    },
+    "right": {
+      "type": "Member",
+      "object": {
+        "type": "Identifier",
+        "name": "event"
+      },
+      "property": "starts_at"
+    }
+  },
+  "event + ' ' + attendee": {
+    "type": "Binary",
+    "operator": "+",
+    "left": {
+      "type": "Binary",
+      "operator": "+",
+      "left": {
+        "type": "Identifier",
+        "name": "event"
+      },
+      "right": {
+        "type": "Literal",
+        "value": " "
+      }
+    },
+    "right": {
+      "type": "Identifier",
+      "name": "attendee"
+    }
+  },
+  "is_mine != true": {
+    "type": "Binary",
+    "operator": "!=",
+    "left": {
+      "type": "Identifier",
+      "name": "is_mine"
+    },
+    "right": {
+      "type": "Literal",
+      "value": true
+    }
+  },
+  "event.status != 'open' or event.starts_at <= now()": {
+    "type": "Binary",
+    "operator": "or",
+    "left": {
+      "type": "Binary",
+      "operator": "!=",
+      "left": {
+        "type": "Member",
+        "object": {
+          "type": "Identifier",
+          "name": "event"
+        },
+        "property": "status"
+      },
+      "right": {
+        "type": "Literal",
+        "value": "open"
+      }
+    },
+    "right": {
+      "type": "Binary",
+      "operator": "<=",
+      "left": {
+        "type": "Member",
+        "object": {
+          "type": "Identifier",
+          "name": "event"
+        },
+        "property": "starts_at"
+      },
+      "right": {
+        "type": "Call",
+        "callee": "now",
+        "args": []
+      }
+    }
+  },
+  "event.places_taken >= event.capacity": {
+    "type": "Binary",
+    "operator": ">=",
+    "left": {
+      "type": "Member",
+      "object": {
+        "type": "Identifier",
+        "name": "event"
+      },
+      "property": "places_taken"
+    },
+    "right": {
+      "type": "Member",
+      "object": {
+        "type": "Identifier",
+        "name": "event"
+      },
+      "property": "capacity"
+    }
+  },
+  "price > price * 0": {
+    "type": "Binary",
+    "operator": ">",
+    "left": {
+      "type": "Identifier",
+      "name": "price"
+    },
+    "right": {
+      "type": "Binary",
+      "operator": "*",
+      "left": {
+        "type": "Identifier",
+        "name": "price"
+      },
+      "right": {
+        "type": "Literal",
+        "value": 0
+      }
+    }
+  },
+  "price <= price * 0": {
+    "type": "Binary",
+    "operator": "<=",
+    "left": {
+      "type": "Identifier",
+      "name": "price"
+    },
+    "right": {
+      "type": "Binary",
+      "operator": "*",
+      "left": {
+        "type": "Identifier",
+        "name": "price"
+      },
+      "right": {
+        "type": "Literal",
+        "value": 0
+      }
+    }
+  },
+  "event.status != 'cancelled' and starts_at - now() < duration(event.refund_days, 0, 0, 0)": {
+    "type": "Binary",
+    "operator": "and",
+    "left": {
+      "type": "Binary",
+      "operator": "!=",
+      "left": {
+        "type": "Member",
+        "object": {
+          "type": "Identifier",
+          "name": "event"
+        },
+        "property": "status"
+      },
+      "right": {
+        "type": "Literal",
+        "value": "cancelled"
+      }
+    },
+    "right": {
+      "type": "Binary",
+      "operator": "<",
+      "left": {
+        "type": "Binary",
+        "operator": "-",
+        "left": {
+          "type": "Identifier",
+          "name": "starts_at"
+        },
+        "right": {
+          "type": "Call",
+          "callee": "now",
+          "args": []
+        }
+      },
+      "right": {
+        "type": "Call",
+        "callee": "duration",
+        "args": [
+          {
+            "type": "Member",
+            "object": {
+              "type": "Identifier",
+              "name": "event"
+            },
+            "property": "refund_days"
+          },
+          {
+            "type": "Literal",
+            "value": 0
+          },
+          {
+            "type": "Literal",
+            "value": 0
+          },
+          {
+            "type": "Literal",
+            "value": 0
+          }
+        ]
+      }
+    }
+  },
+  "event.status != 'cancelled' and starts_at <= now()": {
+    "type": "Binary",
+    "operator": "and",
+    "left": {
+      "type": "Binary",
+      "operator": "!=",
+      "left": {
+        "type": "Member",
+        "object": {
+          "type": "Identifier",
+          "name": "event"
+        },
+        "property": "status"
+      },
+      "right": {
+        "type": "Literal",
+        "value": "cancelled"
+      }
+    },
+    "right": {
+      "type": "Binary",
+      "operator": "<=",
+      "left": {
+        "type": "Identifier",
+        "name": "starts_at"
+      },
+      "right": {
+        "type": "Call",
+        "callee": "now",
+        "args": []
+      }
+    }
+  },
+  "event.status == 'cancelled' or starts_at - now() > duration(0, 12, 0, 0)": {
+    "type": "Binary",
+    "operator": "or",
+    "left": {
+      "type": "Binary",
+      "operator": "==",
+      "left": {
+        "type": "Member",
+        "object": {
+          "type": "Identifier",
+          "name": "event"
+        },
+        "property": "status"
+      },
+      "right": {
+        "type": "Literal",
+        "value": "cancelled"
+      }
+    },
+    "right": {
+      "type": "Binary",
+      "operator": ">",
+      "left": {
+        "type": "Binary",
+        "operator": "-",
+        "left": {
+          "type": "Identifier",
+          "name": "starts_at"
+        },
+        "right": {
+          "type": "Call",
+          "callee": "now",
+          "args": []
+        }
+      },
+      "right": {
+        "type": "Call",
+        "callee": "duration",
+        "args": [
+          {
+            "type": "Literal",
+            "value": 0
+          },
+          {
+            "type": "Literal",
+            "value": 12
+          },
+          {
+            "type": "Literal",
+            "value": 0
+          },
+          {
+            "type": "Literal",
+            "value": 0
+          }
+        ]
+      }
+    }
+  },
+  "event.status == 'cancelled' or starts_at > now()": {
+    "type": "Binary",
+    "operator": "or",
+    "left": {
+      "type": "Binary",
+      "operator": "==",
+      "left": {
+        "type": "Member",
+        "object": {
+          "type": "Identifier",
+          "name": "event"
+        },
+        "property": "status"
+      },
+      "right": {
+        "type": "Literal",
+        "value": "cancelled"
+      }
+    },
+    "right": {
+      "type": "Binary",
+      "operator": ">",
+      "left": {
+        "type": "Identifier",
+        "name": "starts_at"
+      },
+      "right": {
+        "type": "Call",
+        "callee": "now",
+        "args": []
+      }
+    }
+  },
+  "manager != null and manager.name == name": {
+    "type": "Binary",
+    "operator": "and",
+    "left": {
+      "type": "Binary",
+      "operator": "!=",
+      "left": {
+        "type": "Identifier",
+        "name": "manager"
+      },
+      "right": {
+        "type": "Literal",
+        "value": null
+      }
+    },
+    "right": {
+      "type": "Binary",
+      "operator": "==",
+      "left": {
+        "type": "Member",
+        "object": {
+          "type": "Identifier",
+          "name": "manager"
+        },
+        "property": "name"
+      },
+      "right": {
+        "type": "Identifier",
+        "name": "name"
+      }
+    }
+  },
+  "employee == actor": {
+    "type": "Binary",
+    "operator": "==",
+    "left": {
+      "type": "Identifier",
+      "name": "employee"
+    },
+    "right": {
+      "type": "Identifier",
+      "name": "actor"
+    }
+  },
+  "employee.manager == actor": {
+    "type": "Binary",
+    "operator": "==",
+    "left": {
+      "type": "Member",
+      "object": {
+        "type": "Identifier",
+        "name": "employee"
+      },
+      "property": "manager"
+    },
+    "right": {
+      "type": "Identifier",
+      "name": "actor"
+    }
+  },
+  "expenses@claim.count()": {
+    "type": "Aggregation",
+    "collection": "expenses",
+    "fn": "count",
+    "backRef": "claim"
+  },
+  "expenses@claim.sum(amount)": {
+    "type": "Aggregation",
+    "collection": "expenses",
+    "fn": "sum",
+    "expression": {
+      "type": "Identifier",
+      "name": "amount"
+    },
+    "backRef": "claim"
+  },
+  "expense_count == 0": {
+    "type": "Binary",
+    "operator": "==",
+    "left": {
+      "type": "Identifier",
+      "name": "expense_count"
+    },
+    "right": {
+      "type": "Literal",
+      "value": 0
+    }
+  },
+  "employee.manager == null": {
+    "type": "Binary",
+    "operator": "==",
+    "left": {
+      "type": "Member",
+      "object": {
+        "type": "Identifier",
+        "name": "employee"
+      },
+      "property": "manager"
+    },
+    "right": {
+      "type": "Literal",
+      "value": null
+    }
+  },
+  "is_mine != false": {
+    "type": "Binary",
+    "operator": "!=",
+    "left": {
+      "type": "Identifier",
+      "name": "is_mine"
+    },
+    "right": {
+      "type": "Literal",
+      "value": false
+    }
+  },
+  "expense_policy.approval_limit == null or total == null or total > expense_policy.approval_limit": {
+    "type": "Binary",
+    "operator": "or",
+    "left": {
+      "type": "Binary",
+      "operator": "or",
+      "left": {
+        "type": "Binary",
+        "operator": "==",
+        "left": {
+          "type": "Member",
+          "object": {
+            "type": "Identifier",
+            "name": "expense_policy"
+          },
+          "property": "approval_limit"
+        },
+        "right": {
+          "type": "Literal",
+          "value": null
+        }
+      },
+      "right": {
+        "type": "Binary",
+        "operator": "==",
+        "left": {
+          "type": "Identifier",
+          "name": "total"
+        },
+        "right": {
+          "type": "Literal",
+          "value": null
+        }
+      }
+    },
+    "right": {
+      "type": "Binary",
+      "operator": ">",
+      "left": {
+        "type": "Identifier",
+        "name": "total"
+      },
+      "right": {
+        "type": "Member",
+        "object": {
+          "type": "Identifier",
+          "name": "expense_policy"
+        },
+        "property": "approval_limit"
+      }
+    }
+  },
+  "expense_policy.approval_limit != null and total != null and total <= expense_policy.approval_limit": {
+    "type": "Binary",
+    "operator": "and",
+    "left": {
+      "type": "Binary",
+      "operator": "and",
+      "left": {
+        "type": "Binary",
+        "operator": "!=",
+        "left": {
+          "type": "Member",
+          "object": {
+            "type": "Identifier",
+            "name": "expense_policy"
+          },
+          "property": "approval_limit"
+        },
+        "right": {
+          "type": "Literal",
+          "value": null
+        }
+      },
+      "right": {
+        "type": "Binary",
+        "operator": "!=",
+        "left": {
+          "type": "Identifier",
+          "name": "total"
+        },
+        "right": {
+          "type": "Literal",
+          "value": null
+        }
+      }
+    },
+    "right": {
+      "type": "Binary",
+      "operator": "<=",
+      "left": {
+        "type": "Identifier",
+        "name": "total"
+      },
+      "right": {
+        "type": "Member",
+        "object": {
+          "type": "Identifier",
+          "name": "expense_policy"
+        },
+        "property": "approval_limit"
+      }
+    }
+  },
+  "decision_reason == null or decision_reason == persisted.decision_reason": {
+    "type": "Binary",
+    "operator": "or",
+    "left": {
+      "type": "Binary",
+      "operator": "==",
+      "left": {
+        "type": "Identifier",
+        "name": "decision_reason"
+      },
+      "right": {
+        "type": "Literal",
+        "value": null
+      }
+    },
+    "right": {
+      "type": "Binary",
+      "operator": "==",
+      "left": {
+        "type": "Identifier",
+        "name": "decision_reason"
+      },
+      "right": {
+        "type": "Member",
+        "object": {
+          "type": "Identifier",
+          "name": "persisted"
+        },
+        "property": "decision_reason"
+      }
+    }
+  },
+  "payment_reference == null or paid_on == null or paid_on > today()": {
+    "type": "Binary",
+    "operator": "or",
+    "left": {
+      "type": "Binary",
+      "operator": "or",
+      "left": {
+        "type": "Binary",
+        "operator": "==",
+        "left": {
+          "type": "Identifier",
+          "name": "payment_reference"
+        },
+        "right": {
+          "type": "Literal",
+          "value": null
+        }
+      },
+      "right": {
+        "type": "Binary",
+        "operator": "==",
+        "left": {
+          "type": "Identifier",
+          "name": "paid_on"
+        },
+        "right": {
+          "type": "Literal",
+          "value": null
+        }
+      }
+    },
+    "right": {
+      "type": "Binary",
+      "operator": ">",
+      "left": {
+        "type": "Identifier",
+        "name": "paid_on"
+      },
+      "right": {
+        "type": "Call",
+        "callee": "today",
+        "args": []
+      }
+    }
+  },
+  "persisted.status != 'draft' and persisted.status != 'returned'": {
+    "type": "Binary",
+    "operator": "and",
+    "left": {
+      "type": "Binary",
+      "operator": "!=",
+      "left": {
+        "type": "Member",
+        "object": {
+          "type": "Identifier",
+          "name": "persisted"
+        },
+        "property": "status"
+      },
+      "right": {
+        "type": "Literal",
+        "value": "draft"
+      }
+    },
+    "right": {
+      "type": "Binary",
+      "operator": "!=",
+      "left": {
+        "type": "Member",
+        "object": {
+          "type": "Identifier",
+          "name": "persisted"
+        },
+        "property": "status"
+      },
+      "right": {
+        "type": "Literal",
+        "value": "returned"
+      }
+    }
+  },
+  "persisted.status != 'submitted' and persisted.status != 'pending_finance'": {
+    "type": "Binary",
+    "operator": "and",
+    "left": {
+      "type": "Binary",
+      "operator": "!=",
+      "left": {
+        "type": "Member",
+        "object": {
+          "type": "Identifier",
+          "name": "persisted"
+        },
+        "property": "status"
+      },
+      "right": {
+        "type": "Literal",
+        "value": "submitted"
+      }
+    },
+    "right": {
+      "type": "Binary",
+      "operator": "!=",
+      "left": {
+        "type": "Member",
+        "object": {
+          "type": "Identifier",
+          "name": "persisted"
+        },
+        "property": "status"
+      },
+      "right": {
+        "type": "Literal",
+        "value": "pending_finance"
+      }
+    }
+  },
+  "persisted.status != 'approved'": {
+    "type": "Binary",
+    "operator": "!=",
+    "left": {
+      "type": "Member",
+      "object": {
+        "type": "Identifier",
+        "name": "persisted"
+      },
+      "property": "status"
+    },
+    "right": {
+      "type": "Literal",
+      "value": "approved"
+    }
+  },
+  "expense_count == null or expense_count > 0": {
+    "type": "Binary",
+    "operator": "or",
+    "left": {
+      "type": "Binary",
+      "operator": "==",
+      "left": {
+        "type": "Identifier",
+        "name": "expense_count"
+      },
+      "right": {
+        "type": "Literal",
+        "value": null
+      }
+    },
+    "right": {
+      "type": "Binary",
+      "operator": ">",
+      "left": {
+        "type": "Identifier",
+        "name": "expense_count"
+      },
+      "right": {
+        "type": "Literal",
+        "value": 0
+      }
+    }
+  },
+  "claim.employee == actor and (claim.status == 'draft' or claim.status == 'returned')": {
+    "type": "Binary",
+    "operator": "and",
+    "left": {
+      "type": "Binary",
+      "operator": "==",
+      "left": {
+        "type": "Member",
+        "object": {
+          "type": "Identifier",
+          "name": "claim"
+        },
+        "property": "employee"
+      },
+      "right": {
+        "type": "Identifier",
+        "name": "actor"
+      }
+    },
+    "right": {
+      "type": "Binary",
+      "operator": "or",
+      "left": {
+        "type": "Binary",
+        "operator": "==",
+        "left": {
+          "type": "Member",
+          "object": {
+            "type": "Identifier",
+            "name": "claim"
+          },
+          "property": "status"
+        },
+        "right": {
+          "type": "Literal",
+          "value": "draft"
+        }
+      },
+      "right": {
+        "type": "Binary",
+        "operator": "==",
+        "left": {
+          "type": "Member",
+          "object": {
+            "type": "Identifier",
+            "name": "claim"
+          },
+          "property": "status"
+        },
+        "right": {
+          "type": "Literal",
+          "value": "returned"
+        }
+      }
+    }
+  },
+  "claim.employee == actor": {
+    "type": "Binary",
+    "operator": "==",
+    "left": {
+      "type": "Member",
+      "object": {
+        "type": "Identifier",
+        "name": "claim"
+      },
+      "property": "employee"
+    },
+    "right": {
+      "type": "Identifier",
+      "name": "actor"
+    }
+  },
+  "claim.is_my_team": {
+    "type": "Member",
+    "object": {
+      "type": "Identifier",
+      "name": "claim"
+    },
+    "property": "is_my_team"
+  },
+  "receipt_number == null ? null : receipt_number + ' ' + spent_on": {
+    "type": "Conditional",
+    "test": {
+      "type": "Binary",
+      "operator": "==",
+      "left": {
+        "type": "Identifier",
+        "name": "receipt_number"
+      },
+      "right": {
+        "type": "Literal",
+        "value": null
+      }
+    },
+    "consequent": {
+      "type": "Literal",
+      "value": null
+    },
+    "alternate": {
+      "type": "Binary",
+      "operator": "+",
+      "left": {
+        "type": "Binary",
+        "operator": "+",
+        "left": {
+          "type": "Identifier",
+          "name": "receipt_number"
+        },
+        "right": {
+          "type": "Literal",
+          "value": " "
+        }
+      },
+      "right": {
+        "type": "Identifier",
+        "name": "spent_on"
+      }
+    }
+  },
+  "claim.status != 'draft' and claim.status != 'returned'": {
+    "type": "Binary",
+    "operator": "and",
+    "left": {
+      "type": "Binary",
+      "operator": "!=",
+      "left": {
+        "type": "Member",
+        "object": {
+          "type": "Identifier",
+          "name": "claim"
+        },
+        "property": "status"
+      },
+      "right": {
+        "type": "Literal",
+        "value": "draft"
+      }
+    },
+    "right": {
+      "type": "Binary",
+      "operator": "!=",
+      "left": {
+        "type": "Member",
+        "object": {
+          "type": "Identifier",
+          "name": "claim"
+        },
+        "property": "status"
+      },
+      "right": {
+        "type": "Literal",
+        "value": "returned"
+      }
+    }
+  },
+  "category.active != true": {
+    "type": "Binary",
+    "operator": "!=",
+    "left": {
+      "type": "Member",
+      "object": {
+        "type": "Identifier",
+        "name": "category"
+      },
+      "property": "active"
+    },
+    "right": {
+      "type": "Literal",
+      "value": true
+    }
+  },
+  "category.limit_per_expense != null and amount > category.limit_per_expense": {
+    "type": "Binary",
+    "operator": "and",
+    "left": {
+      "type": "Binary",
+      "operator": "!=",
+      "left": {
+        "type": "Member",
+        "object": {
+          "type": "Identifier",
+          "name": "category"
+        },
+        "property": "limit_per_expense"
+      },
+      "right": {
+        "type": "Literal",
+        "value": null
+      }
+    },
+    "right": {
+      "type": "Binary",
+      "operator": ">",
+      "left": {
+        "type": "Identifier",
+        "name": "amount"
+      },
+      "right": {
+        "type": "Member",
+        "object": {
+          "type": "Identifier",
+          "name": "category"
+        },
+        "property": "limit_per_expense"
+      }
+    }
+  },
+  "receipt_number == null and (expense_policy.receipt_required_from == null or amount >= expense_policy.receipt_required_from)": {
+    "type": "Binary",
+    "operator": "and",
+    "left": {
+      "type": "Binary",
+      "operator": "==",
+      "left": {
+        "type": "Identifier",
+        "name": "receipt_number"
+      },
+      "right": {
+        "type": "Literal",
+        "value": null
+      }
+    },
+    "right": {
+      "type": "Binary",
+      "operator": "or",
+      "left": {
+        "type": "Binary",
+        "operator": "==",
+        "left": {
+          "type": "Member",
+          "object": {
+            "type": "Identifier",
+            "name": "expense_policy"
+          },
+          "property": "receipt_required_from"
+        },
+        "right": {
+          "type": "Literal",
+          "value": null
+        }
+      },
+      "right": {
+        "type": "Binary",
+        "operator": ">=",
+        "left": {
+          "type": "Identifier",
+          "name": "amount"
+        },
+        "right": {
+          "type": "Member",
+          "object": {
+            "type": "Identifier",
+            "name": "expense_policy"
+          },
+          "property": "receipt_required_from"
+        }
+      }
+    }
+  },
+  "spent_on > today()": {
+    "type": "Binary",
+    "operator": ">",
+    "left": {
+      "type": "Identifier",
+      "name": "spent_on"
+    },
+    "right": {
+      "type": "Call",
+      "callee": "today",
+      "args": []
+    }
+  },
+  "expense_policy.max_age_days != null and spent_on < today() - period(0, 0, 0, expense_policy.max_age_days)": {
+    "type": "Binary",
+    "operator": "and",
+    "left": {
+      "type": "Binary",
+      "operator": "!=",
+      "left": {
+        "type": "Member",
+        "object": {
+          "type": "Identifier",
+          "name": "expense_policy"
+        },
+        "property": "max_age_days"
+      },
+      "right": {
+        "type": "Literal",
+        "value": null
+      }
+    },
+    "right": {
+      "type": "Binary",
+      "operator": "<",
+      "left": {
+        "type": "Identifier",
+        "name": "spent_on"
+      },
+      "right": {
+        "type": "Binary",
+        "operator": "-",
+        "left": {
+          "type": "Call",
+          "callee": "today",
+          "args": []
+        },
+        "right": {
+          "type": "Call",
+          "callee": "period",
+          "args": [
+            {
+              "type": "Literal",
+              "value": 0
+            },
+            {
+              "type": "Literal",
+              "value": 0
+            },
+            {
+              "type": "Literal",
+              "value": 0
+            },
+            {
+              "type": "Member",
+              "object": {
+                "type": "Identifier",
+                "name": "expense_policy"
+              },
+              "property": "max_age_days"
+            }
+          ]
+        }
+      }
+    }
+  },
+  "status == 'approved'": {
+    "type": "Binary",
+    "operator": "==",
+    "left": {
+      "type": "Identifier",
+      "name": "status"
+    },
+    "right": {
+      "type": "Literal",
+      "value": "approved"
+    }
+  },
+  "calendar + ' ' + day": {
+    "type": "Binary",
+    "operator": "+",
+    "left": {
+      "type": "Binary",
+      "operator": "+",
+      "left": {
+        "type": "Identifier",
+        "name": "calendar"
+      },
+      "right": {
+        "type": "Literal",
+        "value": " "
+      }
+    },
+    "right": {
+      "type": "Identifier",
+      "name": "day"
+    }
+  },
+  "weekday(day) > 5": {
+    "type": "Binary",
+    "operator": ">",
+    "left": {
+      "type": "Call",
+      "callee": "weekday",
+      "args": [
+        {
+          "type": "Identifier",
+          "name": "day"
+        }
+      ]
+    },
+    "right": {
+      "type": "Literal",
+      "value": 5
+    }
+  },
+  "leave_requests@balance.sum(days, uses_balance == true and (status == 'pending' or status == 'approved' or status == 'taken'))": {
+    "type": "Aggregation",
+    "collection": "leave_requests",
+    "fn": "sum",
+    "expression": {
+      "type": "Identifier",
+      "name": "days"
+    },
+    "filter": {
+      "type": "Binary",
+      "operator": "and",
+      "left": {
+        "type": "Binary",
+        "operator": "==",
+        "left": {
+          "type": "Identifier",
+          "name": "uses_balance"
+        },
+        "right": {
+          "type": "Literal",
+          "value": true
+        }
+      },
+      "right": {
+        "type": "Binary",
+        "operator": "or",
+        "left": {
+          "type": "Binary",
+          "operator": "or",
+          "left": {
+            "type": "Binary",
+            "operator": "==",
+            "left": {
+              "type": "Identifier",
+              "name": "status"
+            },
+            "right": {
+              "type": "Literal",
+              "value": "pending"
+            }
+          },
+          "right": {
+            "type": "Binary",
+            "operator": "==",
+            "left": {
+              "type": "Identifier",
+              "name": "status"
+            },
+            "right": {
+              "type": "Literal",
+              "value": "approved"
+            }
+          }
+        },
+        "right": {
+          "type": "Binary",
+          "operator": "==",
+          "left": {
+            "type": "Identifier",
+            "name": "status"
+          },
+          "right": {
+            "type": "Literal",
+            "value": "taken"
+          }
+        }
+      }
+    },
+    "backRef": "balance"
+  },
+  "days_committed == null ? days_granted : days_granted - days_committed": {
+    "type": "Conditional",
+    "test": {
+      "type": "Binary",
+      "operator": "==",
+      "left": {
+        "type": "Identifier",
+        "name": "days_committed"
+      },
+      "right": {
+        "type": "Literal",
+        "value": null
+      }
+    },
+    "consequent": {
+      "type": "Identifier",
+      "name": "days_granted"
+    },
+    "alternate": {
+      "type": "Binary",
+      "operator": "-",
+      "left": {
+        "type": "Identifier",
+        "name": "days_granted"
+      },
+      "right": {
+        "type": "Identifier",
+        "name": "days_committed"
+      }
+    }
+  },
+  "employee * 10000 + year": {
+    "type": "Binary",
+    "operator": "+",
+    "left": {
+      "type": "Binary",
+      "operator": "*",
+      "left": {
+        "type": "Identifier",
+        "name": "employee"
+      },
+      "right": {
+        "type": "Literal",
+        "value": 10000
+      }
+    },
+    "right": {
+      "type": "Identifier",
+      "name": "year"
+    }
+  },
+  "days_committed != null and days_granted < days_committed": {
+    "type": "Binary",
+    "operator": "and",
+    "left": {
+      "type": "Binary",
+      "operator": "!=",
+      "left": {
+        "type": "Identifier",
+        "name": "days_committed"
+      },
+      "right": {
+        "type": "Literal",
+        "value": null
+      }
+    },
+    "right": {
+      "type": "Binary",
+      "operator": "<",
+      "left": {
+        "type": "Identifier",
+        "name": "days_granted"
+      },
+      "right": {
+        "type": "Identifier",
+        "name": "days_committed"
+      }
+    }
+  },
+  "value == leave_type.uses_balance": {
+    "type": "Binary",
+    "operator": "==",
+    "left": {
+      "type": "Identifier",
+      "name": "value"
+    },
+    "right": {
+      "type": "Member",
+      "object": {
+        "type": "Identifier",
+        "name": "leave_type"
+      },
+      "property": "uses_balance"
+    }
+  },
+  "value == employee.calendar": {
+    "type": "Binary",
+    "operator": "==",
+    "left": {
+      "type": "Identifier",
+      "name": "value"
+    },
+    "right": {
+      "type": "Member",
+      "object": {
+        "type": "Identifier",
+        "name": "employee"
+      },
+      "property": "calendar"
+    }
+  },
+  "(last_day - first_day) / duration(1, 0, 0, 0) + 1": {
+    "type": "Binary",
+    "operator": "+",
+    "left": {
+      "type": "Binary",
+      "operator": "/",
+      "left": {
+        "type": "Binary",
+        "operator": "-",
+        "left": {
+          "type": "Identifier",
+          "name": "last_day"
+        },
+        "right": {
+          "type": "Identifier",
+          "name": "first_day"
+        }
+      },
+      "right": {
+        "type": "Call",
+        "callee": "duration",
+        "args": [
+          {
+            "type": "Literal",
+            "value": 1
+          },
+          {
+            "type": "Literal",
+            "value": 0
+          },
+          {
+            "type": "Literal",
+            "value": 0
+          },
+          {
+            "type": "Literal",
+            "value": 0
+          }
+        ]
+      }
+    },
+    "right": {
+      "type": "Literal",
+      "value": 1
+    }
+  },
+  "floor(range_days / 7) * 5 + range_days % 7 - max(0, min(weekday(first_day) + range_days % 7 - 1, 7) - max(weekday(first_day), 6) + 1)": {
+    "type": "Binary",
+    "operator": "-",
+    "left": {
+      "type": "Binary",
+      "operator": "+",
+      "left": {
+        "type": "Binary",
+        "operator": "*",
+        "left": {
+          "type": "Call",
+          "callee": "floor",
+          "args": [
+            {
+              "type": "Binary",
+              "operator": "/",
+              "left": {
+                "type": "Identifier",
+                "name": "range_days"
+              },
+              "right": {
+                "type": "Literal",
+                "value": 7
+              }
+            }
+          ]
+        },
+        "right": {
+          "type": "Literal",
+          "value": 5
+        }
+      },
+      "right": {
+        "type": "Binary",
+        "operator": "%",
+        "left": {
+          "type": "Identifier",
+          "name": "range_days"
+        },
+        "right": {
+          "type": "Literal",
+          "value": 7
+        }
+      }
+    },
+    "right": {
+      "type": "Call",
+      "callee": "max",
+      "args": [
+        {
+          "type": "Literal",
+          "value": 0
+        },
+        {
+          "type": "Binary",
+          "operator": "+",
+          "left": {
+            "type": "Binary",
+            "operator": "-",
+            "left": {
+              "type": "Call",
+              "callee": "min",
+              "args": [
+                {
+                  "type": "Binary",
+                  "operator": "-",
+                  "left": {
+                    "type": "Binary",
+                    "operator": "+",
+                    "left": {
+                      "type": "Call",
+                      "callee": "weekday",
+                      "args": [
+                        {
+                          "type": "Identifier",
+                          "name": "first_day"
+                        }
+                      ]
+                    },
+                    "right": {
+                      "type": "Binary",
+                      "operator": "%",
+                      "left": {
+                        "type": "Identifier",
+                        "name": "range_days"
+                      },
+                      "right": {
+                        "type": "Literal",
+                        "value": 7
+                      }
+                    }
+                  },
+                  "right": {
+                    "type": "Literal",
+                    "value": 1
+                  }
+                },
+                {
+                  "type": "Literal",
+                  "value": 7
+                }
+              ]
+            },
+            "right": {
+              "type": "Call",
+              "callee": "max",
+              "args": [
+                {
+                  "type": "Call",
+                  "callee": "weekday",
+                  "args": [
+                    {
+                      "type": "Identifier",
+                      "name": "first_day"
+                    }
+                  ]
+                },
+                {
+                  "type": "Literal",
+                  "value": 6
+                }
+              ]
+            }
+          },
+          "right": {
+            "type": "Literal",
+            "value": 1
+          }
+        }
+      ]
+    }
+  },
+  "datetime(first_day, time(0, 0, 0))": {
+    "type": "Call",
+    "callee": "datetime",
+    "args": [
+      {
+        "type": "Identifier",
+        "name": "first_day"
+      },
+      {
+        "type": "Call",
+        "callee": "time",
+        "args": [
+          {
+            "type": "Literal",
+            "value": 0
+          },
+          {
+            "type": "Literal",
+            "value": 0
+          },
+          {
+            "type": "Literal",
+            "value": 0
+          }
+        ]
+      }
+    ]
+  },
+  "datetime(last_day + period(0, 0, 0, 1), time(0, 0, 0))": {
+    "type": "Call",
+    "callee": "datetime",
+    "args": [
+      {
+        "type": "Binary",
+        "operator": "+",
+        "left": {
+          "type": "Identifier",
+          "name": "last_day"
+        },
+        "right": {
+          "type": "Call",
+          "callee": "period",
+          "args": [
+            {
+              "type": "Literal",
+              "value": 0
+            },
+            {
+              "type": "Literal",
+              "value": 0
+            },
+            {
+              "type": "Literal",
+              "value": 0
+            },
+            {
+              "type": "Literal",
+              "value": 1
+            }
+          ]
+        }
+      },
+      {
+        "type": "Call",
+        "callee": "time",
+        "args": [
+          {
+            "type": "Literal",
+            "value": 0
+          },
+          {
+            "type": "Literal",
+            "value": 0
+          },
+          {
+            "type": "Literal",
+            "value": 0
+          }
+        ]
+      }
+    ]
+  },
+  "leave_type.active != true": {
+    "type": "Binary",
+    "operator": "!=",
+    "left": {
+      "type": "Member",
+      "object": {
+        "type": "Identifier",
+        "name": "leave_type"
+      },
+      "property": "active"
+    },
+    "right": {
+      "type": "Literal",
+      "value": true
+    }
+  },
+  "last_day < first_day": {
+    "type": "Binary",
+    "operator": "<",
+    "left": {
+      "type": "Identifier",
+      "name": "last_day"
+    },
+    "right": {
+      "type": "Identifier",
+      "name": "first_day"
+    }
+  },
+  "balance.employee != employee or balance.year != year(first_day) or balance.year != year(last_day)": {
+    "type": "Binary",
+    "operator": "or",
+    "left": {
+      "type": "Binary",
+      "operator": "or",
+      "left": {
+        "type": "Binary",
+        "operator": "!=",
+        "left": {
+          "type": "Member",
+          "object": {
+            "type": "Identifier",
+            "name": "balance"
+          },
+          "property": "employee"
+        },
+        "right": {
+          "type": "Identifier",
+          "name": "employee"
+        }
+      },
+      "right": {
+        "type": "Binary",
+        "operator": "!=",
+        "left": {
+          "type": "Member",
+          "object": {
+            "type": "Identifier",
+            "name": "balance"
+          },
+          "property": "year"
+        },
+        "right": {
+          "type": "Call",
+          "callee": "year",
+          "args": [
+            {
+              "type": "Identifier",
+              "name": "first_day"
+            }
+          ]
+        }
+      }
+    },
+    "right": {
+      "type": "Binary",
+      "operator": "!=",
+      "left": {
+        "type": "Member",
+        "object": {
+          "type": "Identifier",
+          "name": "balance"
+        },
+        "property": "year"
+      },
+      "right": {
+        "type": "Call",
+        "callee": "year",
+        "args": [
+          {
+            "type": "Identifier",
+            "name": "last_day"
+          }
+        ]
+      }
+    }
+  },
+  "days != weekdays_in_range - calendar.holidays@calendar.count(null, day >= written.first_day and day <= written.last_day)": {
+    "type": "Binary",
+    "operator": "!=",
+    "left": {
+      "type": "Identifier",
+      "name": "days"
+    },
+    "right": {
+      "type": "Binary",
+      "operator": "-",
+      "left": {
+        "type": "Identifier",
+        "name": "weekdays_in_range"
+      },
+      "right": {
+        "type": "Aggregation",
+        "collection": "holidays",
+        "fn": "count",
+        "expression": {
+          "type": "Literal",
+          "value": null
+        },
+        "filter": {
+          "type": "Binary",
+          "operator": "and",
+          "left": {
+            "type": "Binary",
+            "operator": ">=",
+            "left": {
+              "type": "Identifier",
+              "name": "day"
+            },
+            "right": {
+              "type": "Member",
+              "object": {
+                "type": "Identifier",
+                "name": "written"
+              },
+              "property": "first_day"
+            }
+          },
+          "right": {
+            "type": "Binary",
+            "operator": "<=",
+            "left": {
+              "type": "Identifier",
+              "name": "day"
+            },
+            "right": {
+              "type": "Member",
+              "object": {
+                "type": "Identifier",
+                "name": "written"
+              },
+              "property": "last_day"
+            }
+          }
+        },
+        "backRef": "calendar",
+        "via": "calendar"
+      }
+    }
+  },
+  "uses_balance == true and days > balance.days_left": {
+    "type": "Binary",
+    "operator": "and",
+    "left": {
+      "type": "Binary",
+      "operator": "==",
+      "left": {
+        "type": "Identifier",
+        "name": "uses_balance"
+      },
+      "right": {
+        "type": "Literal",
+        "value": true
+      }
+    },
+    "right": {
+      "type": "Binary",
+      "operator": ">",
+      "left": {
+        "type": "Identifier",
+        "name": "days"
+      },
+      "right": {
+        "type": "Member",
+        "object": {
+          "type": "Identifier",
+          "name": "balance"
+        },
+        "property": "days_left"
+      }
+    }
+  },
+  "first_day < today() + period(0, 0, 0, leave_type.notice_days)": {
+    "type": "Binary",
+    "operator": "<",
+    "left": {
+      "type": "Identifier",
+      "name": "first_day"
+    },
+    "right": {
+      "type": "Binary",
+      "operator": "+",
+      "left": {
+        "type": "Call",
+        "callee": "today",
+        "args": []
+      },
+      "right": {
+        "type": "Call",
+        "callee": "period",
+        "args": [
+          {
+            "type": "Literal",
+            "value": 0
+          },
+          {
+            "type": "Literal",
+            "value": 0
+          },
+          {
+            "type": "Literal",
+            "value": 0
+          },
+          {
+            "type": "Member",
+            "object": {
+              "type": "Identifier",
+              "name": "leave_type"
+            },
+            "property": "notice_days"
+          }
+        ]
+      }
+    }
+  },
+  "leave_type.needs_document == true and document_reference == null": {
+    "type": "Binary",
+    "operator": "and",
+    "left": {
+      "type": "Binary",
+      "operator": "==",
+      "left": {
+        "type": "Member",
+        "object": {
+          "type": "Identifier",
+          "name": "leave_type"
+        },
+        "property": "needs_document"
+      },
+      "right": {
+        "type": "Literal",
+        "value": true
+      }
+    },
+    "right": {
+      "type": "Binary",
+      "operator": "==",
+      "left": {
+        "type": "Identifier",
+        "name": "document_reference"
+      },
+      "right": {
+        "type": "Literal",
+        "value": null
+      }
+    }
+  },
+  "persisted.status != 'pending'": {
+    "type": "Binary",
+    "operator": "!=",
+    "left": {
+      "type": "Member",
+      "object": {
+        "type": "Identifier",
+        "name": "persisted"
+      },
+      "property": "status"
+    },
+    "right": {
+      "type": "Literal",
+      "value": "pending"
+    }
+  },
+  "first_day <= today()": {
+    "type": "Binary",
+    "operator": "<=",
+    "left": {
+      "type": "Identifier",
+      "name": "first_day"
+    },
+    "right": {
+      "type": "Call",
+      "callee": "today",
+      "args": []
+    }
+  },
+  "last_day >= today()": {
+    "type": "Binary",
+    "operator": ">=",
+    "left": {
+      "type": "Identifier",
+      "name": "last_day"
+    },
+    "right": {
+      "type": "Call",
+      "callee": "today",
+      "args": []
+    }
+  },
+  "customer == actor": {
+    "type": "Binary",
+    "operator": "==",
+    "left": {
+      "type": "Identifier",
+      "name": "customer"
+    },
+    "right": {
+      "type": "Identifier",
+      "name": "actor"
+    }
+  },
+  "quote_lines@quote.count()": {
+    "type": "Aggregation",
+    "collection": "quote_lines",
+    "fn": "count",
+    "backRef": "quote"
+  },
+  "quote_lines@quote.sum(amount)": {
+    "type": "Aggregation",
+    "collection": "quote_lines",
+    "fn": "sum",
+    "expression": {
+      "type": "Identifier",
+      "name": "amount"
+    },
+    "backRef": "quote"
+  },
+  "subtotal - discount": {
+    "type": "Binary",
+    "operator": "-",
+    "left": {
+      "type": "Identifier",
+      "name": "subtotal"
+    },
+    "right": {
+      "type": "Identifier",
+      "name": "discount"
+    }
+  },
+  "line_count == 0": {
+    "type": "Binary",
+    "operator": "==",
+    "left": {
+      "type": "Identifier",
+      "name": "line_count"
+    },
+    "right": {
+      "type": "Literal",
+      "value": 0
+    }
+  },
+  "subtotal != null and discount >= subtotal": {
+    "type": "Binary",
+    "operator": "and",
+    "left": {
+      "type": "Binary",
+      "operator": "!=",
+      "left": {
+        "type": "Identifier",
+        "name": "subtotal"
+      },
+      "right": {
+        "type": "Literal",
+        "value": null
+      }
+    },
+    "right": {
+      "type": "Binary",
+      "operator": ">=",
+      "left": {
+        "type": "Identifier",
+        "name": "discount"
+      },
+      "right": {
+        "type": "Identifier",
+        "name": "subtotal"
+      }
+    }
+  },
+  "sales_policy.discount_limit_percent == null or subtotal == null or discount * 100 > subtotal * sales_policy.discount_limit_percent": {
+    "type": "Binary",
+    "operator": "or",
+    "left": {
+      "type": "Binary",
+      "operator": "or",
+      "left": {
+        "type": "Binary",
+        "operator": "==",
+        "left": {
+          "type": "Member",
+          "object": {
+            "type": "Identifier",
+            "name": "sales_policy"
+          },
+          "property": "discount_limit_percent"
+        },
+        "right": {
+          "type": "Literal",
+          "value": null
+        }
+      },
+      "right": {
+        "type": "Binary",
+        "operator": "==",
+        "left": {
+          "type": "Identifier",
+          "name": "subtotal"
+        },
+        "right": {
+          "type": "Literal",
+          "value": null
+        }
+      }
+    },
+    "right": {
+      "type": "Binary",
+      "operator": ">",
+      "left": {
+        "type": "Binary",
+        "operator": "*",
+        "left": {
+          "type": "Identifier",
+          "name": "discount"
+        },
+        "right": {
+          "type": "Literal",
+          "value": 100
+        }
+      },
+      "right": {
+        "type": "Binary",
+        "operator": "*",
+        "left": {
+          "type": "Identifier",
+          "name": "subtotal"
+        },
+        "right": {
+          "type": "Member",
+          "object": {
+            "type": "Identifier",
+            "name": "sales_policy"
+          },
+          "property": "discount_limit_percent"
+        }
+      }
+    }
+  },
+  "persisted.status != 'requested'": {
+    "type": "Binary",
+    "operator": "!=",
+    "left": {
+      "type": "Member",
+      "object": {
+        "type": "Identifier",
+        "name": "persisted"
+      },
+      "property": "status"
+    },
+    "right": {
+      "type": "Literal",
+      "value": "requested"
+    }
+  },
+  "accepted_total == null or accepted_total != total": {
+    "type": "Binary",
+    "operator": "or",
+    "left": {
+      "type": "Binary",
+      "operator": "==",
+      "left": {
+        "type": "Identifier",
+        "name": "accepted_total"
+      },
+      "right": {
+        "type": "Literal",
+        "value": null
+      }
+    },
+    "right": {
+      "type": "Binary",
+      "operator": "!=",
+      "left": {
+        "type": "Identifier",
+        "name": "accepted_total"
+      },
+      "right": {
+        "type": "Identifier",
+        "name": "total"
+      }
+    }
+  },
+  "persisted.status != 'sent'": {
+    "type": "Binary",
+    "operator": "!=",
+    "left": {
+      "type": "Member",
+      "object": {
+        "type": "Identifier",
+        "name": "persisted"
+      },
+      "property": "status"
+    },
+    "right": {
+      "type": "Literal",
+      "value": "sent"
+    }
+  },
+  "persisted.status != 'requested' and persisted.status != 'sent' and persisted.status != 'expired' and persisted.status != 'paid'": {
+    "type": "Binary",
+    "operator": "and",
+    "left": {
+      "type": "Binary",
+      "operator": "and",
+      "left": {
+        "type": "Binary",
+        "operator": "and",
+        "left": {
+          "type": "Binary",
+          "operator": "!=",
+          "left": {
+            "type": "Member",
+            "object": {
+              "type": "Identifier",
+              "name": "persisted"
+            },
+            "property": "status"
+          },
+          "right": {
+            "type": "Literal",
+            "value": "requested"
+          }
+        },
+        "right": {
+          "type": "Binary",
+          "operator": "!=",
+          "left": {
+            "type": "Member",
+            "object": {
+              "type": "Identifier",
+              "name": "persisted"
+            },
+            "property": "status"
+          },
+          "right": {
+            "type": "Literal",
+            "value": "sent"
+          }
+        }
+      },
+      "right": {
+        "type": "Binary",
+        "operator": "!=",
+        "left": {
+          "type": "Member",
+          "object": {
+            "type": "Identifier",
+            "name": "persisted"
+          },
+          "property": "status"
+        },
+        "right": {
+          "type": "Literal",
+          "value": "expired"
+        }
+      }
+    },
+    "right": {
+      "type": "Binary",
+      "operator": "!=",
+      "left": {
+        "type": "Member",
+        "object": {
+          "type": "Identifier",
+          "name": "persisted"
+        },
+        "property": "status"
+      },
+      "right": {
+        "type": "Literal",
+        "value": "paid"
+      }
+    }
+  },
+  "item.name": {
+    "type": "Member",
+    "object": {
+      "type": "Identifier",
+      "name": "item"
+    },
+    "property": "name"
+  },
+  "value == item.unit_price": {
+    "type": "Binary",
+    "operator": "==",
+    "left": {
+      "type": "Identifier",
+      "name": "value"
+    },
+    "right": {
+      "type": "Member",
+      "object": {
+        "type": "Identifier",
+        "name": "item"
+      },
+      "property": "unit_price"
+    }
+  },
+  "quote.is_mine and quote.status != 'requested' and quote.status != 'not_quoted' and quote.status != 'dropped'": {
+    "type": "Binary",
+    "operator": "and",
+    "left": {
+      "type": "Binary",
+      "operator": "and",
+      "left": {
+        "type": "Binary",
+        "operator": "and",
+        "left": {
+          "type": "Member",
+          "object": {
+            "type": "Identifier",
+            "name": "quote"
+          },
+          "property": "is_mine"
+        },
+        "right": {
+          "type": "Binary",
+          "operator": "!=",
+          "left": {
+            "type": "Member",
+            "object": {
+              "type": "Identifier",
+              "name": "quote"
+            },
+            "property": "status"
+          },
+          "right": {
+            "type": "Literal",
+            "value": "requested"
+          }
+        }
+      },
+      "right": {
+        "type": "Binary",
+        "operator": "!=",
+        "left": {
+          "type": "Member",
+          "object": {
+            "type": "Identifier",
+            "name": "quote"
+          },
+          "property": "status"
+        },
+        "right": {
+          "type": "Literal",
+          "value": "not_quoted"
+        }
+      }
+    },
+    "right": {
+      "type": "Binary",
+      "operator": "!=",
+      "left": {
+        "type": "Member",
+        "object": {
+          "type": "Identifier",
+          "name": "quote"
+        },
+        "property": "status"
+      },
+      "right": {
+        "type": "Literal",
+        "value": "dropped"
+      }
+    }
+  },
+  "quote.status != 'requested'": {
+    "type": "Binary",
+    "operator": "!=",
+    "left": {
+      "type": "Member",
+      "object": {
+        "type": "Identifier",
+        "name": "quote"
+      },
+      "property": "status"
+    },
+    "right": {
+      "type": "Literal",
+      "value": "requested"
+    }
+  },
+  "item.active != true": {
+    "type": "Binary",
+    "operator": "!=",
+    "left": {
+      "type": "Member",
+      "object": {
+        "type": "Identifier",
+        "name": "item"
+      },
+      "property": "active"
+    },
+    "right": {
+      "type": "Literal",
+      "value": true
+    }
+  },
+  "status != 'requested' and status != 'not_quoted' and status != 'dropped'": {
+    "type": "Binary",
+    "operator": "and",
+    "left": {
+      "type": "Binary",
+      "operator": "and",
+      "left": {
+        "type": "Binary",
+        "operator": "!=",
+        "left": {
+          "type": "Identifier",
+          "name": "status"
+        },
+        "right": {
+          "type": "Literal",
+          "value": "requested"
+        }
+      },
+      "right": {
+        "type": "Binary",
+        "operator": "!=",
+        "left": {
+          "type": "Identifier",
+          "name": "status"
+        },
+        "right": {
+          "type": "Literal",
+          "value": "not_quoted"
+        }
+      }
+    },
+    "right": {
+      "type": "Binary",
+      "operator": "!=",
+      "left": {
+        "type": "Identifier",
+        "name": "status"
+      },
+      "right": {
+        "type": "Literal",
+        "value": "dropped"
+      }
+    }
+  },
+  "was_sent ? subtotal : null": {
+    "type": "Conditional",
+    "test": {
+      "type": "Identifier",
+      "name": "was_sent"
+    },
+    "consequent": {
+      "type": "Identifier",
+      "name": "subtotal"
+    },
+    "alternate": {
+      "type": "Literal",
+      "value": null
+    }
+  },
+  "was_sent ? discount : null": {
+    "type": "Conditional",
+    "test": {
+      "type": "Identifier",
+      "name": "was_sent"
+    },
+    "consequent": {
+      "type": "Identifier",
+      "name": "discount"
+    },
+    "alternate": {
+      "type": "Literal",
+      "value": null
+    }
+  },
+  "was_sent ? total : null": {
+    "type": "Conditional",
+    "test": {
+      "type": "Identifier",
+      "name": "was_sent"
+    },
+    "consequent": {
+      "type": "Identifier",
+      "name": "total"
+    },
+    "alternate": {
+      "type": "Literal",
+      "value": null
+    }
+  },
+  "quote.is_mine and quote.was_sent": {
+    "type": "Binary",
+    "operator": "and",
+    "left": {
+      "type": "Member",
+      "object": {
+        "type": "Identifier",
+        "name": "quote"
+      },
+      "property": "is_mine"
+    },
+    "right": {
+      "type": "Member",
+      "object": {
+        "type": "Identifier",
+        "name": "quote"
+      },
+      "property": "was_sent"
+    }
+  },
+  "status == 'requested' and date(starts_at) < as_of": {
+    "type": "Binary",
+    "operator": "and",
+    "left": {
+      "type": "Binary",
+      "operator": "==",
+      "left": {
+        "type": "Identifier",
+        "name": "status"
+      },
+      "right": {
+        "type": "Literal",
+        "value": "requested"
+      }
+    },
+    "right": {
+      "type": "Binary",
+      "operator": "<",
+      "left": {
+        "type": "Call",
+        "callee": "date",
+        "args": [
+          {
+            "type": "Identifier",
+            "name": "starts_at"
+          }
+        ]
+      },
+      "right": {
+        "type": "Identifier",
+        "name": "as_of"
+      }
+    }
+  },
+  "(status == 'confirmed' or status == 'paid') and date(starts_at) < as_of": {
+    "type": "Binary",
+    "operator": "and",
+    "left": {
+      "type": "Binary",
+      "operator": "or",
+      "left": {
+        "type": "Binary",
+        "operator": "==",
+        "left": {
+          "type": "Identifier",
+          "name": "status"
+        },
+        "right": {
+          "type": "Literal",
+          "value": "confirmed"
+        }
+      },
+      "right": {
+        "type": "Binary",
+        "operator": "==",
+        "left": {
+          "type": "Identifier",
+          "name": "status"
+        },
+        "right": {
+          "type": "Literal",
+          "value": "paid"
+        }
+      }
+    },
+    "right": {
+      "type": "Binary",
+      "operator": "<",
+      "left": {
+        "type": "Call",
+        "callee": "date",
+        "args": [
+          {
+            "type": "Identifier",
+            "name": "starts_at"
+          }
+        ]
+      },
+      "right": {
+        "type": "Identifier",
+        "name": "as_of"
+      }
+    }
+  },
+  "status == 'approved' and last_day < as_of": {
+    "type": "Binary",
+    "operator": "and",
+    "left": {
+      "type": "Binary",
+      "operator": "==",
+      "left": {
+        "type": "Identifier",
+        "name": "status"
+      },
+      "right": {
+        "type": "Literal",
+        "value": "approved"
+      }
+    },
+    "right": {
+      "type": "Binary",
+      "operator": "<",
+      "left": {
+        "type": "Identifier",
+        "name": "last_day"
+      },
+      "right": {
+        "type": "Identifier",
+        "name": "as_of"
+      }
+    }
+  },
+  "status == 'pending' and last_day < as_of": {
+    "type": "Binary",
+    "operator": "and",
+    "left": {
+      "type": "Binary",
+      "operator": "==",
+      "left": {
+        "type": "Identifier",
+        "name": "status"
+      },
+      "right": {
+        "type": "Literal",
+        "value": "pending"
+      }
+    },
+    "right": {
+      "type": "Binary",
+      "operator": "<",
+      "left": {
+        "type": "Identifier",
+        "name": "last_day"
+      },
+      "right": {
+        "type": "Identifier",
+        "name": "as_of"
+      }
+    }
+  },
+  "status == 'active' and due_day == day(as_of) and start_date <= as_of and end_date >= as_of": {
+    "type": "Binary",
+    "operator": "and",
+    "left": {
+      "type": "Binary",
+      "operator": "and",
+      "left": {
+        "type": "Binary",
+        "operator": "and",
+        "left": {
+          "type": "Binary",
+          "operator": "==",
+          "left": {
+            "type": "Identifier",
+            "name": "status"
+          },
+          "right": {
+            "type": "Literal",
+            "value": "active"
+          }
+        },
+        "right": {
+          "type": "Binary",
+          "operator": "==",
+          "left": {
+            "type": "Identifier",
+            "name": "due_day"
+          },
+          "right": {
+            "type": "Call",
+            "callee": "day",
+            "args": [
+              {
+                "type": "Identifier",
+                "name": "as_of"
+              }
+            ]
+          }
+        }
+      },
+      "right": {
+        "type": "Binary",
+        "operator": "<=",
+        "left": {
+          "type": "Identifier",
+          "name": "start_date"
+        },
+        "right": {
+          "type": "Identifier",
+          "name": "as_of"
+        }
+      }
+    },
+    "right": {
+      "type": "Binary",
+      "operator": ">=",
+      "left": {
+        "type": "Identifier",
+        "name": "end_date"
+      },
+      "right": {
+        "type": "Identifier",
+        "name": "as_of"
+      }
+    }
   }
 }

@@ -1,0 +1,336 @@
+spec_version: "1.0"
+metadata:
+  domain: shared_budget
+# Several agents draw purchase requests on one budget. Each agent may be well within any limit of
+# its own and the requests together still overrun the budget, so the ceiling is declared ONCE, on
+# the budget, and checked at the write that commits the money, against everything already committed
+# to that budget, whichever agent asks.
+#
+# Three things make it hold:
+#   - a request counts from the moment it exists: it is born `pending`, approving or rejecting it is
+#     a change of state, and only a rejection takes it out of the sum (`within_the_budget`);
+#   - a request's budget and amount cannot change once it is written, so no update moves a request
+#     to another budget or raises it past the ceiling the create was judged against (`immutable`);
+#   - the limit is the runtime's, judged with the write, so two requests at the same moment are
+#     judged one after the other.
+# The agent acts as `requester`. Above the approval threshold (`approval_policy`), approving a request is held for the
+# budget's owner, who never approves a request of their own.
+#
+# The calendar the limit counts in is the tenant's month, in the tenant's timezone.
+timezone: UTC
+roles:
+  - name: requester
+    auto_assign: true
+  - name: budget_owner
+authorization:
+  - role: requester
+    grants:
+      - on: records/approval_policy
+        actions:
+          - read:
+              fields:
+                kind: all
+      - on: records/budgets
+        actions:
+          - read:
+              fields:
+                kind: all
+          - list:
+              fields:
+                kind: all
+      - on: records/purchase_requests
+        actions:
+          - create:
+              fields:
+                kind: all
+          - read:
+              fields:
+                kind: all
+          - list:
+              fields:
+                kind: all
+      - on: llm/services/claude-sonnet
+        actions:
+          - use: {}
+      - on: llm/services/gemini-flash
+        actions:
+          - use: {}
+  - role: budget_owner
+    grants:
+      - on: records/approval_policy
+        actions:
+          - read:
+              fields:
+                kind: all
+          - update:
+              fields:
+                kind: all
+      - on: records/budgets
+        actions:
+          - create:
+              fields:
+                kind: all
+          - read:
+              fields:
+                kind: all
+          - update:
+              fields:
+                kind: all
+          - list:
+              fields:
+                kind: all
+      - on: records/purchase_requests
+        actions:
+          - read:
+              fields:
+                kind: all
+          - update:
+              fields:
+                kind: only
+                only:
+                  - field: status
+                    transitions:
+                      kind: only
+                      only:
+                        - transition: pending->rejected
+          - list:
+              fields:
+                kind: all
+          - approve:
+              transitions:
+                kind: none
+              checks:
+                kind: only
+                only:
+                  - budget_owner_approves
+      - on: records/users
+        actions:
+          - create:
+              fields:
+                kind: all
+          - read:
+              fields:
+                kind: all
+          - update:
+              fields:
+                kind: all
+          - list:
+              fields:
+                kind: all
+      - on: llm/services/claude-sonnet
+        actions:
+          - use: {}
+      - on: llm/services/gemini-flash
+        actions:
+          - use: {}
+  - role: admin
+    grants:
+      - on: records/approval_policy
+        actions:
+          - create:
+              fields:
+                kind: all
+          - read:
+              fields:
+                kind: all
+          - update:
+              fields:
+                kind: all
+      - on: records/budgets
+        actions:
+          - create:
+              fields:
+                kind: all
+          - read:
+              fields:
+                kind: all
+          - update:
+              fields:
+                kind: all
+          - list:
+              fields:
+                kind: all
+      - on: records/purchase_requests
+        actions:
+          - read:
+              fields:
+                kind: all
+          - list:
+              fields:
+                kind: all
+      - on: records/users
+        actions:
+          - create:
+              fields:
+                kind: all
+          - read:
+              fields:
+                kind: all
+          - update:
+              fields:
+                kind: all
+          - list:
+              fields:
+                kind: all
+      - on: llm/services/claude-sonnet
+        actions:
+          - use:
+              scope:
+                - contract
+                - runtime
+      - on: llm/services/gemini-flash
+        actions:
+          - use:
+              scope:
+                - contract
+                - runtime
+  - role: owner
+    grants:
+      - on: records/purchase_requests
+        actions:
+          - read:
+              fields:
+                kind: all
+          - update:
+              fields:
+                kind: only
+                only:
+                  - field: status
+                    transitions:
+                      kind: all
+          - list:
+              fields:
+                kind: all
+      - on: records/users
+        actions:
+          - read:
+              fields:
+                kind: all
+          - list:
+              fields:
+                kind: all
+entities:
+  - name: users
+    fields:
+      - name: name
+        type: string
+        required: true
+        constraints:
+          unique: true
+          min_length: 3
+      - name: full_name
+        type: string
+      - name: email
+        type: string
+        # The sign-in identifier: a person is found by the keyed digest of this value, reflected from `data`, so it is not sealed.
+        personal: false
+        constraints:
+          unique: true
+          format: email
+  - name: budgets
+    fields:
+      - name: name
+        type: string
+        required: true
+        constraints:
+          unique: true
+          min_length: 3
+      # The ceiling of the month: what the purchase requests drawing on this budget may add up to.
+      - name: amount
+        type: number
+        required: true
+        constraints:
+          exclusive_minimum: 0
+  # The approval policy: ONE record the finance lead edits, so the limit above which a request waits for them is a
+  # value and never a literal of a check.
+  - name: approval_policy
+    records:
+      single: true
+    fields:
+      # A request above this amount is approved by the finance lead and never by the person who made it.
+      - name: approval_threshold
+        type: number
+        required: true
+        constraints:
+          minimum: 0
+  - name: purchase_requests
+    fields:
+      - name: item
+        type: string
+        required: true
+        constraints:
+          min_length: 3
+      # Who asked: the authenticated actor, whatever the model proposed.
+      - name: requested_by
+        type: string
+        binding:
+          kind: bind
+          from: actor.user_name
+      - name: budget
+        type: reference
+        references: budgets
+        required: true
+        binding:
+          kind: immutable
+      - name: amount
+        type: number
+        required: true
+        constraints:
+          exclusive_minimum: 0
+        binding:
+          kind: immutable
+      - name: status
+        type: enum
+        options: [pending, approved, rejected]
+        default: pending
+        transitions:
+          - name: pending->approved
+          - name: pending->rejected
+    checks:
+      - name: within_the_budget
+        kind: limit
+        on: [{ kind: verb, verb: create }]
+        limit:
+          over: budget
+          aggregate: sum(amount)
+          where: "status != 'rejected'"
+          calendar: month
+          max: "budget.amount"
+        message: within_the_budget
+      - name: budget_owner_approves
+        on: [{ kind: transition, transition: status.pending->approved }]
+        # With no policy to read, every request is held.
+        expression: "approval_policy.approval_threshold == null or amount > approval_policy.approval_threshold"
+        approved_by: others
+        message: budget_owner_approves
+# The model this agent runs on. Every turn starts on `claude-sonnet`; `gemini-flash` answers on an
+# outage of it (a timeout, a rate limit, a server error or no answer) or when it holds no
+# credential, never on another error.
+llm:
+  services:
+    - name: claude-sonnet
+      provider: anthropic
+      model: claude-sonnet-5-5
+      priority: 10
+    - name: gemini-flash
+      provider: gemini
+      model: gemini-3.5-flash-lite
+      priority: 20
+embeddings:
+  services:
+    - name: primary
+      provider: gemini
+      model: gemini-embedding-001
+treatment:
+  topic_scope:
+    strategy: embedding_similarity
+    embedding_service: primary
+    description: Help requesters ask for purchases against a shared budget, and help
+      budget owners review, approve and reject them.
+    off_topic_instruction: Politely decline off-topic requests and redirect the user
+      to purchase requests and budgets.
+  # Not enforced: text handed to the model. Nothing above depends on it: the ceiling, the
+  # immutable budget and amount, and the held approval hold whatever the model answers.
+  persona: |
+    You are a purchasing assistant. You record purchase requests against a budget
+    accurately, never invent amounts, and say plainly when a budget has no room left.

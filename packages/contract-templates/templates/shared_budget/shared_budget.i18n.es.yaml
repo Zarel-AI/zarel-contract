@@ -1,0 +1,75 @@
+entities:
+  approval_policy:
+    description: El único registro que dice desde qué monto un pedido espera al dueño del presupuesto. Lo cambia el dueño del presupuesto.
+    fields:
+      approval_threshold:
+        description: Un pedido por encima de este monto lo aprueba el dueño del presupuesto, nunca quien lo hizo
+        label: Umbral de aprobación
+    label: Política de aprobación
+  budgets:
+    description: Un presupuesto del que sacan varios solicitantes, con el tope que pueden sumar sus pedidos en un mes.
+    fields:
+      amount:
+        description: Lo que pueden sumar en un mes calendario los pedidos que sacan de este presupuesto
+        label: Tope
+      name:
+        label: Nombre
+    label: Presupuestos
+  purchase_requests:
+    checks:
+      budget_owner_approves:
+        description: Este pedido supera el umbral de aprobación, el monto que un solicitante aprueba solo. Lo tiene que aprobar el dueño del presupuesto.
+        label: Aprueba el dueño del presupuesto
+      within_the_budget:
+        description: Este pedido no entra en su presupuesto. Los pedidos pendientes y aprobados ya ocupan el resto del tope de este mes.
+        label: Dentro del presupuesto
+    description: Un pedido de compra que saca de un presupuesto. Cuenta para el presupuesto desde que se hace.
+    fields:
+      amount:
+        description: Lo que cuesta la compra. No se puede cambiar una vez hecho el pedido
+        label: Monto
+      budget:
+        description: El presupuesto del que saca el pedido. No se puede cambiar una vez hecho el pedido
+        label: Presupuesto
+      item:
+        label: Producto
+      requested_by:
+        description: Quién hizo el pedido
+        label: Pedido por
+      status:
+        label: Estado
+        transitions:
+          pending->approved:
+            label: Aprobar
+          pending->rejected:
+            label: Rechazar
+        values:
+          approved: Aprobado
+          pending: Pendiente
+          rejected: Rechazado
+    label: Pedidos de compra
+  users:
+    fields:
+      email:
+        label: Correo electrónico
+      full_name:
+        label: Nombre completo
+      name:
+        label: Nombre
+    label: Usuarios
+llm_services:
+  claude-sonnet:
+    description: El asistente que responde primero.
+    label: Claude Sonnet
+  gemini-flash:
+    description: Responde cuando el asistente anterior no puede.
+    label: Gemini Flash-Lite
+metadata:
+  label: Presupuesto Compartido
+roles:
+  budget_owner:
+    description: Es dueño de los presupuestos, rechaza pedidos y aprueba los que superan el umbral. Nunca aprueba un pedido propio.
+    label: Dueño del Presupuesto
+  requester:
+    description: Pide compras contra un presupuesto, y aprueba sus propios pedidos hasta el umbral de aprobación.
+    label: Solicitante

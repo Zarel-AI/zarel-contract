@@ -71,14 +71,6 @@ interface LedgerEntry {
 const LEDGER: ReadonlyArray<LedgerEntry> = [
     // ── data-payload: keys are data by design; a list would be the wrong shape ─
     {
-        path: '/properties/authorization/items/properties/grants/items/properties/actions/items/additionalProperties/properties/conditions',
-        kind: 'data-payload',
-        keys: 'condition keys from the closed `SUPPORTED_CONDITION_KEYS` vocabulary',
-        why: 'A condition object, not a declaration: a `system` grant\'s `conditions` block (a records grant\'s `when` names a '
-            + 'boolean field and holds no map). (The path moved from `.../additionalProperties/additionalProperties/...` when the '
-            + 'container became a list, and from `.../properties/when/anyOf[*]` when `conditions` became a key of its own.)',
-    },
-    {
         path: '/properties/schemas/items/properties/fields/items/properties/config',
         kind: 'data-payload',
         keys: 'field-type-specific config options',

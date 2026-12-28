@@ -23,6 +23,16 @@ import { MIN_DUE_INTERVAL_SECONDS } from '../domain/cron.js';
 /** A PostgreSQL INTEGER's ceiling: the deadline columns are INTEGER, so above it the write would fail there. */
 const PG_INTEGER_MAX = 2_147_483_647;
 
+/**
+ * How long a write held for other people stands when its check declares no `approval_timeout_seconds`: a week, so a request
+ * made on a Friday is not lost on Saturday and a signer who is away for a few days can still answer. The person confirming their
+ * own write in front of them is not held for others and has the token's five minutes.
+ */
+export const APPROVAL_TIMEOUT_DEFAULT_SECONDS = 7 * 24 * 60 * 60;
+
+/** The longest a contract may declare a hold to stand: thirty days. A decision is judged when it is made, so a longer wait is a stale question, not a slower one. */
+export const APPROVAL_TIMEOUT_MAX_SECONDS = 30 * 24 * 60 * 60;
+
 export const APPROVED_BY_VALUES = ['nobody', 'actor', 'others'] as const;
 export type ApprovedBy = (typeof APPROVED_BY_VALUES)[number];
 
@@ -30,7 +40,7 @@ export type ApprovedBy = (typeof APPROVED_BY_VALUES)[number];
 export const GO_AHEAD_FIELDS = {
     approved_by: z.enum(APPROVED_BY_VALUES, { error: 'approved_by is `nobody` (refused), `actor` (the person acting confirms) or `others` (other people sign)' }).optional(),
     approvers: z.number().int().min(1, 'approvers must be at least 1 — how many distinct people sign').max(PG_INTEGER_MAX).optional(),
-    approval_timeout_seconds: z.number().int().min(1).max(PG_INTEGER_MAX).optional(),
+    approval_timeout_seconds: z.number().int().min(1).max(APPROVAL_TIMEOUT_MAX_SECONDS, `approval_timeout_seconds is at most ${APPROVAL_TIMEOUT_MAX_SECONDS} (thirty days)`).optional(),
     approval_reminder_seconds: z.number().int().min(MIN_DUE_INTERVAL_SECONDS).max(PG_INTEGER_MAX).optional(),
 };
 

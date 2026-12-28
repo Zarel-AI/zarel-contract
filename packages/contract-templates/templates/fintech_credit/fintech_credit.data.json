@@ -1,0 +1,15 @@
+{
+  "metadata": {
+    "format_version": "1.0",
+    "tenant": "fintech-credit",
+    "description": "What a credit desk sets up before its first request: the credit policy, the one record every decision on a request reads by its name (credit_policy.approval_ratio)."
+  },
+
+  "users": [],
+
+  "records": {
+    "credit_policy": [
+      { "id": 1, "data": {"approval_ratio": 1.25, "review_ceiling_ratio": 1.5, "auto_approve_score": 700, "minimum_score": 600} }
+    ]
+  }
+}

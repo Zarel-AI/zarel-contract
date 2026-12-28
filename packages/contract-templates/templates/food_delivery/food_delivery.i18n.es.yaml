@@ -1,0 +1,244 @@
+actions:
+  cancel_order:
+    description: El cliente cancela un pedido antes de que comience la preparación
+  close_undelivered_order:
+    description: El restaurante cierra sin reembolso un pedido que no pudo entregarse
+  pay_order:
+    description: El cliente paga un pedido realizado, o reintenta tras un pago fallido
+  place_order:
+    description: El cliente realiza un nuevo pedido de entrega de comida. No es para ver el menú
+  refund_order:
+    description: El restaurante reembolsa un pedido, en parte o su saldo, por el monto que fija
+  refund_undelivered_order:
+    description: El restaurante reembolsa por completo un pedido que no pudo entregarse
+  report_failed_delivery:
+    description: El repartidor indica que el pedido no pudo entregarse, y por qué
+  send_order_out_again:
+    description: El restaurante vuelve a enviar un pedido que no pudo entregarse
+  update_order_status:
+    description: El restaurante o el repartidor actualiza el estado del pedido
+channels:
+  telegram:
+    templates:
+      order-cancelled:
+        "1":
+          body: "Tu pedido #{{order}} fue cancelado."
+      order-closed:
+        "1":
+          body: "Tu pedido #{{order}} se cerró sin reembolso."
+      order-delivered:
+        "1":
+          body: "Tu pedido #{{order}} fue entregado."
+      order-not-delivered:
+        "1":
+          body: "Tu pedido #{{order}} no pudo entregarse: {{reason}}. El restaurante decidirá cómo sigue."
+      order-on-its-way:
+        "1":
+          body: "Tu pedido #{{order}} va en camino."
+      order-partly-refunded:
+        "1":
+          body: "Tu pedido #{{order}} fue reembolsado en parte."
+      order-preparing:
+        "1":
+          body: "Tu pedido #{{order}} se está preparando."
+      order-refunded:
+        "1":
+          body: "Tu pedido #{{order}} fue reembolsado."
+entities:
+  menu_items:
+    aliases:
+      - plato
+      - combo
+      - plato del día
+    description: Artículo de comida disponible para pedir
+    fields:
+      name:
+        description: Nombre del plato o artículo de comida
+        label: Nombre del Artículo
+      price:
+        description: Precio en dólares estadounidenses (USD)
+        label: Precio
+    label: Artículo del Menú
+  order_items:
+    description: Una línea de pedido que vincula un artículo del menú con una cantidad
+    fields:
+      is_in_the_kitchens_window:
+        description: "Calculado: si el pedido está en manos de la cocina, de modo que su encargado puede cambiar esta línea"
+        label: En la Ventana de la Cocina
+      is_my_open_cart:
+        description: "Calculado: si el pedido es el carrito abierto de su cliente, de modo que puede cambiar esta línea"
+        label: En un Carrito Abierto
+      menu_item:
+        description: Referencia al artículo del menú que se está pidiendo
+        label: Artículo del Menú
+      notes:
+        description: Instrucciones especiales para este artículo
+        label: Notas
+      order:
+        description: El pedido al que pertenece esta línea
+        label: Pedido
+      quantity:
+        description: Cantidad de este artículo pedido
+        label: Cantidad
+      subtotal:
+        description: "Calculado: unit_price * quantity"
+        label: Subtotal de la Línea
+      unit_price:
+        description: El precio del artículo del menú cuando se agregó la línea; es lo que se cobra por la línea y debe ser igual al precio del menú en ese momento
+        label: Precio Unitario
+    label: Línea de Pedido
+  orders:
+    aliases:
+      - canasta
+      - carrito
+      - compra
+      - pedido
+      - orden
+    checks:
+      an_order_has_at_least_one_item:
+        description: Un pedido sin líneas no se cobra. Agregá al menos un artículo antes de pagar.
+        label: Un pedido tiene al menos un artículo
+      confirm_awaiting_payment_to_refunding_charge:
+        description: Reembolsar este pago no se puede deshacer. Confirmá que querés el reembolso.
+        label: Reembolsar Pago
+      confirm_delivery_failed_to_closed:
+        description: Cerrar el pedido sin reembolso no se puede deshacer. Confirma que quieres cerrarlo.
+        label: Cerrar Sin Reembolso
+      confirm_delivery_failed_to_refunding_undelivered:
+        description: El reembolso de todo el pedido no se puede deshacer. Confirma el reembolso.
+        label: Reembolsar el Pedido No Entregado
+      confirm_paid_to_refunding:
+        description: Cancelar un pedido pagado reembolsa todo y no se puede deshacer. Confirmá que querés cancelarlo.
+        label: Cancelar y Reembolsar
+      confirm_partially_refunded_to_refunding_balance:
+        description: Reembolsar el saldo no se puede deshacer. Confirmá el reembolso.
+        label: Reembolsar el Saldo
+      confirm_placed_to_awaiting_payment:
+        description: Confirmar abre la página de pago por el total mostrado. Confirmá que querés pasar al pago.
+        label: Confirmar y Pagar
+      confirm_placed_to_cancelled:
+        description: Cancelar este pedido no se puede deshacer. Confirmá que querés cancelarlo.
+        label: Cancelar Pedido
+      confirm_preparing_to_refunding_partial:
+        description: Reembolsar el monto indicado no se puede deshacer. Confirmá el reembolso.
+        label: Reembolsar Parte del Pedido
+    description: Un pedido de entrega de comida realizado por un cliente
+    fields:
+      delivery_failure_reason:
+        description: Por qué falló la entrega, como lo escribió el repartidor
+        label: Motivo de la Entrega Fallida
+      driver:
+        description: El repartidor asignado a entregar este pedido
+        label: Repartidor
+      item_count:
+        description: "Calculado: cuántas líneas tiene el pedido"
+        label: Cantidad de Artículos
+      paid_amount:
+        description: Lo cobrado por este pedido, tal como lo confirmó el proveedor
+        label: Monto Pagado
+      paid_at:
+        description: Cuándo el proveedor confirmó el pago
+        label: Pagado el
+      paid_fee:
+        description: La comisión del proveedor sobre este pago
+        label: Comisión del Pago
+      paid_net:
+        description: Lo que recibe el restaurante después de la comisión
+        label: Neto Recibido
+      refund_amount:
+        description: Lo que el restaurante reembolsa una vez empezada la preparación
+        label: Monto a Reembolsar
+      status:
+        description: Fase actual de cumplimiento del pedido
+        label: Estado del Pedido
+        transitions:
+          awaiting_payment->refunding_charge:
+            description: Reembolsar este pago no se puede deshacer. Confirmá que querés el reembolso.
+            label: Reembolsar Pago
+          delivery_failed->closed:
+            description: Cerrar el pedido sin reembolso no se puede deshacer. Confirma que quieres cerrarlo.
+            label: Cerrar Sin Reembolso
+          delivery_failed->refunding_undelivered:
+            description: El reembolso de todo el pedido no se puede deshacer. Confirma el reembolso.
+            label: Reembolsar el Pedido No Entregado
+          paid->refunding:
+            description: Cancelar un pedido pagado reembolsa todo y no se puede deshacer. Confirmá que querés cancelarlo.
+            label: Cancelar y Reembolsar
+          partially_refunded->refunding_balance:
+            description: Reembolsar el saldo no se puede deshacer. Confirmá el reembolso.
+            label: Reembolsar el Saldo
+          placed->awaiting_payment:
+            description: Confirmar abre la página de pago por el total mostrado. Confirmá que querés pasar al pago.
+            label: Confirmar y Pagar
+          placed->cancelled:
+            description: Cancelar este pedido no se puede deshacer. Confirmá que querés cancelarlo.
+            label: Cancelar Pedido
+          preparing->refunding_partial:
+            description: Reembolsar el monto indicado no se puede deshacer. Confirmá el reembolso.
+            label: Reembolsar Parte del Pedido
+        values:
+          awaiting_payment: Esperando el Pago
+          cancelled: Cancelado
+          closed: Cerrado
+          delivered: Entregado
+          delivery_failed: No Se Pudo Entregar
+          paid: Pagado
+          partially_refunded: Reembolsado en Parte
+          payment_failed: Pago Fallido
+          picked_up: Retirado
+          placed: Realizado
+          preparing: En Preparación
+          refunded: Reembolsado
+          refunding: Reembolsando
+          refunding_balance: Reembolsando el Saldo
+          refunding_charge: Reembolsando el Cobro
+          refunding_partial: Reembolsando una Parte
+          refunding_undelivered: Reembolsando el Pedido No Entregado
+      total_amount:
+        description: "Calculado: suma de todos los subtotales de las líneas"
+        label: Total del Pedido
+      user:
+        description: Referencia al cliente que realizó este pedido
+        label: Cliente
+    label: Pedido de Entrega
+  users:
+    description: Perfil de usuario con información de entrega y contacto
+    fields:
+      delivery_address:
+        description: Dirección completa incluyendo número de apartamento o unidad
+        label: Dirección de Entrega
+      full_name:
+        description: Nombre legal completo del cliente para verificación de entrega
+        label: Nombre Completo
+      language:
+        description: El idioma en que se escriben los avisos al cliente (por ejemplo en o es)
+        label: Idioma
+      name:
+        description: Nombre de usuario único para autenticación e identificación
+        label: Nombre de Usuario
+      phone:
+        description: Número de contacto para coordinación de entrega y actualizaciones del pedido
+        label: Número de Teléfono
+    label: Perfil de Usuario
+llm_services:
+  backup:
+    description: Responde cuando el asistente anterior no puede.
+    label: Gemini Flash-Lite
+  primary:
+    description: El asistente que responde primero.
+    label: Claude Sonnet
+metadata:
+  label: Núcleo de Entrega de Comida
+roles:
+  customer:
+    description: Usuario hambriento que pide comida
+    label: Cliente
+  driver:
+    description: Socio de reparto
+    label: Repartidor
+  notifier:
+    description: Envía los avisos al cliente por Telegram y no hace nada más
+    label: Notificador
+  restaurant_manager:
+    description: Socio que gestiona el menú y los pedidos
+    label: Gerente del Restaurante

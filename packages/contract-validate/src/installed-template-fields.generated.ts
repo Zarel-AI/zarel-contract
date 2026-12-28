@@ -18,3 +18,21 @@ export const INSTALLED_TEMPLATE_FIELDS: Readonly<Record<string, ReadonlyArray<In
     'web-session': [],
     'whatsapp-cloud': [{ field: 'category', values: ['utility', 'marketing', 'authentication'] }],
 };
+
+/** What a transport does with a `message` effect: `inline` answers in the response and sends none; `reachable_by` are the address forms it reaches with no prior contact (none: a party must have written first). */
+export interface InstalledTransportFacts {
+    readonly inline: boolean;
+    readonly reachable_by: ReadonlyArray<string>;
+    /** What it carries: a channel may name only a transport that carries a `conversation` or a `notification`; one that only carries `delivery` is refused at publish. */
+    readonly carries: ReadonlyArray<string>;
+}
+
+/** The same transports, with what each does with a `message` effect, as publish judges it. */
+export const INSTALLED_TRANSPORT_FACTS: Readonly<Record<string, InstalledTransportFacts>> = {
+    'principal-direct': { inline: true, reachable_by: [], carries: ['conversation'] },
+    'smtp': { inline: false, reachable_by: ['email'], carries: ['delivery'] },
+    'smtp-relay': { inline: false, reachable_by: ['email'], carries: ['notification'] },
+    'telegram-bot': { inline: false, reachable_by: [], carries: ['conversation'] },
+    'web-session': { inline: true, reachable_by: [], carries: ['conversation'] },
+    'whatsapp-cloud': { inline: false, reachable_by: ['phone'], carries: ['conversation'] },
+};

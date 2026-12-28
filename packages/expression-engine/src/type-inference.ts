@@ -51,6 +51,7 @@ import type {
     CalendarOpNode,
     CallNode,
 } from '@zarel-ai/expression-core';
+import { anyNode } from '@zarel-ai/expression-core';
 import { resolveSignature, isWallClockRecoverableOperand } from './function-registry.js';
 import { dateToEpoch } from './temporal.js';
 
@@ -187,7 +188,7 @@ const dimensionOf = (t: ExpressionType): TemporalDimension | undefined => TEMPOR
  * asked twice: the set is derived from `namesWhere` above, so a temporal type added to the
  * vocabulary is temporal for the promotion walk and for the exemption on the same day.
  */
-export const isTemporal = (t: ExpressionType): boolean => TEMPORAL_DIMENSION.has(t);
+export const isTemporal = (t: ExpressionType): t is TemporalFieldTypeName => TEMPORAL_DIMENSION.has(t);
 
 /** An instant-dimension type (`date`/`datetime`) — the affine "anchor" of calendar arithmetic. */
 const isAnchor = (t: ExpressionType): boolean => dimensionOf(t) === 'instant';
@@ -217,7 +218,12 @@ function joinTypes(types: readonly ExpressionType[]): ExpressionType {
 const ARITHMETIC = new Set<BinaryOperator>(['+', '-', '*', '/', '%']);
 const COMPARISON = new Set<BinaryOperator>(['==', '!=', '<', '<=', '>', '>=']);
 
-interface Typed { readonly type: ExpressionType; readonly node: ExpressionAST; }
+/**
+ * `mixedTemporal` — the node's type is `unknown` BECAUSE two operands of one choice differ and one is
+ * temporal (`done ? spent_on : 'n/a'`): at run time it may hold a `date`'s number, which no type here
+ * can say. Read by the one place that would join it to a text, which refuses it.
+ */
+interface Typed { readonly type: ExpressionType; readonly node: ExpressionAST; readonly mixedTemporal?: true }
 
 /**
  * The SINGLE temporal type + rewrite walk. Types every node,
@@ -259,6 +265,9 @@ function inferTyped(node: ExpressionAST, scope: TypeScope, errors: string[], sur
         // A rewritten calendar-arithmetic node. Its result type is the left operand's
         // kind (date±period→date, datetime±period→datetime, period±period→period).
         return { type: node.leftKind, node };
+    case 'TemporalText':
+        // Produced by the rewrite below, never by the parser; typed as the text it is.
+        return { type: 'string', node };
     case 'Identifier':
     case 'Member':
         return { type: scope.resolve(node), node };
@@ -272,6 +281,11 @@ function inferTyped(node: ExpressionAST, scope: TypeScope, errors: string[], sur
         if (!child) return { type: 'unknown', node };
         const expr = node.expression ? inferTyped(node.expression, child, errors, surface) : undefined;
         const filter = node.filter ? inferTyped(node.filter, child, errors, surface) : undefined;
+        // A row's datetime is canonicalized to an instant and its stored text is not kept, so joined to a text
+        // it would read `null` on every row: refused here, where the row's scope is known.
+        if ([expr?.node, filter?.node].some((n) => n !== undefined && anyNode(n, (m) => m.type === 'TemporalText' && m.form === 'zoned' && m.operand.type === 'Identifier'))) {
+            errors.push('a datetime field of an aggregated row cannot be joined to a text: the row keeps its instant and not its stored text');
+        }
         const rebuilt: AggregationNode = {
             ...node,
             expression: expr?.node ?? node.expression,
@@ -285,10 +299,10 @@ function inferTyped(node: ExpressionAST, scope: TypeScope, errors: string[], sur
         const test = inferTyped(node.test, scope, errors, surface);
         const c = inferTyped(node.consequent, scope, errors, surface);
         const a = inferTyped(node.alternate, scope, errors, surface);
-        return {
-            type: c.type === a.type ? c.type : 'unknown',
-            node: { type: 'Conditional', test: test.node, consequent: c.node, alternate: a.node },
-        };
+        const rebuilt: ExpressionAST = { type: 'Conditional', test: test.node, consequent: c.node, alternate: a.node };
+        // Two branches of one type are that type, unless one of them is itself a choice that could not say what it holds.
+        const mixed = mixesTemporal(c, a) ? { mixedTemporal: true as const } : {};
+        return c.type === a.type ? { type: c.type, node: rebuilt, ...mixed } : { type: 'unknown', node: rebuilt, ...mixed };
     }
     case 'Unary': {
         const operand = inferTyped(node.operand, scope, errors, surface);
@@ -550,7 +564,46 @@ function inferBinaryNode(op: BinaryOperator, leftNode: ExpressionAST, rightNode:
         if (calendar) return calendar;
     }
     const type = inferBinaryType(op, left.type, right.type, errors);
+    // `and`/`or` evaluate to one of their operands, so operands of two types are either of them.
+    if ((op === 'and' || op === 'or') && type === 'unknown' && mixesTemporal(left, right)) {
+        return { type, node: { type: 'Binary', operator: op, left: left.node, right: right.node }, mixedTemporal: true };
+    }
+    if (op === '+' && type === 'string') {
+        const [leftType, rightType] = [left.type, right.type];
+        left = asJoinedText(left, rightType, errors);
+        right = asJoinedText(right, leftType, errors);
+    }
     return { type, node: { type: 'Binary', operator: op, left: left.node, right: right.node } };
+}
+
+/** Two operands of one choice that differ in type, one of them temporal (or itself such a choice). */
+const mixesTemporal = (a: Typed, b: Typed): boolean =>
+    a.mixedTemporal === true || b.mixedTemporal === true || (a.type !== b.type && (isTemporal(a.type) || isTemporal(b.type)));
+
+/**
+ * The operand of a text join (`+` with a `string` operand) as the text a person reads. The engine
+ * holds a `date`, `datetime` and `time` as numbers, which the type-blind `+` would join as digits
+ * (`'NR-1 ' + spent_on` → `NR-1 1796860800000`); the operand's TYPE, never the look of its value,
+ * decides it, so it is wrapped in a {@link TemporalTextNode}. A `duration` is a number and a
+ * `period` its canonical text, both as their fields store them, so they are joined as they are.
+ * An operand whose type is `unknown` (an unresolved path, a `reference` id) is joined as it is: the
+ * type cannot say it is temporal, and refusing every such join would refuse a reference id's text.
+ * `other` is the opposite operand's type: only a `string` opposite makes it a text join.
+ */
+function asJoinedText(operand: Typed, other: ExpressionType, errors: string[]): Typed {
+    const module = isTemporal(operand.type) ? get(operand.type) : undefined;
+    const form = module?.SqlComparable?.storedForm;
+    if (other !== 'string') return operand;
+    if (operand.mixedTemporal === true) {
+        errors.push('a value that may be a date, datetime or time (the branches differ in type) cannot be joined to a text: give the branches one type, or join each branch to the text');
+        return { type: 'string', node: operand.node };
+    }
+    if (form !== 'plain' && form !== 'zoned' && form !== 'text') return operand;
+    if (form === 'zoned' && operand.node.type !== 'Identifier' && operand.node.type !== 'DatetimeLiteral') {
+        errors.push('a datetime joined to a text must be a field reference or a datetime literal (a computed/nested datetime has no stored text of its own)');
+        return { type: 'string', node: operand.node };
+    }
+    return { type: 'string', node: { type: 'TemporalText', form, operand: operand.node } };
 }
 
 /**

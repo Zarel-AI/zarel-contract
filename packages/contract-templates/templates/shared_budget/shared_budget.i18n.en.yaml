@@ -1,0 +1,75 @@
+entities:
+  approval_policy:
+    description: The one record that says above which amount a request waits for the budget's owner. The budget's owner changes it.
+    fields:
+      approval_threshold:
+        description: A request above this amount is approved by the budget's owner, never by the person who made it
+        label: Approval threshold
+    label: Approval policy
+  budgets:
+    description: A budget several requesters draw on, with the ceiling their requests may add up to in a month.
+    fields:
+      amount:
+        description: What the requests drawing on this budget may add up to in a calendar month
+        label: Ceiling
+      name:
+        label: Name
+    label: Budgets
+  purchase_requests:
+    checks:
+      budget_owner_approves:
+        description: This request is above the approval threshold, the amount a requester approves alone. The budget's owner has to approve it.
+        label: Budget owner approves
+      within_the_budget:
+        description: This request does not fit in its budget. Pending and approved requests already take up the rest of this month's ceiling.
+        label: Within the budget
+    description: A request to buy something, drawn on one budget. It counts against the budget from the moment it is made.
+    fields:
+      amount:
+        description: What the purchase costs. It cannot change once the request is made
+        label: Amount
+      budget:
+        description: The budget the request draws on. It cannot change once the request is made
+        label: Budget
+      item:
+        label: Item
+      requested_by:
+        description: Who made the request
+        label: Requested by
+      status:
+        label: Status
+        transitions:
+          pending->approved:
+            label: Approve
+          pending->rejected:
+            label: Reject
+        values:
+          approved: Approved
+          pending: Pending
+          rejected: Rejected
+    label: Purchase requests
+  users:
+    fields:
+      email:
+        label: Email
+      full_name:
+        label: Full name
+      name:
+        label: Name
+    label: Users
+llm_services:
+  claude-sonnet:
+    description: The assistant that answers first.
+    label: Claude Sonnet
+  gemini-flash:
+    description: Answers when the assistant above cannot.
+    label: Gemini Flash-Lite
+metadata:
+  label: Shared Budget
+roles:
+  budget_owner:
+    description: Owns the budgets, rejects requests, and approves the ones above the threshold. Never approves a request of their own.
+    label: Budget Owner
+  requester:
+    description: Asks for purchases against a budget, and approves its own requests up to the approval threshold.
+    label: Requester

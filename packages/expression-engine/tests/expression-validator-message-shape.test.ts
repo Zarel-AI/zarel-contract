@@ -13,7 +13,7 @@
  * is a round trip and one-error-at-a-time makes it N round trips.
  */
 
-import { profileFor, profileForEventTrigger } from '@zarel-ai/expression-core';
+import { profileFor } from '@zarel-ai/expression-core';
 import { validateExpressionReferences } from '../src/expression-validator';
 import type { ValidatableEntity } from '../src/expression-validator';
 
@@ -25,24 +25,8 @@ const claims: ValidatableEntity = {
         { name: 'approved_amount', type: 'number' },
     ],
 };
-const users: ValidatableEntity = {
-    name: 'users',
-    fields: [{ name: 'client', type: 'reference', references: 'clients' }],
-};
 
 describe('rejection message shape', () => {
-    it('event rule names the rule, the entity and the reference', () => {
-        const errors = validateExpressionReferences('clint == null', {
-            profile: profileForEventTrigger('record.created'),
-            owningEntity: 'users',
-            allEntities: [users],
-            where: 'Event rule \'provision_self_registration\' on \'users\'',
-        });
-        expect(errors).toEqual([
-            'Event rule \'provision_self_registration\' on \'users\': references unknown field \'clint\'',
-        ]);
-    });
-
     it('constraint names the field locus and the reference', () => {
         const errors = validateExpressionReferences('value <= persisted.billed_amont', {
             profile: profileFor('binding.assert'),

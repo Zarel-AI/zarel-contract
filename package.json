@@ -7,6 +7,6 @@
         "packages/*"
     ],
     "scripts": {
-        "build:all": "npm run build -w packages/core && npm run build -w packages/expression-core && npm run build -w packages/contract-model && npm run build -w packages/expression-engine && npm run build -w packages/temporal-zones && npm run build -w packages/contract-validate && npm run build -w packages/contract && npm run build -w packages/contract-design"
+        "build:all": "npm run build -w packages/core && npm run build -w packages/expression-core && npm run build -w packages/contract-model && npm run build -w packages/expression-engine && npm run build -w packages/temporal-zones && npm run build -w packages/contract-validate && npm run build -w packages/contract && npm run build -w packages/contract-design && npm run build -w packages/contract-templates"
     }
 }

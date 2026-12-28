@@ -3,8 +3,9 @@
 /**
  * The transitions and grants a transition's `opens` derives (`docs/policies/payments.md` §6).
  *
- * A transition that opens an operation enters a waiting state, and each result the operation reports leads out of it. The
- * runtime applies a result as an ordinary record update by the capability's role, so the transition `waiting → outcome`
+ * A transition that opens an operation enters a waiting state, and each result the operation reports leads out of it, or
+ * out of whichever state the record is in by then, for one reported while a subscription lives. The
+ * runtime applies a result as an ordinary record update by the capability's role, so the transition into the outcome
  * and the grant that lets that role take it must be in the contract the runtime reads. They are DERIVED, by these pure
  * functions, and never stored (FR-006): the loader composes them over what the tenant's rows hold
  * (`tenant-context/src/derive-declarations.ts`), the record floor unions the grant's rows beside the stored ones
@@ -13,7 +14,7 @@
  */
 import { buildAuthorizationConfig, iterateGrants, type AuthorizationConfig, type AuthorizationGrant, type RoleAuthorization } from '../domain/types/authorization.js';
 import { TRANSITION_ARROW } from './transition-ref-schema.js';
-import { opensOf, outcomeState, type Opens, type PaymentOutcome } from './payment-transition-schemas.js';
+import { opensOf, operationDeclaration, outcomeState, type OperationDeclaration, type Opens, type PaymentOutcome } from './payment-transition-schemas.js';
 
 /** The role that alone moves a record to where an operation's result leads. */
 export const OPERATION_OUTCOME_ROLE = 'payments';
@@ -33,19 +34,72 @@ const transitionName = (from: string, to: string): string => `${from}${TRANSITIO
 /** The fields an outcome writes beside the state: its `set` entries. */
 const fieldsSetBy = (outcome: PaymentOutcome): string[] => (outcome.set ?? []).map((entry) => entry.field);
 
-/** The transitions one field's `opens` transitions derive, with the fields each writes. */
-function derivedOf(field: FieldShape): Array<{ readonly from: string; readonly to: string; readonly sets: string[] }> {
-    const derived = new Map<string, { from: string; to: string; sets: string[] }>();
-    for (const step of field.transitions ?? []) {
+/** A transition that opens an operation, with that operation's declaration and where each of its results leads. */
+interface OpeningStep {
+    readonly from: string;
+    /** The waiting state it enters. */
+    readonly to: string;
+    readonly declaration: OperationDeclaration;
+    readonly outcomes: ReadonlyArray<{ readonly result: string; readonly outcome: PaymentOutcome }>;
+}
+
+function openingStepsOf(field: FieldShape): OpeningStep[] {
+    return (field.transitions ?? []).flatMap((step) => {
         const opened = opensOf(step);
-        if (opened === undefined) continue;
-        for (const outcome of Object.values(opened.block.outcomes)) {
-            if (outcome === undefined) continue;
+        const declaration = opened === undefined ? undefined : operationDeclaration(opened.operation);
+        if (opened === undefined || declaration === undefined) return [];
+        const outcomes = Object.entries(opened.block.outcomes).flatMap(([result, outcome]) => (outcome === undefined ? [] : [{ result, outcome }]));
+        return [{ from: step.from, to: step.to, declaration, outcomes }];
+    });
+}
+
+/** The states an operation's transition leaves the record in while what it opened or acted on lives: its waiting state, and where each result that does not end it leads. */
+const statesOf = (step: OpeningStep): string[] =>
+    [step.to, ...step.outcomes.filter(({ result }) => !step.declaration.ends.includes(result)).map(({ outcome }) => outcomeState(outcome))];
+
+/**
+ * The states a record may be in while what `opening` opened lives, closed over every operation the record opens from one of
+ * them (a change, a cancellation, a refund): each moves the record on while the provider goes on reporting.
+ */
+function liveStatesOf(opening: OpeningStep, steps: readonly OpeningStep[]): ReadonlySet<string> {
+    const live = new Set(statesOf(opening));
+    // A step that opens a life of its own (`later`) starts another set, from its own waiting state.
+    const others = steps.filter((step) => step.declaration.later.length === 0);
+    for (let size = 0; size !== live.size;) {
+        size = live.size;
+        for (const step of others) {
+            if (live.has(step.from)) statesOf(step).forEach((state) => live.add(state));
+        }
+    }
+    return live;
+}
+
+/**
+ * The transitions one field's `opens` transitions derive, with the fields each writes.
+ *
+ * A result leads out of the waiting state. One that moved something at the provider also leads from every other state the
+ * record may be in while what the provider reports on lives ({@link liveStatesOf}): a renewal finds the record `active`, and
+ * a word reported between a change and its answer has moved it out of the waiting state, so the record follows the
+ * provider's latest word from wherever the one before left it. A result that says nothing happened (`unchanged`) leads from
+ * its waiting state alone.
+ */
+function derivedOf(field: FieldShape): Array<{ readonly from: string; readonly to: string; readonly sets: string[] }> {
+    const steps = openingStepsOf(field);
+    const lives = steps.filter((step) => step.declaration.later.length > 0).map((step) => liveStatesOf(step, steps));
+    const derived = new Map<string, { from: string; to: string; sets: string[] }>();
+    for (const step of steps) {
+        const live = new Set(lives.filter((states) => states.has(step.to)).flatMap((states) => [...states]));
+        live.delete(step.to);
+        for (const { result, outcome } of step.outcomes) {
             const to = outcomeState(outcome);
-            const name = transitionName(step.to, to);
-            const seen = derived.get(name);
-            if (seen === undefined) derived.set(name, { from: step.to, to, sets: fieldsSetBy(outcome) });
-            else seen.sets.push(...fieldsSetBy(outcome));
+            // A record already where the result leads takes no transition: it is written the fields the outcome sets.
+            const elsewhere = step.declaration.unchanged.includes(result) ? [] : [...live].filter((state) => state !== to);
+            for (const from of [step.to, ...elsewhere]) {
+                const name = transitionName(from, to);
+                const seen = derived.get(name);
+                if (seen === undefined) derived.set(name, { from, to, sets: fieldsSetBy(outcome) });
+                else seen.sets.push(...fieldsSetBy(outcome));
+            }
         }
     }
     return [...derived.values()];
@@ -57,8 +111,8 @@ export function derivedEdgeNames(field: FieldShape): ReadonlySet<string> {
 }
 
 /**
- * What an author wrote that an `opens` transition derives, which a contract refuses by name: a transition leaving a waiting state to
- * where an outcome leads, a transition entering a waiting state beside the one that opens it, and a grant of the outcome role.
+ * What an author wrote that an `opens` transition derives, which a contract refuses by name: a transition to
+ * where an outcome leads, from a state it leads from, a transition entering a waiting state beside the one that opens it, and a grant of the outcome role.
  * Judged over the AUTHORED contract: once derived, the two are one.
  */
 export function authoredOperationViolations(contract: ContractShape): string[] {
@@ -70,7 +124,7 @@ export function authoredOperationViolations(contract: ContractShape): string[] {
             for (const step of field.transitions ?? []) {
                 const name = transitionName(step.from, step.to);
                 if (derived.has(name)) {
-                    refusals.push(`${entity.name}.${field.name} ${name}: this transition is derived by the \`opens\` that enters \`${step.from}\`; do not write it`);
+                    refusals.push(`${entity.name}.${field.name} ${name}: this transition is derived by an \`opens\` whose outcome leads there; do not write it`);
                 } else if (step.opens === undefined && waiting.has(step.to)) {
                     refusals.push(`${entity.name}.${field.name} ${name}: \`${step.to}\` is the waiting state of an \`opens\` transition, which alone enters it`);
                 }
@@ -83,7 +137,7 @@ export function authoredOperationViolations(contract: ContractShape): string[] {
     return refusals;
 }
 
-/** One transition an `opens` derives: from its waiting state to where one of its outcomes leads. */
+/** One transition an `opens` derives: from its waiting state, or another state its result may find the record in, to where that result leads. */
 export interface DerivedEdge {
     readonly entity: string;
     readonly field: string;

@@ -1,0 +1,1145 @@
+spec_version: "1.0"
+metadata:
+  domain: property_management
+timezone: UTC
+
+# A property manager looks after homes for their owners. A record has one owner, so the people a row concerns are references on it:
+#   a property: its `landlord`; a lease: its `renter` and its `landlord` (held equal to its property's by a binding);
+#   rent months, repairs and deposit deductions: read through their lease; an estimate: its `landlord` (held equal to its lease's).
+# A renter and an owner each read the rows that concern them with a grant's `when` (`is_mine_as_renter`, `is_mine_as_landlord`).
+# A manager is given `staff` as well as `manager`: roles do not include one another.
+roles:
+  - name: renter
+  - name: property_owner
+  - name: staff
+  - name: manager
+  # The role the platform's clock and the rent flow act as: nobody holds it.
+  - name: rent_clock
+    assumable: true
+
+entities:
+  - name: users
+    fields:
+      - name: name
+        type: string
+        required: true
+        constraints: { unique: true, min_length: 3 }
+      - { name: full_name, type: string }
+      # The sign-in identifier: not sealed.
+      - name: email
+        type: string
+        personal: false
+        constraints: { unique: true, format: email }
+      - { name: phone, type: string, personal: true, constraints: { format: phone } }
+  # One record, the manager's: the two numbers a business changes. A change of it is a write, with no publication.
+  - name: rental_policy
+    records: { single: true }
+    fields:
+      - name: estimate_limit
+        type: number
+        required: true
+        default: 300
+        constraints: { minimum: 0 }
+      - name: late_rent_days
+        type: number
+        required: true
+        default: 5
+        constraints: { minimum: 0, multiple_of: 1 }
+
+  - name: properties
+    display_field: address
+    fields:
+      - { name: address, type: string, required: true }
+      # The property's owner, as a reference: the leases, rent, repairs and estimates of the property copy it, so the owner reads each of them row by row.
+      # When a property changes hands, staff change it here; the rows already written keep the owner they were written with.
+      - { name: landlord, type: reference, references: users, required: true }
+      - name: is_mine_as_landlord
+        type: boolean
+        compute: { expression: "landlord == actor", strategy: read, cache: false }
+      - name: monthly_rent
+        type: number
+        required: true
+        constraints: { minimum: 0 }
+      - name: running_leases
+        type: number
+        compute: { expression: "leases@property.count(1, status == 'active')", strategy: read, cache: false }
+      - name: current_rent
+        type: number
+        compute: { expression: "leases@property.sum(monthly_rent, status == 'active')", strategy: read, cache: false }
+      - name: current_lease_end
+        type: date
+        compute: { expression: "leases@property.max(end_date, status == 'active')", strategy: read, cache: false }
+      - name: rent_received
+        type: number
+        compute: { expression: "rent_charges@lease.property.sum(amount_received, status == 'paid')", strategy: read, cache: false }
+      - name: rent_outstanding
+        type: number
+        compute: { expression: "rent_charges@lease.property.sum(amount, status != 'paid')", strategy: read, cache: false }
+      - name: late_months
+        type: number
+        compute: { expression: "rent_charges@lease.property.count(1, status == 'late')", strategy: read, cache: false }
+      - name: open_requests
+        type: number
+        compute: { expression: "maintenance_requests@lease.property.count(1, status == 'open' or status == 'in_progress')", strategy: read, cache: false }
+      - name: estimates_pending
+        type: number
+        compute: { expression: "estimates@request.lease.property.count(1, status == 'submitted')", strategy: read, cache: false }
+
+  - name: leases
+    display_field: property_address
+    fields:
+      # At most one lease runs on a property: a lease holds its property only while it is active.
+      - name: property
+        type: reference
+        references: properties
+        required: true
+        binding: { kind: immutable }
+        constraints: { unique: true, unique_where: "status == 'active'" }
+      - { name: start_date, type: date, required: true }
+      - { name: end_date, type: date, required: true }
+      # The person who rents, as a reference; the property's owner is copied from the property when the lease is written.
+      - { name: renter, type: reference, references: users, required: true, binding: { kind: immutable } }
+      # The property's owner, which the lease must state as the property holds it: the rows of the lease read it through the lease.
+      - { name: landlord, type: reference, references: users, required: true, binding: { kind: assert, rule: "value == property.landlord" } }
+      # One value per reader (it reads `actor`), so it is read-strategy and never cached: a grant's `when` names it.
+      - name: is_mine_as_renter
+        type: boolean
+        compute: { expression: "renter == actor", strategy: read, cache: false }
+      - name: is_mine_as_landlord
+        type: boolean
+        compute: { expression: "landlord == actor", strategy: read, cache: false }
+      # Agreed once: the rent months copy it.
+      - name: monthly_rent
+        type: number
+        required: true
+        binding: { kind: immutable }
+        constraints: { minimum: 0 }
+      - name: due_day
+        type: number
+        required: true
+        constraints: { minimum: 1, maximum: 20, multiple_of: 1 }
+      - name: deposit_paid
+        type: number
+        required: true
+        constraints: { minimum: 0 }
+      - name: status
+        type: enum
+        options: [active, ended, ended_early, closed]
+        default: active
+        transitions:
+          - name: active->ended
+          - name: active->ended_early
+          - name: ended->closed
+          - name: ended_early->closed
+      # The day its rent falls due: what the morning's rule names.
+      - name: is_rent_due
+        type: boolean
+        compute: { expression: "status == 'active' and due_day == day(as_of) and start_date <= as_of and end_date >= as_of", strategy: read, cache: false }
+      - { name: inspected_on, type: date }
+      - { name: inspection_notes, type: markdown }
+      - { name: deposit_settled_on, type: date }
+      - name: deposit_refunded
+        type: number
+        constraints: { minimum: 0 }
+      - name: property_address
+        type: string
+        compute: { expression: "property.address", strategy: read, cache: false }
+      - name: deposit_deducted
+        type: number
+        compute: { expression: "deposit_deductions@lease.sum(amount)", strategy: read, cache: false }
+      - name: deposit_to_return
+        type: number
+        compute: { expression: "deposit_paid - deposit_deducted", strategy: read, cache: false }
+      # What the renter reads of the rent ledger.
+      - name: months_charged
+        type: number
+        compute: { expression: "rent_charges@lease.count(1, amount >= 0)", strategy: read, cache: false }
+      - name: months_paid
+        type: number
+        compute: { expression: "rent_charges@lease.count(1, status == 'paid')", strategy: read, cache: false }
+      - name: months_late
+        type: number
+        compute: { expression: "rent_charges@lease.count(1, status == 'late')", strategy: read, cache: false }
+      - name: rent_owed
+        type: number
+        compute: { expression: "rent_charges@lease.sum(amount, status != 'paid')", strategy: read, cache: false }
+      - name: last_paid_on
+        type: date
+        compute: { expression: "rent_charges@lease.max(paid_on, status == 'paid')", strategy: read, cache: false }
+    checks:
+      - name: born_running
+        on: [{ kind: verb, verb: create }]
+        expression: "status != 'active'"
+        message: born_in_initial_state
+      - name: end_after_start
+        on: [{ kind: verb, verb: create }, { kind: verb, verb: update }]
+        expression: "start_date != null and end_date != null and end_date <= start_date"
+        message: end_after_start_required
+      - name: not_ended_before_term
+        on: [{ kind: transition, transition: status.active->ended }]
+        expression: "end_date > today()"
+        message: lease_term_not_reached
+      - name: refund_within_deposit
+        on: [{ kind: verb, verb: create }, { kind: verb, verb: update }]
+        expression: "deposit_refunded != null and deposit_refunded > deposit_paid"
+        message: refund_exceeds_deposit
+      - name: settlement_after_end
+        on: [{ kind: verb, verb: create }, { kind: verb, verb: update }]
+        expression: "status == 'active' and (deposit_settled_on != null or deposit_refunded != null or inspected_on != null)"
+        message: settlement_needs_ended_lease
+      - name: close_only_when_settled
+        on:
+          - { kind: transition, transition: status.ended->closed }
+          - { kind: transition, transition: status.ended_early->closed }
+        # An empty `deposit_deducted` (nothing kept: a sum of no rows is empty, not 0) leaves the whole deposit to return.
+        expression: "inspected_on == null or deposit_settled_on == null or deposit_refunded == null or (deposit_deducted == null and deposit_refunded != deposit_paid) or (deposit_deducted != null and deposit_refunded != deposit_to_return)"
+        message: deposit_not_settled
+
+  # One row per lease and month. Staff and the rent flow create them; the renter and the property's owner read them through the lease.
+  - name: rent_charges
+    fields:
+      - name: lease
+        type: reference
+        references: leases
+        required: true
+        binding: { kind: immutable }
+      - name: is_mine_as_renter
+        type: boolean
+        compute: { expression: "lease.renter == actor", strategy: read, cache: false }
+      - name: is_mine_as_landlord
+        type: boolean
+        compute: { expression: "lease.landlord == actor", strategy: read, cache: false }
+      - { name: due_date, type: date, required: true, binding: { kind: immutable } }
+      # The month it is the rent of, by its first day.
+      - name: rent_month
+        type: date
+        compute: { expression: "date(year(due_date), month(due_date), 1)", strategy: write }
+      - name: amount
+        type: number
+        required: true
+        constraints: { minimum: 0 }
+      # Copied from the policy when the month is charged; counted from the charge, which is made on its due day.
+      - name: late_after_days
+        type: number
+        required: true
+        constraints: { minimum: 0, multiple_of: 1 }
+      - name: status
+        type: enum
+        options: [due, paid, late]
+        default: due
+        transitions:
+          - { name: "due->late", after: { kind: field, field: late_after_days, unit: P1D } }
+          - name: due->paid
+          - name: late->paid
+      - { name: paid_on, type: date }
+      - name: amount_received
+        type: number
+        constraints: { minimum: 0 }
+      - { name: bank_reference, type: string }
+      # A lease is charged a month once.
+      - name: charge_key
+        type: string
+        constraints: { unique: true }
+        compute: { expression: "lease + rent_month", strategy: write }
+    checks:
+      - name: born_due
+        on: [{ kind: verb, verb: create }]
+        expression: "status != 'due'"
+        message: born_in_initial_state
+      - name: lease_must_be_active
+        on: [{ kind: verb, verb: create }]
+        expression: "lease.status != 'active'"
+        message: lease_not_active
+      - name: amount_is_the_lease_rent
+        on: [{ kind: verb, verb: create }]
+        expression: "amount != lease.monthly_rent"
+        message: amount_not_the_lease_rent
+      - name: due_on_lease_day
+        on: [{ kind: verb, verb: create }]
+        expression: "day(due_date) != lease.due_day"
+        message: not_the_lease_due_day
+      - name: due_within_the_lease
+        on: [{ kind: verb, verb: create }]
+        expression: "due_date > lease.end_date"
+        message: due_after_lease_end
+      - name: late_days_follow_policy
+        on: [{ kind: verb, verb: create }]
+        expression: "rental_policy.late_rent_days == null or late_after_days != rental_policy.late_rent_days"
+        message: late_days_must_follow_policy
+      - name: payment_needs_details
+        on:
+          - { kind: transition, transition: status.due->paid }
+          - { kind: transition, transition: status.late->paid }
+        expression: "paid_on == null or amount_received == null"
+        message: payment_details_required
+
+  - name: maintenance_requests
+    fields:
+      - name: lease
+        type: reference
+        references: leases
+        required: true
+        binding: { kind: immutable }
+      - name: is_mine_as_renter
+        type: boolean
+        compute: { expression: "lease.renter == actor", strategy: read, cache: false }
+      - name: is_mine_as_landlord
+        type: boolean
+        compute: { expression: "lease.landlord == actor", strategy: read, cache: false }
+      - { name: description, type: markdown, required: true }
+      - name: urgency
+        type: enum
+        options: [low, normal, high, emergency]
+        default: normal
+        required: true
+      - name: status
+        type: enum
+        options: [open, in_progress, closed, declined]
+        default: open
+        transitions:
+          - name: open->in_progress
+          - name: in_progress->closed
+          - name: open->declined
+      - name: final_cost
+        type: number
+        constraints: { minimum: 0 }
+      - name: property_address
+        type: string
+        compute: { expression: "lease.property_address", strategy: read, cache: false }
+      - name: go_aheads
+        type: number
+        compute: { expression: "estimates@request.count(1, status == 'approved' or status == 'cleared')", strategy: read, cache: false }
+      - name: refusals
+        type: number
+        compute: { expression: "estimates@request.count(1, status == 'refused')", strategy: read, cache: false }
+    checks:
+      - name: born_open
+        on: [{ kind: verb, verb: create }]
+        expression: "status != 'open'"
+        message: born_in_initial_state
+      - name: lease_must_be_active
+        on: [{ kind: verb, verb: create }]
+        expression: "lease.status != 'active'"
+        message: lease_not_active
+      - name: lease_is_the_renters_own
+        on: [{ kind: verb, verb: create }]
+        expression: "actor.has_role('renter') and not actor.has_role('staff') and not lease.is_mine_as_renter"
+        message: lease_not_the_renters
+      - name: work_needs_go_ahead
+        on: [{ kind: transition, transition: status.open->in_progress }]
+        expression: "go_aheads == 0"
+        message: work_needs_go_ahead
+      - name: decline_needs_refusal
+        on: [{ kind: transition, transition: status.open->declined }]
+        expression: "refusals == 0"
+        message: decline_needs_refusal
+      - name: close_needs_final_cost
+        on: [{ kind: transition, transition: status.in_progress->closed }]
+        expression: "final_cost == null"
+        message: final_cost_required
+
+  # Decided by the owner of the property: `landlord` holds it equal to the request's lease's, and only that person approves or refuses it.
+  - name: estimates
+    fields:
+      - name: request
+        type: reference
+        references: maintenance_requests
+        required: true
+        binding: { kind: immutable }
+        constraints: { unique: true }
+      # The request's lease and that lease's property owner, each held by a binding to what the request and the lease say: an estimate
+      # above the limit is decided by this person and no other, and staff cannot give it to someone else's.
+      - { name: lease, type: reference, references: leases, required: true, binding: { kind: assert, rule: "value == request.lease" } }
+      - { name: landlord, type: reference, references: users, required: true, binding: { kind: assert, rule: "value == lease.landlord" } }
+      - name: is_mine_as_landlord
+        type: boolean
+        compute: { expression: "landlord == actor", strategy: read, cache: false }
+      - { name: contractor, type: string }
+      - name: amount
+        type: number
+        required: true
+        constraints: { exclusive_minimum: 0 }
+      - name: status
+        type: enum
+        options: [submitted, approved, cleared, refused]
+        default: submitted
+        transitions:
+          - name: submitted->approved
+          - name: submitted->refused
+          - name: submitted->cleared
+      - { name: refusal_reason, type: markdown }
+      - name: above_limit
+        type: boolean
+        compute: { expression: "rental_policy.estimate_limit == null or amount > rental_policy.estimate_limit", strategy: read, cache: false }
+      - name: request_description
+        type: markdown
+        compute: { expression: "request.description", strategy: read, cache: false }
+      - name: request_urgency
+        type: string
+        compute: { expression: "request.urgency", strategy: read, cache: false }
+      - name: property_address
+        type: string
+        compute: { expression: "request.property_address", strategy: read, cache: false }
+    checks:
+      - name: born_submitted
+        on: [{ kind: verb, verb: create }]
+        expression: "status != 'submitted'"
+        message: born_in_initial_state
+      - name: request_must_be_open
+        on: [{ kind: verb, verb: create }]
+        expression: "request.status != 'open'"
+        message: request_not_open
+      - name: staff_clear_only_below_limit
+        on: [{ kind: transition, transition: status.submitted->cleared }]
+        expression: "rental_policy.estimate_limit == null or amount > rental_policy.estimate_limit"
+        message: owner_approval_required
+      - name: owner_decides_only_above_limit
+        on: [{ kind: transition, transition: status.submitted->approved }]
+        expression: "rental_policy.estimate_limit != null and amount <= rental_policy.estimate_limit"
+        message: staff_clears_this_one
+      - name: refusal_needs_reason
+        on: [{ kind: transition, transition: status.submitted->refused }]
+        expression: "refusal_reason == null"
+        message: refusal_reason_required
+      - name: amount_frozen_once_decided
+        on: [{ kind: verb, verb: update }]
+        expression: "persisted.status != 'submitted' and amount != persisted.amount"
+        message: amount_frozen
+
+  - name: deposit_deductions
+    fields:
+      - name: lease
+        type: reference
+        references: leases
+        required: true
+        binding: { kind: immutable }
+      - name: is_mine_as_renter
+        type: boolean
+        compute: { expression: "lease.renter == actor", strategy: read, cache: false }
+      - { name: kept_for, type: string, required: true }
+      - name: amount
+        type: number
+        required: true
+        constraints: { exclusive_minimum: 0 }
+    checks:
+      - name: lease_open_for_deductions
+        on: [{ kind: verb, verb: create }, { kind: verb, verb: update }, { kind: verb, verb: delete }]
+        expression: "(lease.status != 'ended' and lease.status != 'ended_early') or lease.deposit_settled_on != null"
+        message: deductions_closed
+      - name: deductions_within_deposit_on_create
+        on: [{ kind: verb, verb: create }]
+        expression: "amount > lease.deposit_paid or (lease.deposit_deducted != null and lease.deposit_deducted + amount > lease.deposit_paid)"
+        message: deduction_exceeds_deposit
+      - name: deductions_within_deposit_on_update
+        on: [{ kind: verb, verb: update }]
+        expression: "amount > lease.deposit_paid or (lease.deposit_deducted != null and lease.deposit_deducted - persisted.amount + amount > lease.deposit_paid)"
+        message: deduction_exceeds_deposit
+
+authorization:
+  - role: renter
+    grants:
+      - on: records/deposit_deductions
+        actions:
+          - read:
+              fields:
+                kind: only
+                only:
+                  - field: lease
+                  - field: kept_for
+                  - field: amount
+                  - field: is_mine_as_renter
+              when: is_mine_as_renter
+          - list:
+              fields:
+                kind: only
+                only:
+                  - field: lease
+                  - field: kept_for
+                  - field: amount
+                  - field: is_mine_as_renter
+              when: is_mine_as_renter
+      - on: records/leases
+        actions:
+          - read:
+              fields:
+                kind: only
+                only:
+                  - field: property
+                  - field: property_address
+                  - field: start_date
+                  - field: end_date
+                  - field: monthly_rent
+                  - field: due_day
+                  - field: deposit_paid
+                  - field: status
+                  - field: inspected_on
+                  - field: inspection_notes
+                  - field: deposit_settled_on
+                  - field: deposit_refunded
+                  - field: deposit_deducted
+                  - field: deposit_to_return
+                  - field: months_charged
+                  - field: months_paid
+                  - field: months_late
+                  - field: rent_owed
+                  - field: last_paid_on
+              when: is_mine_as_renter
+          - list:
+              fields:
+                kind: only
+                only:
+                  - field: property
+                  - field: property_address
+                  - field: start_date
+                  - field: end_date
+                  - field: monthly_rent
+                  - field: due_day
+                  - field: deposit_paid
+                  - field: status
+                  - field: inspected_on
+                  - field: inspection_notes
+                  - field: deposit_settled_on
+                  - field: deposit_refunded
+                  - field: deposit_deducted
+                  - field: deposit_to_return
+                  - field: months_charged
+                  - field: months_paid
+                  - field: months_late
+                  - field: rent_owed
+                  - field: last_paid_on
+              when: is_mine_as_renter
+      - on: records/maintenance_requests
+        actions:
+          - create:
+              fields:
+                kind: only
+                only:
+                  - field: lease
+                  - field: description
+                  - field: urgency
+          - read:
+              fields:
+                kind: only
+                only:
+                  - field: lease
+                  - field: description
+                  - field: urgency
+                  - field: status
+                  - field: final_cost
+                  - field: property_address
+                  - field: go_aheads
+                  - field: refusals
+                  - field: is_mine_as_renter
+                  - field: is_mine_as_landlord
+              when: is_mine_as_renter
+          - list:
+              fields:
+                kind: only
+                only:
+                  - field: lease
+                  - field: description
+                  - field: urgency
+                  - field: status
+                  - field: final_cost
+                  - field: property_address
+                  - field: go_aheads
+                  - field: refusals
+                  - field: is_mine_as_renter
+                  - field: is_mine_as_landlord
+              when: is_mine_as_renter
+      - on: records/rent_charges
+        actions:
+          - read:
+              fields:
+                kind: only
+                only:
+                  - field: lease
+                  - field: rent_month
+                  - field: due_date
+                  - field: amount
+                  - field: status
+                  - field: paid_on
+                  - field: amount_received
+                  - field: bank_reference
+                  - field: is_mine_as_renter
+                  - field: is_mine_as_landlord
+              when: is_mine_as_renter
+          - list:
+              fields:
+                kind: only
+                only:
+                  - field: lease
+                  - field: rent_month
+                  - field: due_date
+                  - field: amount
+                  - field: status
+                  - field: paid_on
+                  - field: amount_received
+                  - field: bank_reference
+                  - field: is_mine_as_renter
+                  - field: is_mine_as_landlord
+              when: is_mine_as_renter
+      - on: llm/services/backup
+        actions:
+          - use: {}
+      - on: llm/services/primary
+        actions:
+          - use: {}
+  - role: property_owner
+    grants:
+      - on: records/estimates
+        actions:
+          - read:
+              fields:
+                kind: only
+                only:
+                  - field: request
+                  - field: contractor
+                  - field: amount
+                  - field: status
+                  - field: refusal_reason
+                  - field: above_limit
+                  - field: request_description
+                  - field: request_urgency
+                  - field: property_address
+              when: is_mine_as_landlord
+          - update:
+              fields:
+                kind: only
+                only:
+                  - field: status
+                    transitions:
+                      kind: only
+                      only:
+                        - transition: submitted->approved
+                        - transition: submitted->refused
+                  - field: refusal_reason
+              when: is_mine_as_landlord
+          - list:
+              fields:
+                kind: only
+                only:
+                  - field: request
+                  - field: contractor
+                  - field: amount
+                  - field: status
+                  - field: refusal_reason
+                  - field: above_limit
+                  - field: request_description
+                  - field: request_urgency
+                  - field: property_address
+              when: is_mine_as_landlord
+      - on: records/leases
+        actions:
+          - read:
+              fields:
+                kind: only
+                only:
+                  - field: property
+                  - field: property_address
+                  - field: start_date
+                  - field: end_date
+                  - field: monthly_rent
+                  - field: due_day
+                  - field: deposit_paid
+                  - field: status
+                  - field: inspected_on
+                  - field: inspection_notes
+                  - field: deposit_settled_on
+                  - field: deposit_refunded
+                  - field: deposit_deducted
+                  - field: deposit_to_return
+                  - field: months_charged
+                  - field: months_paid
+                  - field: months_late
+                  - field: rent_owed
+                  - field: last_paid_on
+              when: is_mine_as_landlord
+          - list:
+              fields:
+                kind: only
+                only:
+                  - field: property
+                  - field: property_address
+                  - field: start_date
+                  - field: end_date
+                  - field: monthly_rent
+                  - field: due_day
+                  - field: deposit_paid
+                  - field: status
+                  - field: inspected_on
+                  - field: inspection_notes
+                  - field: deposit_settled_on
+                  - field: deposit_refunded
+                  - field: deposit_deducted
+                  - field: deposit_to_return
+                  - field: months_charged
+                  - field: months_paid
+                  - field: months_late
+                  - field: rent_owed
+                  - field: last_paid_on
+              when: is_mine_as_landlord
+      - on: records/maintenance_requests
+        actions:
+          - read:
+              fields:
+                kind: only
+                only:
+                  - field: lease
+                  - field: description
+                  - field: urgency
+                  - field: status
+                  - field: final_cost
+                  - field: property_address
+                  - field: go_aheads
+                  - field: refusals
+                  - field: is_mine_as_renter
+                  - field: is_mine_as_landlord
+              when: is_mine_as_landlord
+          - list:
+              fields:
+                kind: only
+                only:
+                  - field: lease
+                  - field: description
+                  - field: urgency
+                  - field: status
+                  - field: final_cost
+                  - field: property_address
+                  - field: go_aheads
+                  - field: refusals
+                  - field: is_mine_as_renter
+                  - field: is_mine_as_landlord
+              when: is_mine_as_landlord
+      - on: records/properties
+        actions:
+          - read:
+              fields:
+                kind: only
+                only:
+                  - field: address
+                  - field: monthly_rent
+                  - field: running_leases
+                  - field: current_rent
+                  - field: current_lease_end
+                  - field: rent_received
+                  - field: rent_outstanding
+                  - field: late_months
+                  - field: open_requests
+                  - field: estimates_pending
+              when: is_mine_as_landlord
+          - list:
+              fields:
+                kind: only
+                only:
+                  - field: address
+                  - field: monthly_rent
+                  - field: running_leases
+                  - field: current_rent
+                  - field: current_lease_end
+                  - field: rent_received
+                  - field: rent_outstanding
+                  - field: late_months
+                  - field: open_requests
+                  - field: estimates_pending
+              when: is_mine_as_landlord
+      - on: records/rent_charges
+        actions:
+          - read:
+              fields:
+                kind: only
+                only:
+                  - field: lease
+                  - field: rent_month
+                  - field: due_date
+                  - field: amount
+                  - field: status
+                  - field: paid_on
+                  - field: amount_received
+                  - field: bank_reference
+                  - field: is_mine_as_renter
+                  - field: is_mine_as_landlord
+              when: is_mine_as_landlord
+          - list:
+              fields:
+                kind: only
+                only:
+                  - field: lease
+                  - field: rent_month
+                  - field: due_date
+                  - field: amount
+                  - field: status
+                  - field: paid_on
+                  - field: amount_received
+                  - field: bank_reference
+                  - field: is_mine_as_renter
+                  - field: is_mine_as_landlord
+              when: is_mine_as_landlord
+      - on: llm/services/backup
+        actions:
+          - use: {}
+      - on: llm/services/primary
+        actions:
+          - use: {}
+  - role: staff
+    grants:
+      - on: records/deposit_deductions
+        actions:
+          - create:
+              fields:
+                kind: all
+          - read:
+              fields:
+                kind: all
+          - update:
+              fields:
+                kind: only
+                only:
+                  - field: kept_for
+                  - field: amount
+          - delete:
+              fields:
+                kind: all
+          - list:
+              fields:
+                kind: all
+      - on: records/estimates
+        actions:
+          - create:
+              fields:
+                kind: all
+          - read:
+              fields:
+                kind: all
+          - update:
+              fields:
+                kind: only
+                only:
+                  - field: contractor
+                  - field: amount
+                  - field: status
+                    transitions:
+                      kind: only
+                      only:
+                        - transition: submitted->cleared
+          - list:
+              fields:
+                kind: all
+      - on: records/leases
+        actions:
+          - create:
+              fields:
+                kind: all
+          - read:
+              fields:
+                kind: all
+          - update:
+              fields:
+                kind: only
+                only:
+                  - field: start_date
+                  - field: end_date
+                  - field: deposit_paid
+                  - field: inspected_on
+                  - field: inspection_notes
+                  - field: deposit_settled_on
+                  - field: deposit_refunded
+                  - field: status
+                    transitions:
+                      kind: only
+                      only:
+                        - transition: active->ended
+                        - transition: ended->closed
+                        - transition: ended_early->closed
+          - list:
+              fields:
+                kind: all
+      - on: records/maintenance_requests
+        actions:
+          - create:
+              fields:
+                kind: all
+          - read:
+              fields:
+                kind: all
+          - update:
+              fields:
+                kind: only
+                only:
+                  - field: final_cost
+                  - field: status
+                    transitions:
+                      kind: only
+                      only:
+                        - transition: open->in_progress
+                        - transition: in_progress->closed
+                        - transition: open->declined
+          - list:
+              fields:
+                kind: all
+      - on: records/properties
+        actions:
+          - create:
+              fields:
+                kind: all
+          - read:
+              fields:
+                kind: all
+          - update:
+              fields:
+                kind: all
+          - list:
+              fields:
+                kind: all
+      - on: records/rent_charges
+        actions:
+          - create:
+              fields:
+                kind: all
+          - read:
+              fields:
+                kind: all
+          - update:
+              fields:
+                kind: only
+                only:
+                  - field: paid_on
+                  - field: amount_received
+                  - field: bank_reference
+                  - field: status
+                    transitions:
+                      kind: only
+                      only:
+                        - transition: due->paid
+                        - transition: late->paid
+          - list:
+              fields:
+                kind: all
+      - on: records/rental_policy
+        actions:
+          - read:
+              fields:
+                kind: all
+      - on: records/users
+        actions:
+          - create:
+              fields:
+                kind: all
+          - read:
+              fields:
+                kind: all
+          - update:
+              fields:
+                kind: all
+          - list:
+              fields:
+                kind: all
+      - on: llm/services/backup
+        actions:
+          - use: {}
+      - on: llm/services/primary
+        actions:
+          - use: {}
+  - role: manager
+    grants:
+      - on: records/leases
+        actions:
+          - update:
+              fields:
+                kind: only
+                only:
+                  - field: status
+                    transitions:
+                      kind: only
+                      only:
+                        - transition: active->ended_early
+      - on: records/rental_policy
+        actions:
+          - create:
+              fields:
+                kind: all
+          - read:
+              fields:
+                kind: all
+          - update:
+              fields:
+                kind: all
+          - list:
+              fields:
+                kind: all
+      - on: schedules/firings
+        actions:
+          - read: {}
+  - role: rent_clock
+    grants:
+      - on: records/leases
+        actions:
+          - read:
+              fields:
+                kind: only
+                only:
+                  - field: status
+                  - field: end_date
+                  - field: monthly_rent
+                  - field: due_day
+                  - field: property_address
+                  - field: deposit_deducted
+                  - field: deposit_to_return
+      - on: records/rent_charges
+        actions:
+          - create:
+              fields:
+                kind: all
+          - read:
+              fields:
+                kind: all
+          - update:
+              fields:
+                kind: only
+                only:
+                  - field: status
+                    transitions:
+                      kind: only
+                      only:
+                        - transition: due->late
+          - list:
+              fields:
+                kind: all
+      - on: records/rental_policy
+        actions:
+          - read:
+              fields:
+                kind: all
+          - list:
+              fields:
+                kind: all
+      - on: flows/instances/charge_rent
+        actions:
+          - resume: {}
+  - role: admin
+    grants:
+      - on: records/rental_policy
+        actions:
+          - create:
+              fields:
+                kind: all
+      - on: llm/services/backup
+        actions:
+          - use:
+              scope:
+                - contract
+                - runtime
+      - on: llm/services/primary
+        actions:
+          - use:
+              scope:
+                - contract
+                - runtime
+  - role: owner
+    grants:
+      - on: records/users
+        actions:
+          - read:
+              fields:
+                kind: all
+          - update:
+              fields:
+                kind: only
+                only:
+                  - field: full_name
+                  - field: phone
+          - list:
+              fields:
+                kind: all
+actions:
+  - { name: list_rental_policy, entity: rental_policy, type: list }
+  - name: charge_rent_month
+    entity: rent_charges
+    type: create
+    effects:
+      writes:
+        - { entity: rent_charges, field: lease }
+        - { entity: rent_charges, field: due_date }
+        - { entity: rent_charges, field: amount }
+        - { entity: rent_charges, field: late_after_days }
+
+flows:
+  # Started for each running lease on its due day, never by a person.
+  - name: charge_rent
+    trigger:
+      type: headless
+    steps:
+      # The late-rent days are read from the policy on the day each month is charged.
+      - name: policy
+        action: list_rental_policy
+        input: {}
+        output_key: policy
+      - name: charge
+        action: charge_rent_month
+        depends_on: [policy]
+        input:
+          lease: "{{state.lease}}"
+          due_date: "{{state.due_date}}"
+          amount: "{{state.amount}}"
+          late_after_days: "{{state.policy.data.rental_policy.0.late_rent_days}}"
+        output_key: charged
+
+schedules:
+  - { name: every_morning, cron: "0 6 * * *" }
+
+events:
+  rules:
+    # Every morning, each running lease whose due day it is.
+    - name: rent_month_due
+      on: record.due
+      entity: leases
+      schedule: every_morning
+      when: is_rent_due
+      do:
+        - type: flow
+          start: charge_rent
+          as_role: rent_clock
+          payload:
+            lease: "{{record.id}}"
+            due_date: "{{event.slot_date}}"
+            amount: "{{record.monthly_rent}}"
+
+llm:
+  services:
+    - name: primary
+      provider: anthropic
+      model: claude-sonnet-5-5
+      priority: 10
+    - name: backup
+      provider: gemini
+      model: gemini-3.5-flash-lite
+      priority: 20
+embeddings:
+  services:
+    - name: primary
+      provider: gemini
+      model: gemini-embedding-001
+
+treatment:
+  topic_scope:
+    strategy: embedding_similarity
+    embedding_service: primary
+    description: Help renters report maintenance problems and ask what they owe, owners follow their properties, and staff run leases, rent, repairs and deposits.
+    off_topic_instruction: Politely decline off-topic requests and redirect the person to what you can do for their home or property.
+  persona: >-
+    You are the assistant of a rental-management company that looks after homes for their owners.
+    You help renters report problems and ask what they owe, you help owners see how their
+    properties are doing, and you help the staff with their daily work.
+  instructions:
+    - "Name a lease, a rent month or a maintenance request by its number."
+    - "Money never moves in this system: bank transfers, contractor payments and deposit refunds happen outside it and are only recorded here. Never say you paid, charged or refunded anything."
+    - "Only an owner can approve or refuse an estimate above the limit, and only for their own property. Never suggest anyone else can."
+    - "Show a person only what concerns them; never describe another renter's or another owner's data."
+  style: { tone: neutral, verbosity: medium }
+  format: { type: markdown }
+
+constraints:
+  - name: audit_trail
+    type: compliance
+    rule: audit_trail
+    enforcement: strict

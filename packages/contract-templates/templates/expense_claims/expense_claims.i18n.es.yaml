@@ -1,0 +1,241 @@
+entities:
+  claims:
+    aliases:
+      - rendición
+      - reembolso
+      - gastos
+    checks:
+      a_claim_is_ones_own:
+        description: Una persona rinde solo por sí misma.
+        label: Cada quien rinde lo suyo
+      a_decision_stands:
+        description: El motivo de una decisión se indica con ella y no cambia después.
+        label: Una decisión queda firme
+      a_payment_is_recorded:
+        description: Una rendición pagada indica la referencia del pago y el día en que se pagó, que no puede ser futuro.
+        label: El pago queda registrado
+      a_payment_stands:
+        description: La referencia y el día de un pago se indican al pagar la rendición y no cambian después.
+        label: Un pago queda firme
+      a_reason_is_stated:
+        description: Devolver o rechazar una rendición exige decir por qué, con un motivo propio.
+        label: Se indica el motivo
+      discard_only_when_empty:
+        description: Primero quite sus gastos, para que sus comprobantes puedan rendirse de nuevo.
+        label: Descartar solo si está vacía
+      finance_only_above_limit:
+        description: Este total está dentro del límite, así que basta la aprobación del gerente.
+        label: Finanzas decide sobre el límite
+      manager_alone_only_within_limit:
+        description: Este total supera el límite, así que necesita la aprobación de finanzas.
+        label: El gerente aprueba hasta el límite
+      never_ones_own_claim:
+        description: Nadie aprueba ni paga su propia rendición.
+        label: Nunca la propia
+      purpose_stands_once_submitted:
+        description: El motivo de una rendición cambia solo mientras es un borrador o fue devuelta.
+        label: El motivo queda fijo al enviarla
+      submit_needs_a_manager:
+        description: No tiene un gerente registrado, así que nadie podría decidir esta rendición. Pida a finanzas que se le asigne uno.
+        label: Alguien puede decidirla
+      submit_needs_expenses:
+        description: Una rendición sin gastos no se puede enviar.
+        label: Tiene algún gasto
+    description: Lo que una persona pide que le reembolsen por un viaje o una ocasión, y en qué punto está hasta que se paga.
+    fields:
+      decision_reason:
+        description: Por qué se devolvió o rechazó la rendición.
+        label: Motivo de la decisión
+      employee:
+        label: Rendido por
+      expense_count:
+        description: "Calculado: cuántos gastos tiene la rendición."
+        label: Cantidad de gastos
+      is_approved:
+        description: "Calculado: si la rendición está aprobada y espera el pago."
+        label: Aprobada
+      is_mine:
+        description: "Calculado: si la rendición es de quien lee."
+        label: Mía
+      is_my_team:
+        description: "Calculado: si quien lee es el gerente de la persona que rinde."
+        label: De mi equipo
+      paid_on:
+        label: Pagada el
+      payment_reference:
+        description: La transferencia que la pagó. Un pago paga una rendición.
+        label: Referencia del pago
+      purpose:
+        label: Motivo del gasto
+      status:
+        label: Estado
+        transitions:
+          approved->paid:
+            description: Finanzas registra la transferencia que la pagó.
+            label: Registrar el pago
+          draft->discarded:
+            description: La persona la descarta, cuando ya no tiene gastos.
+            label: Descartar
+          draft->submitted:
+            description: La persona envía la rendición a su gerente.
+            label: Enviar
+          pending_finance->approved:
+            description: Finanzas aprueba una rendición sobre el límite.
+            label: Aprobar
+          pending_finance->rejected:
+            description: Finanzas la rechaza e indica por qué.
+            label: Rechazar
+          pending_finance->returned:
+            description: Finanzas la devuelve para corregir e indica por qué.
+            label: Devolver
+          returned->discarded:
+            description: La persona la descarta, cuando ya no tiene gastos.
+            label: Descartar
+          returned->submitted:
+            description: La persona envía la rendición corregida.
+            label: Enviar de nuevo
+          submitted->approved:
+            description: El gerente aprueba una rendición dentro del límite.
+            label: Aprobar
+          submitted->draft:
+            description: La persona la retira para corregirla, antes de que alguien decida.
+            label: Retirar
+          submitted->pending_finance:
+            description: El gerente aprueba una rendición sobre el límite, que luego decide finanzas.
+            label: Aprobar y pasar a finanzas
+          submitted->rejected:
+            description: El gerente la rechaza e indica por qué.
+            label: Rechazar
+          submitted->returned:
+            description: El gerente la devuelve para corregir e indica por qué.
+            label: Devolver
+        values:
+          approved: Aprobada, por pagar
+          discarded: Descartada
+          draft: Borrador
+          paid: Pagada
+          pending_finance: Espera a finanzas
+          rejected: Rechazada
+          returned: Devuelta para corregir
+          submitted: Espera al gerente
+      total:
+        description: "Calculado: la suma de sus gastos."
+        label: Total
+    label: Rendiciones
+    operations:
+      create:
+        description: Abrir una solicitud por viaje u ocasión y agregarle después cada gasto. No es para una compra que aún no se hizo ni para la factura de un proveedor.
+  expense_categories:
+    description: En qué puede consistir un gasto.
+    fields:
+      active:
+        label: En uso
+      limit_per_expense:
+        description: Lo máximo que puede ser un gasto de esta categoría; vacío si no hay límite.
+        label: Límite por gasto
+      name:
+        label: Categoría
+    label: Categorías de gasto
+  expense_policy:
+    description: El único registro con los límites. Lo cambia finanzas.
+    fields:
+      approval_limit:
+        description: Hasta este total basta la aprobación del gerente; por encima, finanzas también debe aprobar.
+        label: Límite de aprobación
+      max_age_days:
+        description: Un gasto más antiguo que esto espera a finanzas.
+        label: Días para rendir
+      receipt_required_from:
+        description: Un gasto de este monto o más indica el número de su comprobante.
+        label: Comprobante exigido desde
+    label: Política de gastos
+  expenses:
+    aliases:
+      - comprobante
+      - recibo
+      - factura
+    checks:
+      already_spent:
+        description: Un gasto no puede tener fecha futura.
+        label: Ya gastado
+      category_is_active:
+        description: Esta categoría ya no se usa.
+        label: Una categoría en uso
+      claim_is_open:
+        description: Sus gastos solo pueden cambiar mientras la rendición es un borrador o fue devuelta.
+        label: La rendición está abierta
+      old_expense_waits_for_finance:
+        description: Este gasto es más antiguo de lo que acepta la política, así que finanzas decide si se puede rendir.
+        label: Un gasto antiguo espera a finanzas
+      receipt_is_stated:
+        description: Un gasto de este monto necesita el número de su comprobante.
+        label: Se indica el comprobante
+      within_the_category_limit:
+        description: Este monto supera lo que puede ser un gasto de esta categoría.
+        label: Dentro del límite de la categoría
+    description: Una cosa que la persona pagó, dentro de una rendición.
+    fields:
+      amount:
+        label: Monto
+      category:
+        label: Categoría
+      claim:
+        label: Rendición
+      is_in_my_open_claim:
+        description: "Calculado: si la rendición es de quien lee y todavía se puede cambiar."
+        label: En mi rendición abierta
+      is_mine:
+        description: "Calculado: si la rendición es de quien lee."
+        label: Mío
+      is_my_team:
+        description: "Calculado: si quien lee es el gerente de la persona que rinde."
+        label: De mi equipo
+      merchant:
+        label: Comercio
+      note:
+        label: Nota
+      receipt_key:
+        description: "Calculado: un comprobante de una fecha se rinde una sola vez."
+        label: Comprobante y fecha
+      receipt_number:
+        label: Número de comprobante
+      spent_on:
+        label: Fecha
+    label: Gastos
+  users:
+    checks:
+      not_ones_own_manager:
+        description: Una persona no puede ser su propio gerente.
+        label: Nadie es su propio gerente
+    description: Una persona de la empresa y quién decide sus rendiciones.
+    fields:
+      email:
+        label: Correo electrónico
+      full_name:
+        label: Nombre completo
+      manager:
+        description: Quién decide las rendiciones de esta persona.
+        label: Gerente
+      name:
+        label: Nombre de usuario
+    label: Usuarios
+llm_services:
+  backup:
+    description: Contesta cuando el asistente anterior no puede.
+    label: Gemini Flash-Lite
+  primary:
+    description: El asistente que contesta primero.
+    label: Claude Sonnet
+metadata:
+  description: "Lo que el personal gasta por la empresa: se rinde con sus comprobantes, se decide y se reembolsa."
+  label: Reembolso de gastos
+roles:
+  employee:
+    description: Rinde lo que gastó y sigue sus propias rendiciones.
+    label: Empleado
+  finance:
+    description: Decide las rendiciones sobre el límite y los gastos antiguos, paga, y fija la política y las categorías.
+    label: Finanzas
+  manager:
+    description: Decide las rendiciones de las personas a su cargo.
+    label: Gerente

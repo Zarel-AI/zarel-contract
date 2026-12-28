@@ -20,8 +20,8 @@ import type { CalendarPeriod } from '@zarel-ai/core';
 import { uniqueWhereOf } from '@zarel-ai/contract-model/field-types';
 import { checkVerbsOf } from '@zarel-ai/contract-model/authoring/schemas';
 import type { CheckTrigger } from '@zarel-ai/contract-model/authoring/schemas';
-import type { EventTrigger, ExpressionSite, ScopeProfile } from '@zarel-ai/expression-core';
-import { profileFor, profileForEventTrigger, profileForCheck, profileForCheckedRows, profileForSkillRule } from '@zarel-ai/expression-core';
+import type { ExpressionSite, ScopeProfile } from '@zarel-ai/expression-core';
+import { profileFor, profileForCheck, profileForCheckedRows, profileForSkillRule } from '@zarel-ai/expression-core';
 
 // ============================================================================
 // CONTRACT DOCUMENT — the minimal structural view `locate` reads
@@ -97,7 +97,10 @@ interface DocEventRule {
     readonly on: string;
     readonly name: string;
     readonly entity?: string;
+    /** `system.event` only, over its payload. */
     readonly condition?: string;
+    /** The boolean field that decides a rule on a record. */
+    readonly when?: string;
 }
 
 /**
@@ -165,7 +168,7 @@ export interface LocatedExpression {
     readonly entityName?: string;
     /** The author-facing site prefix, prepended to every error. */
     readonly where: string;
-    /** The site's scope profile — for `events.rule`, selected per trigger. */
+    /** The site's scope profile. */
     readonly profile: ScopeProfile;
     /**
      * The fields the expression's references resolve against when they belong to no entity: an
@@ -394,20 +397,15 @@ export const EXPRESSION_SITE_TABLE: readonly ExpressionSiteRow[] = [
         site: 'events.rule',
         schemaKeys: ['events.rules[].condition'],
         locate: (contract) =>
-            (contract.events?.rules ?? [])
-                // A `system.event` rule reads an undeclared event PAYLOAD, not a record — there is no
-                // field catalog to resolve bare references against, so its references cannot be
-                // validated here (validating would reject valid contracts). Record and state triggers
-                // carry a real owning entity and ARE validated.
-                .filter((rule): rule is DocEventRule & { condition: string; entity: string } =>
-                    rule.condition !== undefined && rule.entity !== undefined && rule.on !== 'system.event')
-                .map((rule) => ({
+            // Only a `system.event` rule holds an expression, over an event PAYLOAD: no entity owns it, so its bare names resolve
+            // against no field catalog and only its scope and its result are judged.
+            (contract.events?.rules ?? []).flatMap((rule): LocatedExpression[] =>
+                (rule.condition === undefined ? [] : [{
                     expression: rule.condition,
-                    entityName: rule.entity,
-                    where: `Event rule '${rule.name}' on '${rule.entity}'`,
-                    profile: profileForEventTrigger(rule.on as EventTrigger),
+                    where: `Event rule '${rule.name}' (${rule.on})`,
+                    profile: profileFor('events.rule'),
                     expects: 'boolean',
-                })),
+                }])),
     },
     {
         // A `rule_engine` capability's conditions. Its vocabulary is not declared on the capability

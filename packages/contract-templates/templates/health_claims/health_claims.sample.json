@@ -1,0 +1,33 @@
+{
+  "metadata": {
+    "format_version": "1.0",
+    "tenant": "health-claims",
+    "description": "Two members, an adjuster, two claims managers and claims at every point of the life cycle, standing on the providers and the services of the setup."
+  },
+
+  "users": [
+    { "user_name": "alex_adjuster", "roles": ["adjuster"] },
+    { "user_name": "carla_manager", "roles": ["claims_manager"] },
+    { "user_name": "diego_manager", "roles": ["claims_manager"] },
+    { "user_name": "maria", "roles": ["member"] },
+    { "user_name": "john", "roles": ["member"] }
+  ],
+
+  "records": {
+    "users": [
+      { "owner_name": "alex_adjuster", "data": {"user_name": "alex_adjuster", "name": "alex_adjuster", "full_name": "Alex Adjuster", "email": "alex@example.com"} },
+      { "owner_name": "carla_manager", "data": {"user_name": "carla_manager", "name": "carla_manager", "full_name": "Carla Manager", "email": "carla@example.com"} },
+      { "owner_name": "diego_manager", "data": {"user_name": "diego_manager", "name": "diego_manager", "full_name": "Diego Manager", "email": "diego@example.com"} },
+      { "owner_name": "maria", "data": {"user_name": "maria", "name": "maria", "full_name": "Maria Member", "email": "maria@example.com"} },
+      { "owner_name": "john", "data": {"user_name": "john", "name": "john", "full_name": "John Member", "email": "john@example.com"} }
+    ],
+    "claims": [
+      { "id": 1, "owner_name": "maria", "data": {"claimant": "maria", "provider": 1, "service": 2, "service_date": "2026-12-14", "visit_key": 2000001, "billed_amount": 180, "status": "submitted"} },
+      { "id": 2, "owner_name": "john", "data": {"claimant": "john", "provider": 2, "service": 5, "service_date": "2026-12-02", "visit_key": 5000002, "billed_amount": 420, "status": "under_review"} },
+      { "id": 3, "owner_name": "maria", "data": {"claimant": "maria", "provider": 2, "service": 6, "service_date": "2026-11-27", "visit_key": 6000002, "billed_amount": 2400, "status": "under_review"} },
+      { "id": 4, "owner_name": "john", "data": {"claimant": "john", "provider": 1, "service": 1, "service_date": "2026-11-18", "visit_key": 1000001, "billed_amount": 95, "status": "approved", "approved_amount": 80} },
+      { "id": 5, "owner_name": "maria", "data": {"claimant": "maria", "provider": 1, "service": 3, "service_date": "2026-11-10", "visit_key": 3000001, "billed_amount": 150, "status": "denied", "denial_reason": "The provider did not send the itemized bill the adjuster asked for."} },
+      { "id": 6, "owner_name": "john", "data": {"claimant": "john", "provider": 2, "service": 4, "service_date": "2026-10-29", "visit_key": 4000002, "billed_amount": 310, "status": "paid", "approved_amount": 310} }
+    ]
+  }
+}

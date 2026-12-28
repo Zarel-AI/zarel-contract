@@ -17,6 +17,7 @@ import {
     AUTHORIZATION_COLLECTION_TEMPLATE,
     ALL_AUTHORIZATION_ACTIONS,
     CONTRACT_SECTION_NAMES,
+    RUNTIME_RESOURCES,
     onPathToPublishedPath,
     publishedPathToOnPath,
     classifyOnPath,
@@ -24,9 +25,11 @@ import {
 } from '@zarel-ai/contract-model/authoring/schemas';
 
 describe('authorization path templates (T005)', () => {
-    it('emits one template per config section plus the operational families and `system`', () => {
-        // +6: `records`, `flows`, `llm/services`, `channels` (ADR-0141 FR-033), `mcp` and `system`.
-        expect(AUTHORIZATION_PATH_TEMPLATES).toHaveLength(CONTRACT_SECTION_NAMES.length + 6);
+    it('emits one template per config section and per runtime resource, `system` among them, plus the operational families', () => {
+        // +5: `records`, `flows`, `llm/services`, `channels` (ADR-0141 FR-033) and `mcp`.
+        expect(AUTHORIZATION_PATH_TEMPLATES).toHaveLength(CONTRACT_SECTION_NAMES.length + RUNTIME_RESOURCES.length + 5);
+        expect(AUTHORIZATION_PATH_TEMPLATES.find((template) => template.onPath === 'system'))
+            .toEqual({ kind: 'runtime', onPath: 'system', path: '/contract/authorization/{role}/system', parameters: ['role'], isDynamic: false });
     });
 
     // The one operational family with TWO name segments, so the template carries two parameters
@@ -49,7 +52,7 @@ describe('authorization path templates (T005)', () => {
     it('covers every config section, including the two nested ones', () => {
         const configPaths = AUTHORIZATION_PATH_TEMPLATES.filter((t) => t.kind === 'config').map((t) => t.path);
         expect(configPaths).toContain('/contract/authorization/{role}/channels');
-        expect(configPaths).toContain('/contract/authorization/{role}/channels/credentials');
+        expect(configPaths).toContain('/contract/authorization/{role}/channels/keys');
         // The whole point: literal segments, so nothing is percent-encoded and
         // the HTTP edge's URI normalization has nothing to corrupt.
         for (const path of configPaths) expect(path).not.toContain('%2F');
@@ -82,7 +85,7 @@ describe('authorization path templates (T005)', () => {
 describe('on-path ↔ published-path round-trip', () => {
     const cases = [
         'metadata', 'treatment', 'mcp_servers', 'quotas', 'timezone',
-        'channels', 'channels/credentials',
+        'channels', 'channels/keys',
         'records/orders', 'flows/instances/intake', 'llm/services/primary', 'system',
     ];
 
@@ -94,12 +97,12 @@ describe('on-path ↔ published-path round-trip', () => {
     });
 
     it('a two-segment config section is not mistaken for an operational path', () => {
-        // ADR-0138: `channels/credentials` is now two segments, and `mcp_servers`
+        // ADR-0138: `channels/keys` is now two segments, and `mcp_servers`
         // is the section that actually exercises the kebab/snake inverse
         // (`mcp-servers` -> `mcp_servers`) alongside `process-model`.
-        expect(publishedPathToOnPath(['channels', 'credentials']))
-            .toBe('channels/credentials');
-        expect(classifyOnPath('channels/credentials')).toBe('config');
+        expect(publishedPathToOnPath(['channels', 'keys']))
+            .toBe('channels/keys');
+        expect(classifyOnPath('channels/keys')).toBe('config');
     });
 
     describe('a flow run\'s on-path is `flows/instances/<flow>`, and nothing else is (ADR-0139 D1)', () => {
@@ -113,9 +116,9 @@ describe('on-path ↔ published-path round-trip', () => {
             expect(onPathName('flows/instances/intake')).toBe('intake');
         });
 
-        it('leaves bare `flows` the config section, and `flows/instances` alone no on-path', () => {
+        it('leaves bare `flows` the config section, and `flows/instances` alone the collection of every flow\'s runs (ADR-0157)', () => {
             expect(classifyOnPath('flows')).toBe('config');
-            expect(classifyOnPath('flows/instances')).toBeNull();
+            expect(classifyOnPath('flows/instances')).toBe('runtime');
             expect(classifyOnPath('flows/instances/')).toBeNull();
         });
 
@@ -144,7 +147,7 @@ describe('on-path ↔ published-path round-trip', () => {
 describe('family declaration is the single source (T004)', () => {
     it('declares every on-path kind exactly once', () => {
         expect(Object.keys(AUTHORIZATION_FAMILIES).sort())
-            .toEqual(['channels', 'config', 'flows', 'llm_services', 'mcp', 'records', 'system']);
+            .toEqual(['channels', 'config', 'flows', 'llm_services', 'mcp', 'records', 'runtime']);
         for (const [kind, family] of Object.entries(AUTHORIZATION_FAMILIES)) {
             expect(family.kind).toBe(kind);
             expect(family.actions.length).toBeGreaterThan(0);
@@ -158,10 +161,10 @@ describe('family declaration is the single source (T004)', () => {
         }
     });
 
-    it('only declares a condition shape where the family admits `when` (a records grant\'s boolean field) or `conditions` (a system grant\'s block)', () => {
-        for (const family of Object.values(AUTHORIZATION_FAMILIES)) {
-            const admitsACondition = family.qualifiers.includes('when') || family.qualifiers.includes('conditions');
-            expect(family.conditionShape !== null).toBe(admitsACondition);
-        }
+    it('admits a condition on the records family alone: `when`, a boolean field of the record', () => {
+        const conditioned = Object.values(AUTHORIZATION_FAMILIES).filter((family) => family.qualifiers.includes('when')).map((family) => family.kind);
+        expect(conditioned).toEqual(['records']);
+        // `conditions` is no qualifier of any family (ADR-0157).
+        for (const family of Object.values(AUTHORIZATION_FAMILIES)) expect(family.qualifiers as ReadonlyArray<string>).not.toContain('conditions');
     });
 });

@@ -1,0 +1,424 @@
+actions:
+  charge_rent_month:
+    description: Cobrar a un contrato el alquiler de un mes
+  list_rental_policy:
+    description: Leer la política de alquiler
+entities:
+  deposit_deductions:
+    aliases:
+      - retención
+      - retención de fianza
+    checks:
+      deductions_within_deposit_on_create:
+        description: Las retenciones no pueden sumar más que la fianza entregada.
+        label: Dentro de la fianza
+      deductions_within_deposit_on_update:
+        description: Las retenciones no pueden sumar más que la fianza entregada.
+        label: Dentro de la fianza (cambio)
+      lease_open_for_deductions:
+        description: Las retenciones solo cambian tras terminar el contrato y antes de liquidar la fianza.
+        label: Retenciones abiertas
+    description: Un importe retenido de la fianza al terminar un contrato, con su motivo.
+    fields:
+      amount:
+        label: Importe retenido
+      is_mine_as_renter:
+        description: Verdadero para el inquilino de este registro; es lo que pregunta el permiso de lectura del inquilino.
+        label: Mío, como inquilino
+      kept_for:
+        label: Motivo
+      lease:
+        label: Contrato
+    label: Retenciones de la fianza
+  estimates:
+    aliases:
+      - presupuesto
+      - presupuesto del contratista
+    checks:
+      amount_frozen_once_decided:
+        description: El importe de un presupuesto no cambia una vez decidido.
+        label: Importe fijo una vez decidido
+      born_submitted:
+        description: Un registro nuevo empieza como esperando decisión; avanza solo por sus propios pasos.
+        label: Empieza desde el principio
+      owner_decides_only_above_limit:
+        description: Dentro del límite el personal da luz verde sin preguntar al propietario.
+        label: El propietario decide solo por encima del límite
+      refusal_needs_reason:
+        description: Rechazar un presupuesto exige el motivo.
+        label: Rechazar exige un motivo
+      request_must_be_open:
+        description: Solo se anota un presupuesto para un aviso abierto.
+        label: El aviso debe estar abierto
+      staff_clear_only_below_limit:
+        description: Un presupuesto por encima del límite necesita la aprobación de su propietario.
+        label: El personal solo da luz verde dentro del límite
+    description: El presupuesto de un contratista para una reparación; por encima del límite el propietario lo aprueba o rechaza.
+    fields:
+      above_limit:
+        label: Por encima del límite
+      amount:
+        label: Importe estimado
+      contractor:
+        label: Contratista
+      is_mine_as_landlord:
+        description: Verdadero para el propietario de la vivienda; es lo que pregunta el permiso de lectura del propietario.
+        label: Mío, como propietario
+      landlord:
+        description: La persona propietaria de la vivienda.
+        label: Propietario
+      property_address:
+        label: Propiedad
+      refusal_reason:
+        label: Motivo del rechazo
+      request:
+        label: Aviso de reparación
+      request_description:
+        label: Problema avisado
+      request_urgency:
+        label: Urgencia
+      status:
+        label: Estado
+        transitions:
+          submitted->approved:
+            label: Aprobar
+          submitted->cleared:
+            label: Dar luz verde (dentro del límite)
+          submitted->refused:
+            label: Rechazar
+        values:
+          approved: Aprobado por el propietario
+          cleared: Aprobado por el personal
+          refused: Rechazado por el propietario
+          submitted: Esperando decisión
+    label: Presupuestos
+  leases:
+    aliases:
+      - contrato
+      - arrendamiento
+    checks:
+      born_running:
+        description: Un registro nuevo empieza como en curso; avanza solo por sus propios pasos.
+        label: Empieza desde el principio
+      close_only_when_settled:
+        description: Un contrato se cierra cuando está inspeccionado y la fianza liquidada, devolviendo exactamente lo que queda tras las retenciones.
+        label: Cerrar solo con la fianza liquidada
+      end_after_start:
+        description: El contrato debe terminar después de empezar.
+        label: Fin posterior al inicio
+      not_ended_before_term:
+        description: El personal solo termina un contrato cuando llega su fecha de fin; terminarlo antes es cosa del responsable.
+        label: No antes de su fin
+      refund_within_deposit:
+        description: No se puede devolver más fianza de la entregada.
+        label: Devolución dentro de la fianza
+      settlement_after_end:
+        description: La inspección y la liquidación de la fianza se anotan cuando el contrato ha terminado.
+        label: Liquidación tras el fin
+    description: Qué inquilino vive en qué propiedad, durante cuánto tiempo, con qué alquiler y qué fianza.
+    fields:
+      deposit_deducted:
+        label: Fianza retenida
+      deposit_paid:
+        label: Fianza entregada
+      deposit_refunded:
+        description: Lo que vuelve al inquilino. Se anota aquí; la transferencia se hace fuera de este sistema.
+        label: Fianza devuelta
+      deposit_settled_on:
+        label: Fianza liquidada el
+      deposit_to_return:
+        label: Fianza a devolver
+      due_day:
+        description: Del 1 al 20.
+        label: Día de vencimiento
+      end_date:
+        label: Termina
+      inspected_on:
+        label: Inspeccionado el
+      inspection_notes:
+        label: Notas de la inspección
+      is_mine_as_landlord:
+        description: Verdadero para el propietario de la vivienda; es lo que pregunta el permiso de lectura del propietario.
+        label: Mío, como propietario
+      is_mine_as_renter:
+        description: Verdadero para el inquilino de este registro; es lo que pregunta el permiso de lectura del inquilino.
+        label: Mío, como inquilino
+      is_rent_due:
+        description: "Calculado: si el contrato está en curso y su alquiler vence este día."
+        label: Vence hoy el alquiler
+      landlord:
+        description: La persona propietaria de la vivienda.
+        label: Propietario
+      last_paid_on:
+        label: Último pago el
+      monthly_rent:
+        description: Se pacta una vez y no se puede cambiar después.
+        label: Alquiler mensual pactado
+      months_charged:
+        label: Meses cobrados
+      months_late:
+        label: Meses con retraso
+      months_paid:
+        label: Meses pagados
+      property:
+        label: Propiedad
+      property_address:
+        label: Propiedad
+      rent_owed:
+        label: Alquiler que se debe
+      renter:
+        description: La persona que alquila la vivienda.
+        label: Inquilino
+      start_date:
+        label: Empieza
+      status:
+        label: Estado
+        transitions:
+          active->ended:
+            label: Terminar el contrato al llegar su fin
+          active->ended_early:
+            label: Terminar el contrato antes de tiempo
+          ended->closed:
+            label: "Cerrar el contrato: fianza liquidada"
+          ended_early->closed:
+            label: "Cerrar el contrato: fianza liquidada"
+        values:
+          active: En curso
+          closed: Cerrado
+          ended: Terminado, fianza pendiente
+          ended_early: Terminado antes, fianza pendiente
+    label: Contratos de alquiler
+  maintenance_requests:
+    aliases:
+      - reparación
+      - problema
+      - avería
+    checks:
+      born_open:
+        description: Un registro nuevo empieza como abierto; avanza solo por sus propios pasos.
+        label: Empieza desde el principio
+      close_needs_final_cost:
+        description: Cerrar un aviso exige lo que costó la obra.
+        label: Cerrar exige el coste final
+      decline_needs_refusal:
+        description: Un aviso se cierra sin obras solo tras rechazar el propietario el presupuesto.
+        label: Cerrar sin obras exige un rechazo
+      lease_is_the_renters_own:
+        description: Un inquilino reporta un problema solo de su propio contrato.
+        label: Un inquilino reporta solo de su contrato
+      lease_must_be_active:
+        description: Solo se avisa de un problema en un contrato en curso.
+        label: El contrato debe estar en curso
+      work_needs_go_ahead:
+        description: La obra empieza cuando el personal da luz verde al presupuesto o lo aprueba el propietario.
+        label: La obra necesita luz verde
+    description: Un problema que avisa un inquilino, desde el aviso hasta su cierre.
+    fields:
+      description:
+        label: Qué ocurre
+      final_cost:
+        description: Lo que costó finalmente la obra, anotado al cerrar el aviso.
+        label: Coste final
+      go_aheads:
+        label: Presupuestos con luz verde
+      is_mine_as_landlord:
+        description: Verdadero para el propietario de la vivienda; es lo que pregunta el permiso de lectura del propietario.
+        label: Mío, como propietario
+      is_mine_as_renter:
+        description: Verdadero para el inquilino de este registro; es lo que pregunta el permiso de lectura del inquilino.
+        label: Mío, como inquilino
+      lease:
+        label: Contrato
+      property_address:
+        label: Propiedad
+      refusals:
+        label: Presupuestos rechazados
+      status:
+        label: Estado
+        transitions:
+          in_progress->closed:
+            label: Cerrar con el coste final
+          open->declined:
+            label: Cerrar sin obras
+          open->in_progress:
+            label: Empezar la obra
+        values:
+          closed: Cerrado
+          declined: Cerrado sin obras
+          in_progress: En obras
+          open: Abierto
+      urgency:
+        label: Urgencia
+        values:
+          emergency: Emergencia
+          high: Alta
+          low: Baja
+          normal: Normal
+    label: Avisos de reparación
+  properties:
+    aliases:
+      - apartamento
+      - vivienda
+      - piso
+    description: Una vivienda que gestionamos, su propietario y el alquiler que pedimos por ella.
+    fields:
+      address:
+        label: Dirección
+      current_lease_end:
+        label: El contrato actual termina
+      current_rent:
+        label: Alquiler pactado ahora
+      estimates_pending:
+        label: Presupuestos esperando decisión
+      is_mine_as_landlord:
+        description: Verdadero para el propietario de la vivienda; es lo que pregunta el permiso de lectura del propietario.
+        label: Mío, como propietario
+      landlord:
+        description: La persona propietaria de la vivienda.
+        label: Propietario
+      late_months:
+        label: Meses con retraso
+      monthly_rent:
+        label: Alquiler mensual pedido
+      open_requests:
+        label: Avisos de reparación abiertos
+      rent_outstanding:
+        label: Alquiler pendiente
+      rent_received:
+        label: Alquiler cobrado
+      running_leases:
+        label: Contratos en curso
+    label: Propiedades
+  rent_charges:
+    aliases:
+      - alquiler
+      - mes de alquiler
+      - cobro
+    checks:
+      amount_is_the_lease_rent:
+        description: El alquiler cobrado es el alquiler mensual pactado en el contrato.
+        label: Importe igual al del contrato
+      born_due:
+        description: Un registro nuevo empieza como pendiente; avanza solo por sus propios pasos.
+        label: Empieza desde el principio
+      due_on_lease_day:
+        description: El alquiler vence el día de vencimiento del contrato.
+        label: Vence el día del contrato
+      due_within_the_lease:
+        description: No se cobra ningún mes después de terminar el contrato.
+        label: Vencimiento dentro del contrato
+      late_days_follow_policy:
+        description: Los días hasta el retraso son los de la política de alquiler.
+        label: Días de retraso según la política
+      lease_must_be_active:
+        description: Solo se cobra alquiler a un contrato en curso.
+        label: El contrato debe estar en curso
+      payment_needs_details:
+        description: Anotar un pago exige el día en que se recibió y el importe.
+        label: El pago necesita sus datos
+    description: El alquiler de un mes de un contrato, y si se ha pagado.
+    fields:
+      amount:
+        label: Alquiler cobrado
+      amount_received:
+        label: Importe recibido
+      bank_reference:
+        description: Tal como aparece en el extracto del banco.
+        label: Referencia bancaria
+      charge_key:
+        description: Impide cobrar dos veces el mismo mes a un contrato.
+        label: Clave del cobro
+      due_date:
+        label: Vencimiento
+      is_mine_as_landlord:
+        description: Verdadero para el propietario de la vivienda; es lo que pregunta el permiso de lectura del propietario.
+        label: Mío, como propietario
+      is_mine_as_renter:
+        description: Verdadero para el inquilino de este registro; es lo que pregunta el permiso de lectura del inquilino.
+        label: Mío, como inquilino
+      late_after_days:
+        description: Se toma de la política de alquiler el día en que se cobra el mes.
+        label: Días hasta el retraso
+      lease:
+        label: Contrato
+      paid_on:
+        label: Pagado el
+      rent_month:
+        description: El primer día del mes cobrado.
+        label: Mes de alquiler
+      status:
+        label: Estado
+        transitions:
+          due->late:
+            label: Marcar con retraso
+          due->paid:
+            label: Anotar el pago
+          late->paid:
+            label: Anotar el pago
+        values:
+          due: Pendiente
+          late: Con retraso
+          paid: Pagado
+    label: Meses de alquiler
+  rental_policy:
+    aliases:
+      - límites
+      - ajustes
+    description: "Los dos números que cambia el responsable: el límite de presupuestos y los días de retraso."
+    fields:
+      estimate_limit:
+        description: Un presupuesto de reparación por encima de este importe espera al propietario.
+        label: Límite de presupuesto
+      late_rent_days:
+        description: Días después del vencimiento antes de marcar un alquiler impagado como retrasado. Cada mes toma el valor que tiene el día en que se cobra.
+        label: Días hasta el retraso
+    label: Política de alquiler
+  users:
+    aliases:
+      - persona
+      - usuario
+    description: "Quien entra en el sistema: personal, propietarios e inquilinos."
+    fields:
+      email:
+        label: Correo electrónico
+      full_name:
+        label: Nombre completo
+      name:
+        description: Con el que entran.
+        label: Usuario
+      phone:
+        label: Teléfono
+    label: Personas
+flows:
+  charge_rent:
+    description: Cobra un mes de alquiler el día de su vencimiento y deja preparado el siguiente
+llm_services:
+  backup:
+    description: Responde cuando el anterior no puede.
+    label: Gemini Flash-Lite
+  primary:
+    description: El asistente que responde primero.
+    label: Claude Sonnet
+metadata:
+  description: "Viviendas gestionadas para sus propietarios: contratos, alquiler mensual, reparaciones y fianzas."
+  label: Gestión de alquileres
+roles:
+  manager:
+    description: "Se tiene junto con el personal: fija el límite de presupuestos y los días de retraso, y puede terminar un contrato antes de tiempo."
+    label: Responsable
+  property_owner:
+    description: "Es dueño de propiedades que gestionamos: sigue cómo van y decide las reparaciones por encima del límite."
+    label: Propietario
+  rent_clock:
+    description: "Nadie lo tiene: la plataforma actúa con él para cobrar cada mes y marcar los retrasos."
+    label: Reloj del alquiler
+  renter:
+    description: "Vive en una propiedad con un contrato: ve su contrato y su alquiler, y avisa de averías."
+    label: Inquilino
+  staff:
+    description: "Hace el trabajo diario: propiedades, contratos, cobros, presupuestos, inspecciones y fianzas."
+    label: Gestor de propiedades (personal)
+schedules:
+  every_morning:
+    description: Cobra el mes a cada contrato que vence ese día.
+    label: Cada mañana

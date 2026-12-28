@@ -21,12 +21,12 @@ import { parseExclusiveEnd, parseLimitAggregate } from '@zarel-ai/contract-model
 import type { ModelDeclaration } from '@zarel-ai/contract-model/domain/model-visibility.js';
 import type { ExpressionAST, ExpressionSite, IdentifierNode, MemberNode, ScopeProfile, RootProfile } from '@zarel-ai/expression-core';
 import {
-    parseExpression, extractDependencies, ExpressionParseError, OWN_FIELDS, PERSISTED_BASE, ACTOR_BASE, CHECK_ACTOR_MEMBERS, assertExpressionScope,
+    parseExpression, extractDependencies, ExpressionParseError, OWN_FIELDS, PERSISTED_BASE, ACTOR_BASE, AS_OF_NAME, CHECK_ACTOR_MEMBERS, assertExpressionScope,
     datetimeLiteralText, datetimeLiteralsOf, profileFor, profileForCheckedRows,
     rootOf, closedRootOf, admitsMemberRoot, admitsAnyMemberRoot, ambiguousRootClause, describeMemberBases, entityReachedBy,
 } from '@zarel-ai/expression-core';
 import type { FieldDependency } from '@zarel-ai/expression-core';
-import { readsActor } from './reads-actor.js';
+import { isSuppliedName, readsActor, readsAsOf } from './supplied-values.js';
 import { EXPRESSION_SITE_TABLE, type ContractDocument, type DocExclusion, type DocWindowLimit, type ExpectedResult } from './expression-site-table.js';
 import {
     analyzeTemporalExpression, bareLiteralPromotesTo, inferExpressionType, fieldTypeToExpressionType, REFERENCE_LIST, STRUCTURED, type TypeScope, type ExpressionType,
@@ -214,7 +214,7 @@ export function validateExpression(
         ...resolveTypeScopeDependencies(deps, entity, allEntities, {
             selfFieldName: fieldName,
             owningEntityName: entityName,
-            admitsActor: true,
+            admitsSupplied: true,
         }).map(clause => `Field '${fieldName}' on '${entityName}': ${clause}`),
     );
 
@@ -343,7 +343,7 @@ function resolveTypeScopeDependencies(
     deps: ReadonlyArray<FieldDependency>,
     entity: ValidatableEntity,
     allEntities: ReadonlyArray<ValidatableEntity>,
-    opts: { readonly selfFieldName?: string; readonly owningEntityName: string; readonly admitsActor?: boolean },
+    opts: { readonly selfFieldName?: string; readonly owningEntityName: string; readonly admitsSupplied?: boolean },
 ): string[] {
     const { selfFieldName, owningEntityName } = opts;
     const fieldMap = new Map(entity.fields.map(f => [f.name, f]));
@@ -356,8 +356,8 @@ function resolveTypeScopeDependencies(
                 clauses.push('self-reference is not allowed');
                 continue;
             }
-            // `actor` is a reserved word, so no field is named it: at a site that admits it, it is the acting person.
-            if (!fieldMap.has(dep.field) && !(opts.admitsActor === true && dep.field === ACTOR_BASE)) {
+            // `actor` and `as_of` are reserved words, so no field is named them: a computed field reads the value it is supplied.
+            if (!fieldMap.has(dep.field) && !(opts.admitsSupplied === true && isSuppliedName(dep.field))) {
                 clauses.push(`references unknown field '${dep.field}'`);
             }
         } else if (dep.field === '*' && dep.backRef) {
@@ -537,7 +537,8 @@ function resolveClosedDependencies(
         if (!dep.entity) {
             // Bare identifier. An explicit bare root (`value`) resolves by its own rule.
             if (roots.bare !== OWN_FIELDS && roots.bare.has(dep.field)) continue;
-            if (roots.bare === OWN_FIELDS && ownFields.has(dep.field)) continue;
+            // With no owning entity (an event's payload) there is no catalog to resolve a bare name against.
+            if (roots.bare === OWN_FIELDS && (owningEntity === undefined || ownFields.has(dep.field))) continue;
             clauses.push(`references unknown field '${dep.field}'`);
             continue;
         }
@@ -698,7 +699,7 @@ export function validateExpressionReferences(
  * The `TypeScope` for a CLOSED-profile site — `transition`, `events.rule`, `binding.assert`.
  *
  * {@link buildTypeScope} cannot serve these, and the difference is not cosmetic: it resolves a
- * member chain by walking FIELDS, so `persisted.amount` in an event condition finds no field named
+ * member chain by walking FIELDS, so `persisted.amount` finds no field named
  * `persisted` on the owning entity and types as `unknown`. `unknown` is the
  * permissive answer, so a type pass built on it would report clean over exactly the expression that
  * motivated this — a green gate over nothing.
@@ -754,8 +755,8 @@ function buildClosedTypeScope(
             // error; typing it would put a second complaint on one mistake.
             if (node.object.type !== 'Identifier') return 'unknown';
             const base = node.object.name;
-            // A fixed-vocabulary root's members are strings: `actor.<member>` is an identity.
-            if (roots.fixedBases.has(base)) return roots.fixedBases.get(base)?.has(node.property) === true ? 'string' : 'unknown';
+            // A fixed-vocabulary root declares its members' types: `actor.<member>` is an identity.
+            if (roots.fixedBases.has(base)) return roots.fixedBases.get(base)?.get(node.property) ?? 'unknown';
             if (roots.namedBases.has(base)) return namedBaseFieldType(node.property);
             const root = closedRootOf(roots, { entity: owningEntity, catalog: allEntities, reachOf: recordReachOf }, base);
             const target = admitsMemberRoot(roots, root) ? entityReachedBy(root) : undefined;
@@ -989,8 +990,7 @@ function whenLoweringErrors(contract: ContractDocument, entities: ReadonlyArray<
         if (condition === null || condition === undefined) continue;
         const entity = entities.find((e) => e.name === grant.name);
         if (entity?.fields.some((f) => f.name === condition.field) !== true) continue;
-        // Lowered for a placeholder person: whether SQL can answer does not depend on who.
-        const lowering = lowerComputedValue(condition.field, entity, entities, PUBLISH_PROBE_ACTOR);
+        const lowering = lowerComputedValue(condition.field, entity, entities, PUBLISH_PROBE);
         if (lowering.kind === 'refused') {
             errors.push(`Role '${grant.role}''s '${grant.action}' grant on 'records/${grant.name}' says \`when: ${condition.field}\`, which SQL cannot evaluate for every row, so the ${grant.action} cannot be filtered by it: ${lowering.reason}. Grant it on a field SQL can evaluate, or move the rule to 'create', 'update' or 'delete'.`);
         }
@@ -998,49 +998,80 @@ function whenLoweringErrors(contract: ContractDocument, entities: ReadonlyArray<
     return errors;
 }
 
-/** The identity a publish lowers an `actor`-reading `when` for: whether SQL answers does not depend on who the person is. */
-const PUBLISH_PROBE_ACTOR = 'probe';
+/** The person and the day a publish lowers a `when` for: whether SQL answers does not depend on which they are. */
+const PUBLISH_PROBE = { actor: 'probe', asOf: 0 } as const;
 
-/**
- * A computed field that reads `actor` has ONE VALUE PER READER, so nothing may keep it for the record: `strategy: write`
- * stores it in `data`, and `cache: true` (the default) keeps a read-strategy value for every reader after the first. It is
- * `strategy: read` with `cache: false`, or it is refused.
- */
-function actorReadingComputedErrors(entities: ReadonlyArray<ValidatableEntity>): string[] {
-    const errors: string[] = [];
-    // A field that reads an actor-reading one has one value per reader as well: taint spreads along the dependency graph to a fixpoint.
+/** The computed fields that read a supplied value, themselves or through another computed field. */
+interface SuppliedReaders {
+    readonly has: (entity: string, field: string) => boolean;
+}
+
+/** Reading a supplied value spreads along the dependency graph, to a fixpoint. */
+function readersOf(entities: ReadonlyArray<ValidatableEntity>, readsIt: (expression: string) => boolean): SuppliedReaders {
     const graph = buildDependencyGraph(entities);
-    const tainted = new Set<string>();
+    const readers = new Set<string>();
     const key = (entity: string, field: string): string => `${entity}\u0000${field}`;
-    for (const entity of entities) {
-        for (const field of entity.fields) {
-            if (field.compute !== undefined && readsActor(field.compute.expression)) tainted.add(key(entity.name, field.name));
-        }
-    }
     for (let grown = true; grown;) {
         grown = false;
         for (const entity of entities) {
             for (const field of entity.fields) {
-                if (field.compute === undefined || tainted.has(key(entity.name, field.name))) continue;
-                if (graph.getDependencies({ entity: entity.name, field: field.name }).some((dep) => tainted.has(key(dep.entity, dep.field)))) {
-                    tainted.add(key(entity.name, field.name));
+                if (field.compute === undefined || readers.has(key(entity.name, field.name))) continue;
+                if (readsIt(field.compute.expression)
+                    || graph.getDependencies({ entity: entity.name, field: field.name }).some((dep) => readers.has(key(dep.entity, dep.field)))) {
+                    readers.add(key(entity.name, field.name));
                     grown = true;
                 }
             }
         }
     }
-    for (const entity of entities) {
-        for (const field of entity.fields) {
-            if (field.compute === undefined || !tainted.has(key(entity.name, field.name))) continue;
-            const why = readsActor(field.compute.expression) ? 'reads \'actor\'' : 'reads a field that reads \'actor\'';
-            if (field.compute.strategy === 'write') {
-                errors.push(`Field '${field.name}' on '${entity.name}': ${why}, so it has one value per reader and cannot be \`strategy: write\`, which stores one value in the record`);
-            } else if (field.compute.cache !== false) {
-                errors.push(`Field '${field.name}' on '${entity.name}': ${why}, so it has one value per reader and cannot be \`cache: true\`, which keeps the first reader's value for every other; declare \`cache: false\``);
-            }
-        }
-    }
-    return errors;
+    return { has: (entity, field) => readers.has(key(entity, field)) };
+}
+
+/** What a field reading each supplied value has one value per, and what a kept value would answer. */
+const SUPPLIED_VALUE_RULES = [
+    { name: ACTOR_BASE, per: 'reader', reads: readsActor, kept: 'keeps the first reader\'s value for every other' },
+    { name: AS_OF_NAME, per: 'day', reads: readsAsOf, kept: 'keeps one day\'s value for the next' },
+] as const;
+
+/**
+ * A computed field that reads `actor` or `as_of` has ONE VALUE PER READER, or per day, so nothing may keep it for the
+ * record: `strategy: write` stores it in `data`, and `cache: true` (the default) keeps a read-strategy value for whoever
+ * reads next. It is `strategy: read` with `cache: false`, or it is refused.
+ */
+function suppliedValueErrors(entities: ReadonlyArray<ValidatableEntity>): string[] {
+    return SUPPLIED_VALUE_RULES.flatMap(({ name, per, reads, kept }) => {
+        const readers = readersOf(entities, reads);
+        return entities.flatMap((entity) => entity.fields.flatMap((field): string[] => {
+            if (field.compute === undefined || !readers.has(entity.name, field.name)) return [];
+            const why = `Field '${field.name}' on '${entity.name}': ${reads(field.compute.expression) ? '' : 'reads a field that '}reads '${name}', so it has one value per ${per}`;
+            if (field.compute.strategy === 'write') return [`${why} and cannot be \`strategy: write\`, which stores one value in the record`];
+            if (field.compute.cache !== false) return [`${why} and cannot be \`cache: true\`, which ${kept}; declare \`cache: false\``];
+            return [];
+        }));
+    });
+}
+
+/**
+ * What the field an event rule's `when` names cannot read: `actor`, since a rule is judged for no reader; and, for
+ * `record.deleted`, another record, since the rule is judged once the delete has committed and took the records that hung
+ * from it, so the field would be true of what is left and not of what was deleted.
+ */
+function eventRuleFieldErrors(contract: ContractDocument, entities: ReadonlyArray<ValidatableEntity>): string[] {
+    const readers = readersOf(entities, readsActor);
+    return (contract.events?.rules ?? []).flatMap((rule): string[] => {
+        if (rule.when === undefined || rule.entity === undefined) return [];
+        const says = `Event rule '${rule.name}' says \`when: ${rule.when}\`, but '${rule.when}'`;
+        const entity = entities.find(({ name }) => name === rule.entity);
+        const field = entity?.fields.find(({ name }) => name === rule.when);
+        const found = rule.on !== 'record.deleted' || entity === undefined || field === undefined ? undefined : storedFieldCrossingOf(field, entity, entities);
+        return [
+            ...(readers.has(rule.entity, rule.when) ? [`${says} reads 'actor', the person reading a record, and an event rule has none`] : []),
+            ...(found === undefined ? [] : [
+                `${says} reads another record ('${found.crossing}')${found.through === undefined ? '' : `, through '${found.through}'`}, which the delete may have taken too: ` +
+                'name a field that reads the deleted record alone',
+            ]),
+        ];
+    });
 }
 
 /**
@@ -1347,7 +1378,8 @@ export function judgeContractExpressions(
         ...uniqueWhereErrors(contract, entities, options),
         ...storedComputedPersonalReadErrors(entities),
         ...storedComputedCrossRecordErrors(entities),
-        ...actorReadingComputedErrors(entities),
+        ...suppliedValueErrors(entities),
+        ...eventRuleFieldErrors(contract, entities),
         ...whenLoweringErrors(contract, entities),
         ...computedDisplayFieldErrors(contract, entities),
     ];

@@ -7,6 +7,7 @@ export type ExpressionAST =
     | TimeLiteralNode
     | PeriodLiteralNode
     | CalendarOpNode
+    | TemporalTextNode
     | IdentifierNode
     | MemberNode
     | BinaryNode
@@ -99,6 +100,22 @@ export interface CalendarOpNode {
     readonly leftKind: 'date' | 'datetime' | 'period'; // field-type:concrete — the node's kind discriminant (a concrete node-contract domain, not re-keyable family dispatch)
     readonly left: ExpressionAST;
     readonly right: ExpressionAST;
+}
+
+/**
+ * A temporal operand joined to a text (`receipt_number + ' ' + spent_on`), produced ONLY by the
+ * type-directed rewrite when one operand of a `+` is a `string` and the other a `date`, `datetime`
+ * or `time`. The engine holds those as numbers (a UTC-ms epoch, an instant, ms-of-day), and the
+ * type-blind `+` joined that number to the text. This node reads the operand as the text its field
+ * STORES and a person reads (`2026-12-10`), decided by the operand's TYPE and never by how a number
+ * looks. {@link form} is the operand type's stored-form classification (`SqlComparable.storedForm`):
+ * `plain` — a calendar day; `zoned` — an instant with its zone, whose raw text only a field
+ * reference or a `DatetimeLiteral` can recover (enforced at publish); `text` — a time of day.
+ */
+export interface TemporalTextNode {
+    readonly type: 'TemporalText';
+    readonly form: 'plain' | 'zoned' | 'text';
+    readonly operand: ExpressionAST;
 }
 
 export interface IdentifierNode {
@@ -234,54 +251,90 @@ export interface FieldDependency {
 }
 
 /**
- * Every datetime literal in `ast`, in document order — the promoted ones a publish holds to their
- * zones. Exhaustive over the node union: a new node kind is a compile error here until its
- * children are walked, so no literal can sit where this does not look.
+ * `visit` told every node of `ast`, in document order. Exhaustive over the node union: a new node kind is a
+ * compile error here until its children are walked, so nothing can sit where a caller does not look.
  */
+function visitNodes(ast: ExpressionAST, visit: (node: ExpressionAST) => void): void {
+    visit(ast);
+    const into = (...children: ReadonlyArray<ExpressionAST | undefined>): void => {
+        for (const child of children) if (child !== undefined) visitNodes(child, visit);
+    };
+    switch (ast.type) {
+    case 'DatetimeLiteral':
+    case 'Literal':
+    case 'DateLiteral':
+    case 'TimeLiteral':
+    case 'PeriodLiteral':
+    case 'Identifier':
+        return;
+    case 'Member':
+        into(ast.object);
+        return;
+    case 'CalendarOp':
+    case 'Binary':
+        into(ast.left, ast.right);
+        return;
+    case 'Unary':
+    case 'TemporalText':
+        into(ast.operand);
+        return;
+    case 'Aggregation':
+        into(ast.expression, ast.filter);
+        return;
+    case 'Call':
+        into(...ast.args);
+        return;
+    case 'Conditional':
+        into(ast.test, ast.consequent, ast.alternate);
+        return;
+    default: {
+        const unwalked: never = ast;
+        throw new Error(`visitNodes: a node kind it does not walk: ${JSON.stringify(unwalked)}`);
+    }
+    }
+}
+
+/** Whether any node of `ast` (the root and every descendant) satisfies `test`. */
+export function anyNode(ast: ExpressionAST, test: (node: ExpressionAST) => boolean): boolean {
+    let found = false;
+    visitNodes(ast, (node) => { if (test(node)) found = true; });
+    return found;
+}
+
+/** Every datetime literal in `ast`, in document order — the promoted ones a publish holds to their zones. */
 export function datetimeLiteralsOf(ast: ExpressionAST): DatetimeLiteralNode[] {
     const found: DatetimeLiteralNode[] = [];
-    const visit = (node: ExpressionAST): void => {
-        switch (node.type) {
-        case 'DatetimeLiteral':
-            found.push(node);
-            return;
-        case 'Literal':
-        case 'DateLiteral':
-        case 'TimeLiteral':
-        case 'PeriodLiteral':
-        case 'Identifier':
-            return;
-        case 'Member':
-            visit(node.object);
-            return;
-        case 'CalendarOp':
-        case 'Binary':
-            visit(node.left);
-            visit(node.right);
-            return;
-        case 'Unary':
-            visit(node.operand);
-            return;
-        case 'Aggregation':
-            if (node.expression) visit(node.expression);
-            if (node.filter) visit(node.filter);
-            return;
-        case 'Call':
-            for (const arg of node.args) visit(arg);
-            return;
-        case 'Conditional':
-            visit(node.test);
-            visit(node.consequent);
-            visit(node.alternate);
-            return;
-        default: {
-            const unwalked: never = node;
-            throw new Error(`datetimeLiteralsOf: a node kind it does not walk: ${JSON.stringify(unwalked)}`);
-        }
-        }
-    };
-    visit(ast);
+    visitNodes(ast, (node) => { if (node.type === 'DatetimeLiteral') found.push(node); });
     return found;
+}
+
+/**
+ * The day a computed field is read for: a `date` the engine supplies, as {@link ACTOR_BASE} is a person it supplies. It is a
+ * bare word and has no members. A computed field reads no clock (`now()`, `today()`), so whoever evaluates one says the day:
+ * a schedule's slot, a replayed day, or today.
+ */
+export const AS_OF_NAME = 'as_of' as const;
+
+/** The functions that read a datetime's wall clock: over the bare `now()`, the tenant's. */
+export const WALL_CLOCK_FUNCTIONS: ReadonlySet<string> = new Set(['year', 'month', 'day', 'weekday', 'hour', 'minute', 'second', 'date', 'time']); // field-type:concrete — FUNCTION names, held to the registry's by a test
+
+/**
+ * The first thing in `ast` whose value depends on the tenant's zone, as an author writes it, or `undefined`
+ * when nothing does: `today()`, `datetime(date, time)`, a wall-clock function over `now()`, and `as_of`, a day. With no zone each
+ * is `null`, so a check reading one would never fire. `now()` by itself is an instant, and a call naming its
+ * zone reads that one.
+ */
+export function tenantZoneReadOf(ast: ExpressionAST): string | undefined {
+    let read: string | undefined;
+    visitNodes(ast, (node) => {
+        if (read === undefined && node.type === 'Identifier' && node.name === AS_OF_NAME) read = AS_OF_NAME;
+        if (read !== undefined || node.type !== 'Call') return;
+        const [first] = node.args;
+        if (node.callee === 'today' && first === undefined) read = 'today()';
+        else if (node.callee === 'datetime') read = 'datetime(…)';
+        else if (WALL_CLOCK_FUNCTIONS.has(node.callee) && first?.type === 'Call' && first.callee === 'now' && first.args.length === 0) read = `${node.callee}(now())`;
+    });
+    return read;
 }
 
 /** The aggregation a node is read inside: its collection and, for a reverse one, its back-reference. */
@@ -339,6 +392,7 @@ export function extractDependencies(ast: ExpressionAST): FieldDependency[] {
             walk(node.right, scope);
             break;
         case 'Unary':
+        case 'TemporalText':
             walk(node.operand, scope);
             break;
         case 'Aggregation': {

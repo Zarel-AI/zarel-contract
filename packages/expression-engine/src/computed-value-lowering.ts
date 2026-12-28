@@ -42,6 +42,7 @@ import {
     type SqlReading,
 } from './aggregation-push.js';
 import { buildTypeScope } from './type-scope.js';
+import type { SuppliedValues } from './supplied-values.js';
 import { analyzeTemporalExpression } from './type-inference.js';
 
 /** One hop of a passthrough: the `reference` field read, and the entity it names. */
@@ -79,10 +80,9 @@ export function lowerComputedValue(
     fieldName: string,
     entity: ValidatableEntity,
     allEntities: ReadonlyArray<ValidatableEntity>,
-    /** The acting person's `users` record id as text, which an expression reading `actor` is evaluated with. Absent, one that reads `actor` is refused. */
-    actor?: string,
+    supplied: SuppliedValues = {},
 ): ComputedValueLowering {
-    return lowerField(fieldName, entity, allEntities, new Set(), actor);
+    return lowerField(fieldName, entity, allEntities, new Set(), supplied);
 }
 
 function lowerField(
@@ -90,14 +90,14 @@ function lowerField(
     entity: ValidatableEntity,
     allEntities: ReadonlyArray<ValidatableEntity>,
     walking: ReadonlySet<string>,
-    actor: string | undefined,
+    supplied: SuppliedValues,
 ): ComputedValueLowering {
     const key = `${entity.name}.${fieldName}`;
     // Publish refuses a cycle; this keeps a catalog it never judged from recursing for ever.
     if (walking.has(key)) return refused(`it is computed from itself, through '${key}'`);
     const field = entity.fields.find((f) => f.name === fieldName);
     if (field === undefined) return refused(`'${entity.name}' declares no field '${fieldName}'`);
-    const reader = { ...rowReaderOf(entity, allEntities), ...(actor === undefined ? {} : { actor }) };
+    const reader = { ...rowReaderOf(entity, allEntities), supplied };
     if (reader.sealed(fieldName)) return refused('it is personal, and its value is sealed where SQL cannot read it');
     if (field.compute?.strategy !== 'read') {
         return { kind: 'passthrough', hops: [], field: fieldName };
@@ -106,12 +106,12 @@ function lowerField(
     if (ast === null) return refused('its expression does not compile');
     const next = new Set(walking).add(key);
 
-    const passthrough = passthroughOf(ast, entity, allEntities, next, actor);
+    const passthrough = passthroughOf(ast, entity, allEntities, next, supplied);
     if (passthrough !== null) return passthrough;
 
     const engineOnly = firstEngineOnlyOperand(ast, reader.typeAt);
     if (engineOnly) return refused(explainAggregationPushRefusal({ kind: 'engine-only', ...engineOnly }, entity.name));
-    const lowered = lower(ast, withBeyondTheRow(reader, entity, allEntities, next, actor));
+    const lowered = lower(ast, withBeyondTheRow(reader, entity, allEntities, next, supplied));
     if (lowered.kind === 'refused') return refused(explainRefusal(lowered.refusal, entity.name));
     return { kind: 'computed', value: lowered.value };
 }
@@ -126,16 +126,16 @@ function passthroughOf(
     entity: ValidatableEntity,
     allEntities: ReadonlyArray<ValidatableEntity>,
     walking: ReadonlySet<string>,
-    actor: string | undefined,
+    supplied: SuppliedValues,
 ): ComputedValueLowering | null {
     if (ast.type === 'Identifier') {
-        const lowered = lowerField(ast.name, entity, allEntities, walking, actor);
+        const lowered = lowerField(ast.name, entity, allEntities, walking, supplied);
         return lowered.kind === 'computed' ? null : lowered;
     }
     if (ast.type !== 'Member' || ast.object.type !== 'Identifier') return null;
     const hop = hopOf(ast.object.name, entity, allEntities);
     if (typeof hop === 'string') return refused(hop);
-    const onTarget = lowerField(ast.property, hop.entity, allEntities, walking, actor);
+    const onTarget = lowerField(ast.property, hop.entity, allEntities, walking, supplied);
     if (onTarget.kind !== 'passthrough') return onTarget.kind === 'refused' ? onTarget : null;
     return { kind: 'passthrough', hops: [{ via: ast.object.name, target: hop.entity.name }, ...onTarget.hops], field: onTarget.field };
 }
@@ -157,7 +157,7 @@ function withBeyondTheRow(
     entity: ValidatableEntity,
     allEntities: ReadonlyArray<ValidatableEntity>,
     walking: ReadonlySet<string>,
-    actor: string | undefined,
+    supplied: SuppliedValues,
 ): RowReader {
     const asOperand = (lowering: ComputedValueLowering, node: ExpressionAST, typeAt: RowReader['typeAt'], on: ValidatableEntity): Lowered => {
         if (lowering.kind === 'refused') return { kind: 'refused', refusal: { kind: 'beyond-the-row', node, reason: lowering.reason } };
@@ -174,12 +174,12 @@ function withBeyondTheRow(
     return {
         ...reader,
         beyondTheRow: {
-            readField: (node) => asOperand(lowerField(node.name, entity, allEntities, walking, actor), node, reader.typeAt, entity),
+            readField: (node) => asOperand(lowerField(node.name, entity, allEntities, walking, supplied), node, reader.typeAt, entity),
             member: (node): Lowered => {
                 if (node.object.type !== 'Identifier') return { kind: 'refused', refusal: { kind: 'not-per-row-sql', node } };
                 const hop = hopOf(node.object.name, entity, allEntities);
                 if (typeof hop === 'string') return { kind: 'refused', refusal: { kind: 'beyond-the-row', node, reason: hop } };
-                const onTarget = lowerField(node.property, hop.entity, allEntities, walking, actor);
+                const onTarget = lowerField(node.property, hop.entity, allEntities, walking, supplied);
                 const operand = asOperand(onTarget, node, reader.typeAt, hop.entity);
                 if (operand.kind === 'refused') return operand;
                 return {

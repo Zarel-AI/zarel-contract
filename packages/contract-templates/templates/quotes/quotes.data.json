@@ -1,0 +1,23 @@
+{
+  "metadata": {
+    "format_version": "1.0",
+    "tenant": "quotes",
+    "description": "What a business sets up before its first quote: its price list and the discount limit."
+  },
+
+  "users": [],
+
+  "records": {
+    "sales_policy": [
+      { "id": 1, "data": {"discount_limit_percent": 10} }
+    ],
+    "price_list": [
+      { "id": 1, "data": {"name": "Site visit", "unit": "visit", "unit_price": {"amount": 60, "currency_code": "USD"}, "active": true} },
+      { "id": 2, "data": {"name": "Interior painting", "unit": "square metre", "unit_price": {"amount": 14.5, "currency_code": "USD"}, "active": true} },
+      { "id": 3, "data": {"name": "Exterior painting", "unit": "square metre", "unit_price": {"amount": 21, "currency_code": "USD"}, "active": true} },
+      { "id": 4, "data": {"name": "Wall repair", "unit": "hour", "unit_price": {"amount": 45, "currency_code": "USD"}, "active": true} },
+      { "id": 5, "data": {"name": "Wallpaper removal", "unit": "square metre", "unit_price": {"amount": 9, "currency_code": "USD"}, "active": true} },
+      { "id": 6, "data": {"name": "Lead-based paint", "unit": "litre", "unit_price": {"amount": 30, "currency_code": "USD"}, "active": false} }
+    ]
+  }
+}

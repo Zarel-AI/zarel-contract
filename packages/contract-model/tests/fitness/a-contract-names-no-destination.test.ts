@@ -120,6 +120,12 @@ function paymentBlockLedger(): Record<string, Classification> {
         'transitions[].opens.with.amount.from': 'path',
         'transitions[].opens.with.amount.kind': 'what',
         ...lines('transitions[].opens.with.amount.lines'),
+        'transitions[].opens.with.item': 'path',
+        'transitions[].opens.with.interval': 'what',
+        'transitions[].opens.with.quantity': 'what',
+        'transitions[].opens.with.quantity.kind': 'what',
+        'transitions[].opens.with.quantity.from': 'path',
+        'transitions[].opens.with.effective': 'what',
         'transitions[].opens.with.payer': 'whom',
         ...outcomes('opens'),
     };

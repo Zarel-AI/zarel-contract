@@ -7,7 +7,7 @@
  */
 
 import { hasKey, ownValue, type CalendarPeriod } from '@zarel-ai/core';
-import type { Opens, PaymentKind } from '../../parser/payment-transition-schemas.js';
+import type { Opens, PaymentBlockKey } from '../../parser/payment-transition-schemas.js';
 import type { Producer } from '../provenance/producer-rule.js';
 
 /** The producer a composed child declaration may name: only the loader's derivation marks one. */
@@ -19,7 +19,7 @@ import type { ModelVisibility } from '../model-visibility.js';
 import type { FieldTypeName } from '../../field-types/index.js';
 import { parseTransitionRef } from '../../parser/transition-ref-schema.js';
 import { PolicyAction } from './permission.js';
-import type { ToolHints } from './actions-and-process-model.js';
+import type { StoredRecordConditions } from './authorization-conditions.js';
 import type { LocalizedContent } from './localized-content.js';
 import type { FieldBinding } from './binding.js';
 import type { SortSpec } from './record.js';
@@ -83,7 +83,7 @@ export interface StateTransition {
      * is. DERIVED by the loader (`derive-declarations.ts`) and stored nowhere: the COMPOSED shape only, so the YAML parser
      * never produces it and no export writes it.
      */
-    readonly payment_kind?: PaymentKind;
+    readonly payment_kind?: PaymentBlockKey;
     /**
      * `derived` for a transition the loader composes from another declaration (an `opens`' outcomes), which no row holds
      * and no document writes; absent, the transition is its field's. Read only through the producer rule.
@@ -122,6 +122,13 @@ export interface FieldRecord {
     readonly is_personal?: boolean;
     /** What the model may see of it, as declared. Absent is derived (`modelVisibilityOf`). */
     readonly model_visibility?: ModelVisibility;
+    /**
+     * Opened only by a grant the contributing capability declares whose `fields` names it: `{ kind: all }` does not open
+     * it, nor any tenant grant, which publish refuses to name it (authorization §4). A create that sets it under no such
+     * grant is refused. Only a capability's contributed declaration states it (a channel binding's verification); a
+     * tenant's document has no spelling for it. Absent is `false`.
+     */
+    readonly opened_by_name?: true;
     readonly position: number;
     readonly is_active: boolean;
     readonly created_at: Date;
@@ -135,7 +142,7 @@ export interface PolicyRecord {
     /** `approve` is a record grant like any other and rides the same rows, though it is no operation of `POLICY_ACTIONS`. */
     readonly action: PolicyAction | 'approve';
     readonly fields?: string[];
-    readonly conditions?: Record<string, unknown>;
+    readonly conditions?: StoredRecordConditions;
     /** An `update` grant's transitions, `<field>.<from>-><to>`; absent = every transition. */
     readonly transitions?: string[];
     /** An `approve` grant's checks, by name; undefined = every check. */
@@ -361,6 +368,20 @@ export function isExclusiveCheck(check: Check): check is ExclusiveCheck {
     return check.exclusive !== undefined;
 }
 
+/** An exclusion that declares the hours its interval lies within. */
+export type HoursExclusion = Exclusion & { readonly within: ExclusionHours };
+
+/**
+ * The exclusion of an entity its free times are derived from: the one that declares `within` (publish
+ * admits at most one). `undefined` when it declares none, and the entity then has no availability read.
+ */
+export function hoursExclusionIn(checks: ReadonlyArray<Check> | undefined): HoursExclusion | undefined {
+    for (const check of checks ?? []) {
+        if (isExclusiveCheck(check) && check.exclusive.within !== undefined) return { ...check.exclusive, within: check.exclusive.within };
+    }
+    return undefined;
+}
+
 /** Whether `check` is a window limit. */
 export function isLimitCheck(check: Check): check is LimitCheck {
     return check.limit !== undefined;
@@ -435,8 +456,6 @@ export interface EntityWithDetails {
     // i18n replaces label/description
     readonly i18n: LocalizedContent;
     readonly display_field?: string; // Entity primary label field (defaults to first `unique` field)
-    readonly semantic_triggers?: string[];
-    readonly tool_hints?: ToolHints;
     readonly is_active: boolean;
     readonly created_at: Date;
     readonly updated_at: Date;
@@ -474,8 +493,6 @@ export interface CreateEntityInput {
     readonly name: string;
     readonly i18n?: LocalizedContent;
     readonly display_field?: string; // Entity primary label field
-    readonly semantic_triggers?: string[];
-    readonly tool_hints?: Record<string, unknown>;
     readonly is_active?: boolean;
     readonly checks?: ReadonlyArray<Check>; // Entity-level write-time cross-field/cross-record verdicts
     readonly default_sort?: ReadonlyArray<SortSpec>; // List order when the caller names none
@@ -484,20 +501,10 @@ export interface CreateEntityInput {
     readonly records?: EntityRecords; // FR-008, FR-009
 }
 
-/**
- * `semantic_triggers` and `tool_hints` are here because `CreateEntityInput` has always carried
- * them and this type never did: `EntityRepository.createEntity` writes both columns, `updateEntity`
- * could not, so the granular HTTP surface accepted them on a PATCH and dropped them — the same
- * silent-drop class the `references` note below records one type over. Both admit `null` for the
- * reason stated there: a document says something by not saying it, and a caller that can only
- * spell "absent" cannot express a removal.
- */
 export interface UpdateEntityInput {
     readonly i18n?: LocalizedContent;
     readonly is_active?: boolean;
     readonly display_field?: string | null; // null clears
-    readonly semantic_triggers?: readonly string[] | null; // null clears
-    readonly tool_hints?: Record<string, unknown> | null;  // null clears
     readonly checks?: ReadonlyArray<Check> | null; // null clears
     readonly default_sort?: ReadonlyArray<SortSpec> | null; // null clears (back to created_at desc)
     readonly data_subject?: boolean; // ADR-0153 D2
@@ -561,5 +568,5 @@ export interface CreatePolicyInput {
     readonly role: string;
     readonly action: PolicyAction;
     readonly fields?: string[];
-    readonly conditions?: Record<string, unknown>;
+    readonly conditions?: StoredRecordConditions;
 }

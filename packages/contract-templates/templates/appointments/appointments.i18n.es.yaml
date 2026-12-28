@@ -1,0 +1,153 @@
+channels:
+  whatsapp:
+    templates:
+      appointment-reminder:
+        "1":
+          body: "Recordatorio: tienes una cita en el estudio el {{when}}. Si no puedes venir, avísanos."
+entities:
+  appointments:
+    aliases:
+      - reserva
+      - turno
+      - sesión
+    checks:
+      attendance_after_start:
+        description: La asistencia solo se anota cuando la cita ya ha empezado.
+      late_cancel_needs_reception:
+        description: Esta cancelación está dentro del plazo de antelación. Recepción debe aceptarla o rechazarla; hasta entonces la cita queda como estaba.
+      late_change_needs_reception:
+        description: Este cambio está dentro del plazo de antelación. Recepción debe aceptarlo o rechazarlo; hasta entonces la cita queda como estaba.
+      no_overlap:
+        description: Ese horario está ocupado o queda fuera del horario del estudio.
+      not_in_past:
+        description: Una cita no puede estar en el pasado.
+      service_is_given_by_the_professional:
+        description: El profesional debe ser uno de los que dan el servicio.
+        label: El profesional da el servicio
+    fields:
+      customer:
+        label: Cliente
+      duration_minutes:
+        label: Duración (minutos)
+      ends_at:
+        label: Termina
+      is_booked:
+        description: "Calculado: si el turno sigue en pie, sin haberse atendido ni cancelado."
+        label: Sigue reservado
+      is_my_agenda:
+        description: Verdadero para el profesional de cuya agenda es esta cita.
+        label: En mi agenda
+      professional:
+        label: Profesional
+      professional_name:
+        label: Profesional (nombre)
+      service:
+        label: Servicio
+      service_name:
+        label: Servicio (nombre)
+      service_pair:
+        label: Servicio y profesional
+      starts_at:
+        label: Empieza
+      status:
+        label: Estado
+        values:
+          attended: Atendida
+          booked: Reservada
+          cancelled: Cancelada
+          no_show: No se presentó
+    label: Citas
+    operations:
+      create:
+        description: Reservar una cita cuando se conocen el servicio, el profesional, el día y la hora; antes, leer los horarios libres del profesional.
+  opening_hours:
+    aliases:
+      - horarios
+      - jornada
+    checks:
+      closes_after_opens:
+        description: La hora de cierre debe ser posterior a la de apertura.
+    description: El horario de cada profesional, una fila por profesional y día; en el estudio es el mismo para todos.
+    fields:
+      closes_at:
+        label: Hora de cierre
+      opens_at:
+        label: Hora de apertura
+      professional:
+        label: Profesional
+      weekday:
+        description: El lunes es 1, el martes 2, y así hasta el domingo 7.
+        label: Día de la semana
+    label: Horario
+  professionals:
+    aliases:
+      - equipo
+      - peluquera
+      - masajista
+      - fisioterapeuta
+    fields:
+      active:
+        label: Activo
+      name:
+        label: Nombre
+      user:
+        description: La persona que entra como este profesional.
+        label: Entra como
+    label: Profesionales
+  service_professionals:
+    fields:
+      pair:
+        label: Servicio y profesional
+      professional:
+        label: Profesional
+      service:
+        label: Servicio
+    label: Quién da cada servicio
+  services:
+    aliases:
+      - tratamiento
+      - carta
+    fields:
+      active:
+        label: Se ofrece
+      duration_minutes:
+        label: Duración (minutos)
+      name:
+        label: Nombre
+      price:
+        label: Precio
+    label: Servicios
+  studio_policy:
+    description: El único registro que guarda cuánta antelación necesita un cambio.
+    fields:
+      change_notice_hours:
+        description: Un cambio o una cancelación hecha con menos antelación que esta espera a recepción.
+        label: Horas de antelación para un cambio
+    label: Política del estudio
+  users:
+    aliases:
+      - cliente
+    fields:
+      full_name:
+        label: Nombre
+      language:
+        label: Idioma
+      name:
+        label: Nombre de acceso
+      no_show_count:
+        label: Veces que no se presentó
+      phone:
+        label: Teléfono móvil
+    label: Personas
+metadata:
+  description: Reserva de citas de un estudio con varios profesionales; los clientes reservan, mueven y cancelan las suyas, y recepción atiende los cambios tardíos y anota quién vino.
+  label: Citas del estudio
+roles:
+  customer:
+    label: Cliente
+  notifier:
+    label: Avisos
+  professional:
+    label: Profesional
+  reception:
+    label: Recepción

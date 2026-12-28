@@ -70,7 +70,7 @@ describe('a {{event.<k>}} names a key of a closed payload', () => {
         do: [{ type: 'flow', start: 'sweep', as_role: 'robot', payload: { b: raw } }],
     });
 
-    it.each(['schedule', 'slot', 'slot_local', 'timezone', 'missed'])('accepts `%s`, which a slot carries', (key) => {
+    it.each(['schedule', 'slot', 'slot_local', 'slot_date', 'slot_day', 'timezone', 'missed'])('accepts `%s`, which a slot carries', (key) => {
         expect(EventRuleSchema.safeParse(scheduleRule(`{{event.${key}}}`)).success).toBe(true);
     });
 
@@ -80,7 +80,7 @@ describe('a {{event.<k>}} names a key of a closed payload', () => {
         const issue = parsed.error?.issues[0];
         expect(issue?.path).toEqual(['do', 0, 'payload', 'b']);
         expect(issue?.message).toContain('{{event.mised}}');
-        expect(issue?.message).toContain('schedule, slot, slot_local, timezone, missed');
+        expect(issue?.message).toContain('schedule, slot, slot_local, slot_date, slot_day, timezone, missed');
     });
 
     it('holds a hard refusal to its own keys', () => {

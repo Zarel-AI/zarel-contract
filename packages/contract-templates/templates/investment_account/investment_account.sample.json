@@ -1,0 +1,37 @@
+{
+  "metadata": {
+    "format_version": "1.0",
+    "tenant": "investment-account",
+    "description": "An investor's and a second investor's cash, holdings and payout accounts, and two people of the back office, standing on the assets of the setup. As investor_user, see your positions and the cash available; rival_investor, a second investor holding 500 Globex, is who investor_user cannot see or touch."
+  },
+
+  "users": [
+    { "user_name": "back_office_user", "roles": ["back_office"] },
+    { "user_name": "back_office_user_2", "roles": ["back_office"] },
+    { "user_name": "investor_user", "roles": ["investor"] },
+    { "user_name": "rival_investor", "roles": ["investor"] }
+  ],
+
+  "records": {
+    "users": [
+      { "owner_name": "back_office_user", "data": {"user_name": "back_office_user", "name": "back_office_user", "full_name": "Bea Back Office", "email": "bea@example.com"} },
+      { "owner_name": "back_office_user_2", "data": {"user_name": "back_office_user_2", "name": "back_office_user_2", "full_name": "Bruno Back Office", "email": "bruno@example.com"} },
+      { "owner_name": "investor_user", "data": {"user_name": "investor_user", "name": "investor_user", "full_name": "Ivan Investor", "email": "ivan@example.com"} },
+      { "owner_name": "rival_investor", "data": {"user_name": "rival_investor", "name": "rival_investor", "full_name": "Rita Rival", "email": "rita@example.com"} }
+    ],
+    "cash_accounts": [
+      { "id": 1, "owner_name": "investor_user", "data": {"label": "Ivan's cash", "opening_balance": {"amount": 1000, "currency_code": "EUR"}} },
+      { "id": 2, "owner_name": "rival_investor", "data": {"label": "Rival's cash", "opening_balance": {"amount": 5000, "currency_code": "EUR"}} }
+    ],
+    "holdings": [
+      { "id": 1, "owner_name": "investor_user", "data": {"asset": 1, "units": 100, "cash_account": 1} },
+      { "id": 2, "owner_name": "investor_user", "data": {"asset": 2, "units": 20, "cash_account": 1} },
+      { "id": 3, "owner_name": "rival_investor", "data": {"asset": 2, "units": 500, "cash_account": 2} }
+    ],
+    "payout_accounts": [
+      { "id": 1, "owner_name": "investor_user", "data": {"label": "Ivan's savings account", "cash_account": 1} },
+      { "id": 2, "owner_name": "investor_user", "data": {"label": "Ivan's new account", "cash_account": 1} },
+      { "id": 3, "owner_name": "rival_investor", "data": {"label": "Rival's account", "cash_account": 2} }
+    ]
+  }
+}

@@ -55,16 +55,6 @@
                 "default": "./dist/authoring/validators/index.js"
             }
         },
-        "./authoring/conversions": {
-            "import": {
-                "types": "./dist/esm/authoring/conversions/index.d.ts",
-                "default": "./dist/esm/authoring/conversions/index.js"
-            },
-            "require": {
-                "types": "./dist/authoring/conversions/index.d.ts",
-                "default": "./dist/authoring/conversions/index.js"
-            }
-        },
         "./domain/*": {
             "import": {
                 "types": "./dist/esm/domain/*",
@@ -96,26 +86,6 @@
             }
         },
         "./schema.json": "./dist/schema.json",
-        "./codegen/*": {
-            "import": {
-                "types": "./dist/esm/codegen/*",
-                "default": "./dist/esm/codegen/*"
-            },
-            "require": {
-                "types": "./dist/codegen/*",
-                "default": "./dist/codegen/*"
-            }
-        },
-        "./serializer-extractors.js": {
-            "import": {
-                "types": "./dist/esm/serializer-extractors.d.ts",
-                "default": "./dist/esm/serializer-extractors.js"
-            },
-            "require": {
-                "types": "./dist/serializer-extractors.d.ts",
-                "default": "./dist/serializer-extractors.js"
-            }
-        },
         "./package.json": "./package.json"
     },
     "files": [
@@ -136,7 +106,6 @@
     "dependencies": {
         "@zarel-ai/core": "*",
         "@zarel-ai/expression-core": "*",
-        "ulid": "^3.0.2",
         "yaml": "^2.3.4",
         "zod": "^4.4.3"
     },

@@ -5,10 +5,11 @@ import { SLUG_PATTERN } from '../../parser/common.js';
 import { grantDecidesTransition, grantOpensTransition, TRANSITION_FIELD_SEPARATOR } from '../../parser/transition-ref-schema.js';
 import { isPseudoRole } from '../../parser/reserved-roles.js';
 import { selectAll, type Selector } from '../../parser/selector-schema.js';
-import { conditionsOfWhen, whenOfConditions } from './authorization-conditions.js';
+import { conditionsOfWhen, whenOfConditions, type StoredRecordConditions } from './authorization-conditions.js';
 import { liftApproved, liftFields, lowerApproved, lowerFields, selectorOfStored, storedList, type ApprovedField, type AuthoredField } from './authorization-selection.js';
 import type { FlowPolicyAction } from './flow.js';
 import type { LlmServicePolicyAction, ConversationScope } from './llm-service.js';
+import { RUNTIME_RESOURCES, RUNTIME_RESOURCE_VERBS, runtimeResourceOf, runtimeVerbOf, type RuntimeResourcePath, type RuntimeResourceVerb } from './runtime-resources.js';
 
 /**
  * Role-centric, path-addressed authorization.
@@ -56,19 +57,20 @@ export const CONTRACT_SECTION_NAMES = [
     // The tenant's payment provider accounts (`payments.services[]`).
     'payments',
     'treatment',
-    // Tenant-declared channels and channel-ingress credential issuance. The
+    // Tenant-declared channels and the issuance of a channel's ingress keys. The
     // registry (namespaces/transports) is gone — code vocabulary now.
-    // `credentials` stays a carved-out child (routing + absence rules apply):
+    // `keys` stays a carved-out child (routing + absence rules apply):
     // it is a distinct sensitivity, not a distinct concept.
     'channels',
-    'channels/credentials',
-    // ADR-0151 D3 — the tenant's API keys: `read` lists them, `update` creates and revokes them.
-    'api_keys',
+    'channels/keys',
     'mcp_servers',
     'quotas',
     'timezone',
     // How the tenant's people recover access: who may change it is a grant like any other.
     'identity',
+    // ADR-0151 D3 — the tenant's API keys: `read` lists them, `update` creates and revokes them. A key the
+    // tenant issues is granted as `<domain>/keys`, so the section is a carved-out child, as `channels/keys`.
+    'identity/keys',
     // The tenant's semantic plane: the labels, aliases, hints and refusal texts each locale's sidecar declares.
     // `update` writes the copy a person sees; what a deterministic decision reads is charged to its owning section.
     'labels',
@@ -76,6 +78,23 @@ export const CONTRACT_SECTION_NAMES = [
 ] as const;
 
 export type ContractSectionName = typeof CONTRACT_SECTION_NAMES[number];
+
+/**
+ * A section's path that was renamed, and the path it has now (ADR-0157). Read by the parser alone, to
+ * answer the old spelling with its successor ({@link renamedSectionGuidance}). Every other test reads
+ * `channels/credentials` as a channel named `credentials`, which is a reserved channel name so that no
+ * channel is ever granted under the path the section had, and `api_keys` as no on-path at all.
+ */
+export const RENAMED_SECTION_PATHS: Readonly<Record<string, ContractSectionName>> = Object.freeze({
+    'channels/credentials': 'channels/keys',
+    'api_keys': 'identity/keys',
+});
+
+/** What a grant on `onPath` is told when the path is one a section had and no longer has; `undefined` for any other path. */
+export function renamedSectionGuidance(onPath: string): string | undefined {
+    const successor = ownValue(RENAMED_SECTION_PATHS, onPath);
+    return successor === undefined ? undefined : `'${onPath}' is no section of the contract (ADR-0157): grant on \`${successor}\`.`;
+}
 
 /**
  * Actions on a contract section: read it, edit it, and approve a publication that changes it.
@@ -94,14 +113,14 @@ export type ContractAuthorizationAction = typeof CONFIG_ACTIONS[number];
  * actions (dead TS-vs-zod drift, unenforced); the broader
  * `PolicyAction` dispatch type is a separate concern and keeps them.
  */
-export const RECORD_AUTHORIZATION_ACTIONS = ['create', 'read', 'update', 'delete', 'list', 'assign_owner', 'sync', 'approve', 'availability'] as const;
+export const RECORD_AUTHORIZATION_ACTIONS = ['create', 'read', 'update', 'delete', 'list', 'assign_owner', 'sync', 'approve', 'availability', 'erase'] as const;
 /**
  * `assign_owner` on `records/<entity>`: the authority to create a record of that entity owned by
  * SOMEONE ELSE — an invitation shell, a request filed for a customer. A create's owner is
  * otherwise the actor, and `create` alone never states another. It composes with the entity's
  * `create` grant rather than replacing it, and takes no `fields`: there is no field to scope.
- * The tenant-wide form, for restoring or seeding every entity, is the `assign_record_owner`
- * system action.
+ * The tenant-wide form, for restoring or seeding every entity, is `assign_owner` on `records`,
+ * the collection's own node.
  */
 export const RECORD_OWNER_ASSIGNMENT_ACTION = 'assign_owner' as const satisfies RecordAuthorizationAction;
 /**
@@ -123,6 +142,13 @@ export const RECORD_APPROVAL_ACTION = 'approve' as const satisfies RecordAuthori
  */
 export const RECORD_AVAILABILITY_ACTION = 'availability' as const satisfies RecordAuthorizationAction;
 /**
+ * `erase` on `records/<entity>`: the authority to erase a data subject, which destroys the key their personal values
+ * are sealed under (ADR-0153 D7). It is not `delete`: a delete tombstones one row, an erasure reaches every record
+ * bound to the subject and nothing undoes it. Only the entity that declares `data_subject: true` admits it, it names
+ * no field and holds no condition, and a pseudo-role never holds it (ADR-0157).
+ */
+export const RECORD_ERASE_ACTION = 'erase' as const satisfies RecordAuthorizationAction;
+/**
  * The record actions the governed path writes a row through: what no role may hold on an entity another writer
  * writes (`records.writer` other than `grants`: a restore of the data file, the sync door, its capability).
  */
@@ -130,17 +156,22 @@ export const RECORD_WRITE_ACTIONS: ReadonlySet<string> = new Set(['create', 'upd
 export type RecordAuthorizationAction = typeof RECORD_AUTHORIZATION_ACTIONS[number];
 
 /**
- * `flows/instances/<flow>` actions. ENFORCED, all three — the comment here used to say
+ * `flows/instances/<flow>` actions. ENFORCED, every one — the comment here used to say
  * "presentation-only, unenforced at runtime" and that is false:
  *   `trigger` — flow-engine's `resolveFlowIntent` refuses a trigger without it;
  *   `resume`  — `resumeActiveFlow` refuses AND clears the active flow, so a role that may
  *               trigger but not resume loses its own paused work on the next turn;
- *   `inspect` — filters the user tool catalog (tenant-context), i.e. flow VISIBILITY.
+ *   `inspect` — filters the user tool catalog (tenant-context), i.e. flow VISIBILITY;
+ *   `read`    — the flow's runs, events and callbacks, whoever started them (a caller reads its own without it);
+ *   `answer`  — a callback of a run of the flow the caller did not start.
+ * `read` and `answer` on the collection `flows/instances` are every flow's (ADR-0157): a door allows on either node.
  * Closed by default per flow AND per action: an action no grant names is held by no role. The starter of a
  * conversation's run resumes it without a grant, and a person who may `trigger` a flow sees it. Editing these is
  * load-bearing, not cosmetic.
  */
-export const FLOW_AUTHORIZATION_ACTIONS = ['trigger', 'resume', 'inspect'] as const satisfies readonly FlowPolicyAction[];
+export const FLOW_AUTHORIZATION_ACTIONS = ['trigger', 'resume', 'inspect', 'read', 'answer'] as const satisfies readonly FlowPolicyAction[];
+/** `answer` on `flows/instances/<flow>`: a pseudo-role never holds it, on the item or on the collection. */
+export const FLOW_ANSWER_ACTION = 'answer' as const satisfies FlowPolicyAction;
 
 /** `llm/services/<name>` actions. Closed enum `{use}` (SQL USAGE). */
 export const LLM_SERVICE_AUTHORIZATION_ACTIONS = ['use'] as const satisfies readonly LlmServicePolicyAction[];
@@ -164,8 +195,8 @@ export const LLM_SERVICE_AUTHORIZATION_ACTIONS = ['use'] as const satisfies read
  *    same is true of flows (flow executions are not declared
  *    individuals). A channel IS the declared individual, so this is the
  *    `llm/services/<name>` case. The one path that could be ambiguous —
- *    the config section `channels/credentials` — cannot collide, because
- *    `credentials` is a RESERVED channel name (`ChannelNameSchema`, and
+ *    the config section `channels/keys` — cannot collide, because
+ *    `keys` is a RESERVED channel name (`ChannelNameSchema`, and
  *    `chk_channel_name_reserved` in the DDL). {@link classifyOnPath} tests
  *    config membership first regardless, so the config section always wins.
  *  - **Absence removes the role, it does not deny the request.** Every other
@@ -191,281 +222,11 @@ export const MCP_AUTHORIZATION_ACTIONS = ['execute', 'approve'] as const;
 export type McpAuthorizationAction = typeof MCP_AUTHORIZATION_ACTIONS[number];
 
 /**
- * `system` — non-CRUD, non-section runtime capability gates.
- *
- * - `view_traces`, `manage_credentials` — enforced.
- * - `view_flows` — enforced: grants FULL-scope visibility of runtime flow
- *   instances, events and callbacks. Without it a caller is owner-scoped (sees only
- *   instances whose `actor` is the caller). Parallel to `view_traces`. It reads; it
- *   answers no callback.
- * - `answer_flow_callbacks` — baseline, enforced: admits answering a flow callback of a
- *   run the caller did not start (`PATCH /runtime/flows/callbacks/{id}`), judged by the
- *   one system-action judge, and nothing else. Seeded unconditionally to the owner.
- * - `manage_role_assignments` — baseline, enforced: gates every way a tenant
- *   actor grants or revokes a role — HTTP `runtime/roles/assignments`, the MCP
- *   assign_role/revoke_role tools and a snapshot import's role assignments, all
- *   through one door. Seeded unconditionally to the owner.
- * - `import_tenant_data` — baseline, enforced: gates the tenant snapshot import.
- *   Seeded unconditionally to the owner.
- * - `read_checkpoints` — baseline, enforced: gates the published chain checkpoints
- *   (`/runtime/audit/{log}/checkpoints`). Seeded unconditionally to the owner.
- * - `read_coverage` — baseline, enforced: gates the coverage ratio
- *   (`/runtime/audit/coverage`). Seeded unconditionally to the owner.
- * - `view_channel_directives` — baseline, enforced: gates the channel egress outbox read
- *   (`/runtime/channels/directives`). Seeded unconditionally to the owner.
- * - `erase_subject` — baseline, enforced: gates the erasure of a data subject
- *   (`/runtime/subjects/{entity}/{id}/erasure`). Seeded unconditionally to the owner.
- * - `view_payment_issues` — baseline, enforced: gates the list of payment issues
- *   (`/runtime/payments/issues`). Seeded unconditionally to the owner.
- * - `retry_payment_outcome` — baseline, enforced: gates running a refused payment outcome again
- *   (`/runtime/payments/transactions/{id}/retry-outcome`). Seeded unconditionally to the owner.
- * - `promote_contract` — baseline, enforced: gates asking for the attested contract of a tenant that granted this one a copy, to publish it on
- *   this tenant (`/contract/spec/copy-source` and its companion `copy-sources`). Seeded unconditionally to the owner.
- * - `manage_webhooks` — Cat-1, enforced: gates the runtime
- *   event-subscription (webhook) mutation surface; seeded per-plan iff
- *   `webhooks_enabled`.
- * - The remaining six are the Cat-1 plan-feature vocabulary,
- *   landed as `pending` in the enforcement registry: never seeded (hollow-ceiling
- *   guard), no enforcement point until an owning spec wires each one. Names are
- *   kept verbatim (`edit_persona`, not `manage_persona`).
- */
-export const RUNTIME_SYSTEM_ACTIONS = [
-    'view_traces',
-    'view_flows',
-    'manage_credentials',
-    'manage_role_assignments',
-    'manage_webhooks',
-    'manage_plugins',
-    'manage_mcp_server',
-    'edit_persona',
-    'manage_ip_allowlist',
-    'manage_credit_topups',
-    'manage_sso',
-    // The verification authority for a channel binding.
-    //
-    // It is a SYSTEM ACTION and not a transition because whole-declaration ownership
-    // left it nowhere else to live. `channel_identities` is the PRODUCT's
-    // declaration, and the tenant used to supply the role-gated `unverified → verified`
-    // transition by extending it — an extension that is no longer representable, and was
-    // never representable safely: an entity's checks are rows of `contract."entities/checks"`
-    // keyed by the entity, with no owner of their own, and the entity row carries one owner.
-    //
-    // What it replaced is worse than a gap. With no transition declared,
-    // `verification_status` is an ordinary enum field, so verifying was a PATCH gated by
-    // generic `update` on the entity — the same grant that reaches every other field.
-    // "Which authority does this call need?" answered "depends on which field you
-    // touched". Now the authority is named, and the tenant needs no `update` on
-    // `records/channel_identities` at all.
-    'verify_channel_binding',
-    // The authority to create a record owned by SOMEONE ELSE.
-    //
-    // A create's owner defaults to the actor, and `owner:create` covers only that. Stating
-    // another owner is a separate act: it places a row inside that owner's `owner` scope,
-    // where their owner-only reads, updates and confirm guards reach it. It used to follow
-    // from ANY named `create` grant — `public` included, so an anonymous visitor could plant
-    // a row in another visitor's scope, and an LLM tool call could choose the owner. It is
-    // now held only by a role that is granted it, and it composes with the entity's own
-    // `create` grant rather than replacing it. The import/restore path needs it, because a
-    // snapshot restores each row to the owner it had.
-    'assign_record_owner',
-    // The authority to import a tenant snapshot at all.
-    //
-    // A snapshot import is a bulk act over the whole tenant: `clean` deletes every record
-    // before writing one, and `restore` reinstates each row to the owner it names. It asked
-    // nothing before the file was read, so any runtime caller could empty its tenant. Each
-    // record and each role assignment the file carries is still judged by its own door — this
-    // decides only whether the import may run.
-    'import_tenant_data',
-    // The authority to read a chain's signed checkpoints and their anchors, and nothing else.
-    //
-    // `view_traces` reads every event's content; a tenant that wants a regulator, a claimant or
-    // opposing counsel to pin its chain heads had nothing narrower to give. This is that: the
-    // heads, never an event. Grantable to `public`, so an anonymous session can read them — and
-    // what it reveals (each log's volume per hour and when it moved, through `seq`) is the
-    // tenant's choice to publish.
-    'read_checkpoints',
-    // The authority to read the coverage ratio: of the writes a tenant's mirrored tables recorded,
-    // how many a chain event of the same transaction attests. It reveals more than the heads do —
-    // the volume of every mirrored table, unchained ones included — so it is its own grant, also
-    // grantable to `public`.
-    'read_coverage',
-    // The authority to issue a credential code for a person the tenant knows:
-    // an invitation that sets their first password, or a reset that replaces it — the one way a
-    // password is set by someone other than its holder. Never a pseudo-role's: held by every
-    // visitor it would reset anyone's password. It does not reach the caller's own record, nor the
-    // tenant's owner, whose code only the platform issues; the mechanism refuses both.
-    'issue_credential_codes',
-    // The authority to read the channel egress outbox: which replies were sent, refused, are
-    // undeliverable, or left with no answer (`unknown`) and wait for the provider's own status.
-    // Metadata only — a pseudonymous recipient and a content digest, never an address or a body.
-    'view_channel_directives',
-    // The authority to erase a data subject (ADR-0153 D7): it destroys the key their `personal`
-    // values are sealed under, which nothing undoes, so no record grant implies it, `delete` on the
-    // subject's entity included. Never a pseudo-role's: held by every visitor, it would let an
-    // anonymous session destroy any subject's data.
-    'erase_subject',
-    // The authority to read what payments left unsettled: a refused outcome, a call to the provider
-    // that failed or has no answer, a renewal on a replaced subscription. Metadata only — a ledger
-    // row's id and status, never an address or a provider's reference.
-    'view_payment_issues',
-    // The authority to run again an outcome the write floor refused on a charge the provider settled: the
-    // person who asks is the actor of what is chained.
-    'retry_payment_outcome',
-    // The authority to ask for the attested contract of a tenant that granted this one a copy, to publish it here
-    // (`POST /contract/spec/copy-source`). It admits the ASK only: the publication that follows is an
-    // ordinary `update` of each section, decided by the target's roles and held for its approvers.
-    'promote_contract',
-    // The authority to answer a flow callback of a run the caller did not start
-    // (`PATCH /runtime/flows/callbacks/{id}`), and nothing else: it reads no callback and no run.
-    //
-    // An `event_request` step tells an external system of the callback and the address the answer goes
-    // to, and the system answers with a tenant key. Answering was admitted by `view_flows`, which also
-    // reads every run's callbacks and state, so the key handed out to answer could read far more than
-    // the one callback it was told of. The run's starter answers their own run without it. Never a
-    // pseudo-role's: held by every visitor, it would let an anonymous session resume anyone's run on a
-    // payload of its choosing.
-    'answer_flow_callbacks',
-] as const;
-export type RuntimeSystemAction = typeof RUNTIME_SYSTEM_ACTIONS[number];
-
-/**
- * THE ACTIONS NO DOOR ENFORCES YET — a fact the owner-envelope write path reads, not only
- * gate data.
- *
- * Each is authorable before it is enforced (so the vocabulary above, the zod enum and the DDL
- * CHECK are whole-vocabulary, by design), and none may be SEEDED into an owner envelope: a seeded
- * action whose door does not exist is a ceiling that grants what nothing enforces
- * (authorization §3b). That rule used to exist only where a test looked — the enforcement
- * registry's `pending` entries are fitness data, and one composer's test carried its own copy —
- * so the root tenant's composer and the CLI's `tenants create` / `owner-seed` reached an envelope
- * unchecked. platform-api's owner projection, which every seeder goes through, now refuses a
- * system grant of any action listed here, and `system-action-enforcement-registry` holds this list
- * equal to the registry's `pending` entries, both ways.
- *
- * Wiring an action's door moves it out of this list and into the registry as `enforced`, in the
- * same change.
- */
-export const PENDING_RUNTIME_SYSTEM_ACTIONS = [
-    'manage_plugins',
-    'manage_mcp_server',
-    'edit_persona',
-    'manage_ip_allowlist',
-    'manage_credit_topups',
-    'manage_sso',
-] as const satisfies ReadonlyArray<RuntimeSystemAction>;
-
-const PENDING_ACTIONS: ReadonlySet<string> = new Set(PENDING_RUNTIME_SYSTEM_ACTIONS);
-
-/** Whether `action` is in the vocabulary with no door yet, and so may not be seeded. */
-export function isPendingRuntimeSystemAction(action: string): boolean {
-    return PENDING_ACTIONS.has(action);
-}
-
-/**
- * THE ACTIONS MORE THAN ONE DOOR NAMES — as constants, so the doors cannot disagree.
- *
- * The problem is one operation governed by two surfaces that each spell the action as a string
- * literal, in packages that do not import each other, with nothing holding them together. There are
- * two cures: one shared constant for the action, or a gate that compares the two spellings.
- *
- * The gate was tried first and three review rounds each defeated its parser with another spelling —
- * `as const`, a block comment, a spread, a same-named local, `.forEach` instead of `for`. Comparing
- * two literals by reading source text is a losing instrument: it must model TypeScript, and the
- * defect it looks for is a one-character edit away from a form it does not model. A shared
- * constant does not detect the divergence, it makes it unrepresentable — `import` is the
- * comparison, checked by the compiler.
- *
- * MEMBERSHIP RULE, so this does not become a speculative table: an action is named here when MORE
- * THAN ONE door names it, and its doors move to it in the same change — a constant nobody reads is
- * data no production code needs. A DOOR IS A SITE THAT DECIDES, which is not the
- * same as a site that calls the canonical reader: `manage_credentials`'s second door is a grant
- * lookup and `verify_channel_binding`'s is an (entity, verb) binding.
- *
- * THIS RULE IS UNGATED, and saying so is the point. Nothing checks membership — not the
- * enforcement registry, not any lint gate — so it lives in prose, and prose is what
- * three successive revisions of the `verify_channel_binding` bullet below each reversed. Mutant
- * corpora in this repository are written FROM docblocks, so an ungated rule that flips produces a
- * corpus aimed at whichever reading was current. Mechanising it — "two or more DECIDING sites in
- * packages that do not import each other ⇒ shared constant" — needs a census of deciding sites,
- * which an accounting table of those sites is the first half of. The second half followed: every
- * deciding site found is now a DECLARED enforcement point, so the census the mechanisation
- * needs exists — as `SYSTEM_ACTION_ENFORCEMENT_REGISTRY` plus `ACTION_NAMED_WITHOUT_A_READER`,
- * asserted total over production `src` in both directions. What is still missing is the rule ITSELF:
- * nothing reads that census and requires an action with two deciding sites in non-importing packages
- * to be a member here. Until something does, this is a convention, and conventions rot.
- *
- * WHAT NO GATE FORCES, said plainly because a draft of this paragraph claimed otherwise. Nothing
- * requires a door to use the constant rather than the literal, and a mutant is why: the two are the
- * SAME VALUE, so a door written either way has not diverged from the other, and the enforcement
- * gate went green on the literal — correctly. What the gate holds is that every door names the
- * action the registry DECLARES, which catches the divergence and catches a rename. The constant's
- * benefit is that a rename reaches every door at once; that is maintenance, and overstating it as
- * an authorization property is how a docblock ends up stronger than its code.
- *
- * TWO MEMBERS, and the census says which others qualify. The first census here counted every
- * canonical reader call and every authority map in production `src`, and that population was too
- * narrow — widening it to every site that NAMES an action changed the answer:
- *
- *   · `manage_role_assignments` — HERE. The HTTP door (`roles-assignments.ts`) and the MCP door
- *     (`MANAGEMENT_TOOL_AUTHORITY` in mcp-server), in packages that do not import each other.
- *     The pair that prompted this table, and both are migrated.
- *   · `manage_credentials` — HERE, and it did not qualify under the narrower census because only
- *     ONE of its doors is a reader call. The second is `permission`'s `provider-bounds-gate.ts`,
- *     which finds the grant carrying the action to apply its plan bounds — and treats a grant it
- *     does NOT find as unbounded (`return true`). So a drift between those two spellings did not
- *     deny, it ALLOWED every provider for every tenant, silently. That direction is why this one
- *     was folded rather than filed: a fail-open whose only protection is two literals agreeing
- *     is not a debt item, and robustness findings are folded.
- *     The lookup then moved onto `findSystemGrant`, whose `action` parameter is typed
- *     `RuntimeSystemAction`, and declared that door in the enforcement registry as a `bounds`
- *     point. WHAT THE TYPE BUYS IS NARROWER THAN THE SENTENCE THAT STOOD HERE. Measured on the
- *     compiler, main against the branch: a misspelled CONSTANT MEMBER
- *     (`SYSTEM_ACTION.MANAGE_CREDENTIALZ`) is TS2551 on BOTH, since the shared constant already
- *     caught it. What compiles clean on main and is TS2345 now is the RAW LITERAL,
- *     `'manage_credentialz'` — the spelling this site used before the constant.
- *   · `view_traces` — five reader calls (traces, trace-replay, trace-bundle, audit-list,
- *     audit-evidence-bundle), plus two dashboard affordances that hide UI and enforce nothing.
- *     Qualifies on the reader calls alone; migrating five doors was outside the scope of the change
- *     that introduced this table, and two of them were not even in the enforcement registry until
- *     the wider census.
- *   · `verify_channel_binding` — QUALIFIES, and getting to that answer took two wrong revisions
- *     worth recording, because both misread the word DOOR. One counted SITES: `channel-bindings.ts`
- *     names the action three times, but a `systemAction?:` TYPE position and the option passed to
- *     `updateRecord` decide nothing, so that file holds ONE door. The next then defined a door as
- *     "makes a reader call" — which would have disqualified `manage_credentials`, an existing
- *     member whose second door is explicitly not a reader call, two bullets up.
- *
- *     A DOOR IS A SITE THAT DECIDES. By that reading `verify_channel_binding` has two, in packages
- *     that do not import each other: the route's reader call, and `runtime-api`'s composition-root
- *     map, which binds the action to the (entity, verb) it may authorize — `record-service` refuses
- *     the write when that binding does not match. It was `undeclared-authority` in the census table
- *     because no ENFORCEMENT POINT covered it, which was a statement about the registry and not
- *     about whether it decides; the pair is now declared as the map-indirected point it had fitted
- *     all along, so the registry and this bullet now agree.
- *
- * An action with ONE door stays a literal at that door: a constant it alone reads buys nothing and
- * is data no production code needs. `manage_webhooks` is that case — one reader
- * call (`events.ts`), and the rest of its sites hand the action OUT rather than check it: two
- * seeders (`compose-owner-bootstrap.ts` and the shared bootstrap helpers) and one dashboard
- * affordance. Naming an action to GRANT it is the opposite direction from naming one to CHECK it,
- * and only the second kind is a door.
- *
- * THIS LIST IS A SNAPSHOT AND THE GATE IS THE AUTHORITY. It went stale inside the change that
- * wrote it — the same round added the second seeder — so an author re-deriving membership should
- * run the census, not read this. `ACTION_NAMED_WITHOUT_A_READER` and the enforcement registry
- * together hold every site; this paragraph explains the RULE, not the current answer.
- */
-export const SYSTEM_ACTION = {
-    MANAGE_ROLE_ASSIGNMENTS: 'manage_role_assignments',
-    MANAGE_CREDENTIALS: 'manage_credentials',
-} as const satisfies Readonly<Record<string, RuntimeSystemAction>>;
-
-/**
  * Operational on-path kinds. `records`/`flows`/`llm/services`/`channels` take a
- * dynamic `<name>` after the prefix; `system` is a bare root.
+ * dynamic `<name>` after the prefix.
  *
  * `channels/` is the one prefix that is also the start of a CONFIG section path
- * (`channels/credentials`). Every consumer here resolves config membership
+ * (`channels/keys`). Every consumer here resolves config membership
  * first, so the section wins; the reserved channel name is what makes that
  * precedence vacuous rather than merely correct.
  */
@@ -476,7 +237,11 @@ export const OPERATIONAL_ROOT_PREFIXES = {
     channels: 'channels/',
     mcp: 'mcp/',
 } as const;
-export const SYSTEM_ROOT = 'system' as const;
+/**
+ * The runtime resource that is the tenant as a whole: what a role is granted when the operation has no
+ * resource narrower than the tenant (ADR-0157 decision 2). A row of `RUNTIME_RESOURCES` like any other.
+ */
+export const SYSTEM_ROOT = 'system' as const satisfies RuntimeResourcePath;
 
 // ─────────────────────────────────────────────────────────────────────────────
 // The role-centric statement shape.
@@ -490,16 +255,16 @@ export type AnyAuthorizationAction =
     | LlmServicePolicyAction
     | ChannelAuthorizationAction
     | McpAuthorizationAction
-    | RuntimeSystemAction;
+    | RuntimeResourceVerb;
 
 /**
  * Attenuations on a grant. Only the qualifier(s) applicable to the statement's
  * on-path root are admissible — enforced by the zod generator, not the TS type:
- * `fields` on `records/<entity>`, `scope` on `llm/services/<name>`, `when`
- * (shape-scoped conditions) on config / records / flows / system.
+ * `fields` and `when` on `records/<entity>`, `scope` on `llm/services/<name>`,
+ * `providers` on a credential kind whose services name a provider.
  */
 /** The qualifiers a statement writes as a selector: each the action takes is written, `{ kind: all }` where it keeps everything. */
-export const WRITTEN_QUALIFIERS = ['fields', 'transitions', 'checks', 'locales'] as const;
+export const WRITTEN_QUALIFIERS = ['fields', 'transitions', 'checks', 'locales', 'providers'] as const;
 
 export interface AuthorizationQualifiers {
     /** The fields the grant keeps; a state field carries the transitions it opens inside its entry. */
@@ -510,11 +275,11 @@ export interface AuthorizationQualifiers {
     readonly transitions?: Selector<ApprovedField>;
     /** `approve` on `records/<entity>` only: the names of the entity's checks whose approval the grant decides. */
     readonly checks?: Selector<string>;
+    /** `update` on a credential kind whose services name a provider: the providers a credential may be written for. */
+    readonly providers?: Selector<string>;
     readonly scope?: ReadonlyArray<ConversationScope>;
     /** A records grant's `when` is the NAME of one boolean field of the record. */
     readonly when?: string;
-    /** A `system` grant's conditions block: the closed conditions vocabulary. */
-    readonly conditions?: Readonly<Record<string, unknown>>;
 }
 
 /**
@@ -570,7 +335,7 @@ export type AuthorizationConfig = ReadonlyArray<RoleAuthorization>;
 // Canonical interpretation helpers (single source for classification + access).
 // ─────────────────────────────────────────────────────────────────────────────
 
-export type OnPathKind = 'config' | 'records' | 'flows' | 'llm_services' | 'channels' | 'mcp' | 'system';
+export type OnPathKind = 'config' | 'records' | 'flows' | 'llm_services' | 'channels' | 'mcp' | 'runtime';
 
 const CONFIG_SECTION_SET: ReadonlySet<string> = new Set(CONTRACT_SECTION_NAMES);
 
@@ -585,10 +350,7 @@ const CONFIG_SECTION_SET: ReadonlySet<string> = new Set(CONTRACT_SECTION_NAMES);
 // expressing the vocabulary at all.
 // ─────────────────────────────────────────────────────────────────────────────
 
-export type AuthorizationQualifierName = 'fields' | 'scope' | 'when' | 'conditions' | 'locales' | 'transitions' | 'checks';
-
-/** `when` shape per family (drives `CONDITION_KEY_SHAPES` via `supportedConditionsSchema`). */
-export type PolicyConditionShapeName = 'section' | 'entity' | 'flow' | 'runtime_system';
+export type AuthorizationQualifierName = 'fields' | 'scope' | 'when' | 'locales' | 'transitions' | 'checks' | 'providers';
 
 export interface AuthorizationFamily {
     readonly kind: OnPathKind;
@@ -596,8 +358,6 @@ export interface AuthorizationFamily {
     readonly actions: ReadonlyArray<string>;
     /** Qualifiers admissible on a statement of this family. */
     readonly qualifiers: ReadonlyArray<AuthorizationQualifierName>;
-    /** Condition shape for `when`, or `null` when the family takes no conditions. */
-    readonly conditionShape: PolicyConditionShapeName | null;
 }
 
 export const AUTHORIZATION_FAMILIES: Readonly<Record<OnPathKind, AuthorizationFamily>> = Object.freeze({
@@ -607,20 +367,17 @@ export const AUTHORIZATION_FAMILIES: Readonly<Record<OnPathKind, AuthorizationFa
         // A config grant takes no `when`: no condition key was ever supported on the `section` shape, so the
         // qualifier only parsed and stored an empty promise. Only `labels` takes a qualifier of its own (`locales`).
         qualifiers: [],
-        conditionShape: null,
     },
     records: {
         kind: 'records',
         actions: RECORD_AUTHORIZATION_ACTIONS,
         qualifiers: ['fields', 'when', 'transitions', 'checks'],
-        conditionShape: 'entity',
     },
     flows: {
         kind: 'flows',
         actions: FLOW_AUTHORIZATION_ACTIONS,
         // As config: no condition key was ever supported on the `flow` shape. Flows are closed by default (T11).
         qualifiers: [],
-        conditionShape: null,
     },
     llm_services: {
         kind: 'llm_services',
@@ -629,7 +386,6 @@ export const AUTHORIZATION_FAMILIES: Readonly<Record<OnPathKind, AuthorizationFa
         // does not admit it, and evaluation semantics must not change, so the
         // code is authoritative.)
         qualifiers: ['scope'],
-        conditionShape: null,
     },
     channels: {
         kind: 'channels',
@@ -642,7 +398,6 @@ export const AUTHORIZATION_FAMILIES: Readonly<Record<OnPathKind, AuthorizationFa
         // context a condition could read. The field it replaces carried no
         // attenuation either.
         qualifiers: [],
-        conditionShape: null,
     },
     mcp: {
         kind: 'mcp',
@@ -652,13 +407,13 @@ export const AUTHORIZATION_FAMILIES: Readonly<Record<OnPathKind, AuthorizationFa
         // on the CALL — "confirm a charge above 1000" — belongs to the tool's own `checks`, which
         // see its arguments; a grant only says who may make the call at all.
         qualifiers: [],
-        conditionShape: null,
     },
-    system: {
-        kind: 'system',
-        actions: RUNTIME_SYSTEM_ACTIONS,
-        qualifiers: ['conditions'],
-        conditionShape: 'runtime_system',
+    runtime: {
+        kind: 'runtime',
+        // Every verb ANY runtime resource admits; which a path admits is its row of `RUNTIME_RESOURCES` (`actionsOfPath`).
+        actions: RUNTIME_RESOURCE_VERBS,
+        // None the family means: `providers` is one resource's verb's, read off its declaration (`qualifiersFor`).
+        qualifiers: [],
     },
 } satisfies Record<OnPathKind, AuthorizationFamily>);
 
@@ -677,6 +432,8 @@ const QUALIFIERS_AN_ACTION_CANNOT_TAKE: Readonly<Partial<Record<OnPathKind, Read
         [RECORD_OWNER_ASSIGNMENT_ACTION]: ['fields', 'transitions', 'checks'], [RECORD_SYNC_ACTION]: ['fields', 'when', 'transitions', 'checks'],
         // `availability` names no field and holds no record condition, and takes no transition.
         [RECORD_AVAILABILITY_ACTION]: ['fields', 'when', 'transitions', 'checks'],
+        // `erase` reaches every record bound to the subject: no field scopes it and no condition of one row holds it.
+        [RECORD_ERASE_ACTION]: ['fields', 'when', 'transitions', 'checks'],
     },
     config: { approve: ['locales'], read: ['locales'] },
 };
@@ -692,14 +449,27 @@ const QUALIFIERS_ONE_ON_PATH_ADMITS: Readonly<Partial<Record<string, ReadonlyArr
 };
 
 export function qualifiersFor(kind: OnPathKind, action: string, onPath?: string): ReadonlyArray<AuthorizationQualifierName> {
+    if (kind === 'runtime') return onPath !== undefined && runtimeVerbOf(onPath, action)?.takesProviders === true ? ['providers'] : [];
     const excluded = ownValue(QUALIFIERS_AN_ACTION_CANNOT_TAKE[kind] ?? {}, action) ?? [];
     return qualifiersOfPath(kind, onPath).filter((q) => !excluded.includes(q));
 }
 
 /** The qualifiers a statement on `onPath` may carry whatever its action: the family's, plus the path's own. */
 export function qualifiersOfPath(kind: OnPathKind, onPath?: string): ReadonlyArray<AuthorizationQualifierName> {
+    if (kind === 'runtime') {
+        return onPath !== undefined && runtimeResourceOf(onPath)?.verbs.some((verb) => verb.takesProviders === true) === true ? ['providers'] : [];
+    }
     const own = kind === 'config' && onPath !== undefined ? ownValue(QUALIFIERS_ONE_ON_PATH_ADMITS, onPath) ?? [] : [];
     return [...AUTHORIZATION_FAMILIES[kind].qualifiers, ...own];
+}
+
+/**
+ * The actions ONE on-path admits. A family's, except on a runtime resource, whose verbs are its own row's: `read` on
+ * `audit/traces`, `retry` on `payments/transactions`, and neither on the other.
+ */
+export function actionsOfPath(kind: OnPathKind, onPath: string): ReadonlyArray<string> {
+    if (kind === 'runtime') return runtimeResourceOf(onPath)?.verbs.map((declared) => declared.verb) ?? [];
+    return AUTHORIZATION_FAMILIES[kind].actions;
 }
 
 /**
@@ -722,7 +492,7 @@ export const ALL_AUTHORIZATION_ACTIONS: ReadonlyArray<string> = Object.freeze([
 //
 // Corroboration that segments are the right shape: multi-segment config
 // sections ALREADY exist as literal path segments elsewhere on this surface
-// (`/contract/channels/credentials`, `/contract/mcp-servers/{namespace}`).
+// (`/contract/channels/keys`, `/contract/mcp-servers/{namespace}`).
 // Only the authorization routes encoded them.
 //
 // Templates are ENUMERATED rather than collapsed into one `{section}` parameter:
@@ -801,12 +571,12 @@ export const AUTHORIZATION_COLLECTION_TEMPLATE = `${AUTHORIZATION_ROUTE_ROOT}/{r
  *
  * **The config templates come FIRST, and that order is load-bearing**:
  * the route layer mounts one Express route per template in this order, so the
- * literal `/authorization/{role}/channels/credentials` is declared before the
+ * literal `/authorization/{role}/channels/keys` is declared before the
  * dynamic `/authorization/{role}/channels/{channel_name}` and wins the match.
  * The objection to a collapsed `{section}` parameter was that resolution would
  * depend on router *declaration* order; here the declaration order is DERIVED
  * from the canonical set rather than hand-written, and the case it disambiguates
- * cannot occur anyway (`credentials` is a reserved channel name). Both halves are
+ * cannot occur anyway (`keys` is a reserved channel name). Both halves are
  * gated — reorder this array and the gate fails.
  */
 export const AUTHORIZATION_PATH_TEMPLATES: ReadonlyArray<AuthorizationPathTemplate> = Object.freeze([
@@ -814,6 +584,15 @@ export const AUTHORIZATION_PATH_TEMPLATES: ReadonlyArray<AuthorizationPathTempla
         kind: 'config' as OnPathKind,
         onPath: section,
         path: `${AUTHORIZATION_COLLECTION_TEMPLATE}/${section.split('/').map(toPublishedSegment).join('/')}`,
+        parameters: ['role'] as ReadonlyArray<string>,
+        isDynamic: false,
+    })),
+    // Literal, as a section's: BEFORE the dynamic families, so `channels/directives` is declared ahead of
+    // `channels/{channel_name}` (and `directives` is a reserved channel name, so the two cannot name one thing).
+    ...RUNTIME_RESOURCES.map((resource) => ({
+        kind: 'runtime' as OnPathKind,
+        onPath: resource.path,
+        path: `${AUTHORIZATION_COLLECTION_TEMPLATE}/${resource.path.split('/').map(toPublishedSegment).join('/')}`,
         parameters: ['role'] as ReadonlyArray<string>,
         isDynamic: false,
     })),
@@ -827,29 +606,24 @@ export const AUTHORIZATION_PATH_TEMPLATES: ReadonlyArray<AuthorizationPathTempla
             isDynamic: true,
         };
     }),
-    {
-        kind: 'system' as OnPathKind,
-        onPath: SYSTEM_ROOT,
-        path: `${AUTHORIZATION_COLLECTION_TEMPLATE}/${SYSTEM_ROOT}`,
-        parameters: ['role'] as ReadonlyArray<string>,
-        isDynamic: false,
-    },
 ]);
 
 /**
  * Classify an on-path by closed-set membership (namespace integrity):
- * an exact config-section path, or an operational root (bare `system`, or a
- * `<prefix><name>` with a non-empty name). Returns `null` for anything else —
+ * an exact config-section path, a runtime resource's path, or an operational root
+ * (`<prefix><name>` with a non-empty name). Returns `null` for anything else —
  * the caller fails closed.
  */
 export function classifyOnPath(onPath: string): OnPathKind | null {
     if (CONFIG_SECTION_SET.has(onPath)) return 'config';
-    if (onPath === SYSTEM_ROOT) return 'system';
+    // By closed-table membership, BEFORE any prefix: `channels/directives` is the outbox and not a channel named
+    // `directives`, and `flows/instances` and `records` are collections, which no `<prefix><name>` test would answer.
+    if (runtimeResourceOf(onPath) !== undefined) return 'runtime';
     if (onPath.startsWith(OPERATIONAL_ROOT_PREFIXES.llm_services)) {
         return onPath.length > OPERATIONAL_ROOT_PREFIXES.llm_services.length ? 'llm_services' : null;
     }
-    // AFTER the config test above, which is what makes `channels/credentials`
-    // the section and not a channel named `credentials`.
+    // AFTER the config test above, which is what makes `channels/keys`
+    // the section and not a channel named `keys`.
     if (onPath.startsWith(OPERATIONAL_ROOT_PREFIXES.channels)) {
         return onPath.length > OPERATIONAL_ROOT_PREFIXES.channels.length ? 'channels' : null;
     }
@@ -885,12 +659,12 @@ export function mcpToolOf(onPath: string): { readonly namespace: string; readonl
  *
  * Config sections short-circuit FIRST. Before `channels/` was an operational
  * prefix no config section shared a prefix with one, so the loop below could not
- * mis-fire; `channels/credentials` is a config path that starts with an
+ * mis-fire; `channels/keys` is a config path that starts with an
  * operational prefix, and without this guard it would yield the name
- * `credentials` on a grant that has no name at all.
+ * `keys` on a grant that has no name at all.
  */
 export function onPathName(onPath: string): string | undefined {
-    if (CONFIG_SECTION_SET.has(onPath)) return undefined;
+    if (CONFIG_SECTION_SET.has(onPath) || runtimeResourceOf(onPath) !== undefined) return undefined;
     for (const prefix of [
         OPERATIONAL_ROOT_PREFIXES.llm_services,
         OPERATIONAL_ROOT_PREFIXES.records,
@@ -949,7 +723,7 @@ interface AuthorizationGrantBase {
     readonly action: AnyAuthorizationAction;
     readonly fields?: ReadonlyArray<string>;
     readonly scope?: ReadonlyArray<ConversationScope>;
-    readonly when?: Readonly<Record<string, unknown>>;
+    readonly when?: StoredRecordConditions;
     /** The locales a `labels` write is confined to; absent = every locale. */
     readonly locales?: ReadonlyArray<string>;
     /**
@@ -961,10 +735,12 @@ interface AuthorizationGrantBase {
     readonly transitions?: ReadonlyArray<string>;
     /** The checks an `approve` decides; absent = every check, `[]` none. */
     readonly checks?: ReadonlyArray<string>;
+    /** The providers a credential `update` is confined to; absent = every provider. */
+    readonly providers?: ReadonlyArray<string>;
 }
 
 /** The kinds of on-path that name something: `records/<entity>`, `flows/<flow>`, `llm_services/<service>`, `channels/<channel>`, `mcp/<namespace>/<tool>`. */
-export type OperationalOnPathKind = Exclude<OnPathKind, 'config' | 'system'>;
+export type OperationalOnPathKind = Exclude<OnPathKind, 'config' | 'runtime'>;
 
 /** A grant on a named operational thing: `name` is the `<name>` of its on-path (`records/order` → `order`, `mcp/stripe/charge` → `stripe/charge`). */
 export interface OperationalAuthorizationGrant extends AuthorizationGrantBase {
@@ -972,14 +748,50 @@ export interface OperationalAuthorizationGrant extends AuthorizationGrantBase {
     readonly name: string;
 }
 
-/** A grant on a contract section (`config`) or the system: it names nothing. */
+/** A grant on a contract section (`config`) or a runtime resource (`runtime`): its on-path is all it names. */
 export interface NamelessAuthorizationGrant extends AuthorizationGrantBase {
-    readonly kind: 'config' | 'system';
+    readonly kind: 'config' | 'runtime';
     readonly name?: undefined;
 }
 
 /** A flattened, normalized grant. Its `kind` says whether it names anything: narrowing on it is what a `name` check used to be. */
 export type AuthorizationGrant = OperationalAuthorizationGrant | NamelessAuthorizationGrant;
+
+/**
+ * A row of the runtime grants' table (`contract."authorization/runtime/policies"`), as every reader and
+ * writer of it sees one: a role's verb on a `resource`, which is the grant's on-path.
+ */
+export interface StoredRuntimeGrant {
+    readonly role: string;
+    /** The on-path of a runtime resource (`audit/traces`, `system`). */
+    readonly resource: string;
+    readonly action: RuntimeResourceVerb;
+    /** The providers the verb is granted for; absent is every provider. */
+    readonly providers?: ReadonlyArray<string> | undefined;
+}
+
+/** A runtime resource's grant: the one kind the runtime grants' table holds. */
+export type RuntimeAuthorizationGrant = NamelessAuthorizationGrant & { readonly kind: 'runtime' };
+
+/** The grant a stored runtime row is. The one place a row's `resource` becomes a grant's kind and on-path. */
+export function storedRuntimeGrantToGrant(row: StoredRuntimeGrant): RuntimeAuthorizationGrant {
+    return { role: row.role, onPath: row.resource, kind: 'runtime', action: row.action, ...(row.providers !== undefined ? { providers: row.providers } : {}) };
+}
+
+/** A predicate selecting the grants the runtime grants' table holds. */
+export function isStoredRuntimeGrant(grant: AuthorizationGrant): grant is RuntimeAuthorizationGrant {
+    return grant.kind === 'runtime';
+}
+
+/** The row a runtime grant is stored as: {@link storedRuntimeGrantToGrant}'s inverse. */
+export function grantToStoredRuntimeGrant(grant: RuntimeAuthorizationGrant): StoredRuntimeGrant {
+    return {
+        role: grant.role,
+        resource: grant.onPath,
+        action: grant.action as RuntimeResourceVerb,
+        ...(grant.providers !== undefined ? { providers: [...grant.providers] } : {}),
+    };
+}
 
 /**
  * A predicate selecting the grants of one operational kind, narrowed to carry the `name` they all have:
@@ -996,7 +808,7 @@ export function isGrantOfKind<K extends OperationalOnPathKind>(kind: K): (grant:
  *
  * THE single read seam over authorization, and the one place a grant's `name` is derived: an
  * operational kind yields the `name` of its on-path ({@link requireOperationalName}) and
- * `config`/`system` yield none, so a consumer narrows on `kind` and never re-checks `name`.
+ * `config` and `runtime` yield none, so a consumer narrows on `kind` and never re-checks `name`.
  */
 export function* iterateGrants(auth: AuthorizationConfig): Generator<AuthorizationGrant> {
     for (const { role, grants } of auth) {
@@ -1012,12 +824,13 @@ export function* iterateGrants(auth: AuthorizationConfig): Generator<Authorizati
                     role, onPath, action,
                     fields: String(action) === 'approve' ? undefined : lowered.fields ?? storedList(q?.fields as Selector<string> | undefined),
                     scope: q?.scope,
-                    when: conditionsOfWhen(q?.when ?? q?.conditions, lowered.transitions),
+                    when: conditionsOfWhen(q?.when, lowered.transitions),
                     locales: storedList(q?.locales),
                     transitions: lowered.transitions?.map((entry) => entry.transition),
                     checks: storedList(q?.checks),
+                    providers: storedList(q?.providers),
                 };
-                if (kind === 'config' || kind === 'system') yield { ...base, kind };
+                if (kind === 'config' || kind === 'runtime') yield { ...base, kind };
                 else yield { ...base, kind, name: requireOperationalName(onPath) };
             }
         }
@@ -1087,10 +900,10 @@ const ACTION_ORDER_BY_KIND: Record<OnPathKind, ReadonlyArray<string>> = {
     llm_services: AUTHORIZATION_FAMILIES.llm_services.actions,
     channels: AUTHORIZATION_FAMILIES.channels.actions,
     mcp: AUTHORIZATION_FAMILIES.mcp.actions,
-    system: AUTHORIZATION_FAMILIES.system.actions,
+    runtime: AUTHORIZATION_FAMILIES.runtime.actions,
 };
 
-const ONPATH_KIND_ORDER: ReadonlyArray<OnPathKind> = ['config', 'records', 'flows', 'llm_services', 'channels', 'mcp', 'system'];
+const ONPATH_KIND_ORDER: ReadonlyArray<OnPathKind> = ['config', 'records', 'flows', 'llm_services', 'channels', 'mcp', 'runtime'];
 
 function onPathSortKey(onPath: string): [number, number, string] {
     const kind = classifyOnPath(onPath);
@@ -1111,10 +924,10 @@ function isDefaultScope(scope: ReadonlyArray<ConversationScope>): boolean {
     return scope.length === 1 && scope[0] === 'runtime';
 }
 
-const STATEMENT_KEY_ORDER = ['fields', 'transitions', 'checks', 'locales', 'scope', 'when', 'conditions'] as const;
+const STATEMENT_KEY_ORDER = ['fields', 'transitions', 'checks', 'locales', 'providers', 'scope', 'when'] as const;
 
 function grantToStatement(kind: OnPathKind, onPath: string, grant: MergedGrant): AuthorizationStatement {
-    const q: { fields?: Selector<AuthoredField>; scope?: ConversationScope[]; when?: string; conditions?: Record<string, unknown>; locales?: Selector<string>; transitions?: Selector<ApprovedField>; checks?: Selector<string> } = {};
+    const q: { fields?: Selector<AuthoredField>; scope?: ConversationScope[]; when?: string; locales?: Selector<string>; transitions?: Selector<ApprovedField>; checks?: Selector<string>; providers?: Selector<string> } = {};
     const isApprove = String(grant.action) === 'approve';
     // An EMPTY `fields` is kept: it is the grant of no field, which the floor enforces as such (`unionPolicyFieldAllowlists`); a state
     // field a grant keeps carries its transitions inside its entry.
@@ -1123,9 +936,10 @@ function grantToStatement(kind: OnPathKind, onPath: string, grant: MergedGrant):
     if (kind === 'llm_services' && scope && !isDefaultScope(scope)) {
         q.scope = SCOPE_ORDER.filter((s) => scope.includes(s));
     }
-    const when = grant.when && Object.keys(grant.when).length > 0 ? whenOfConditions(grant.when) : undefined;
-    if (when !== undefined) { if (typeof when === 'string') q.when = when; else q.conditions = { ...when }; }
+    const when = whenOfConditions(grant.when);
+    if (when !== undefined) q.when = when;
     if (grant.locales) q.locales = selectorOfStored(grant.locales);
+    if (grant.providers) q.providers = selectorOfStored(grant.providers);
     // Only a records `approve` decides transitions and checks: a section's and a tool's takes no qualifier.
     if (isApprove && kind === 'records') {
         q.transitions = liftApproved(grant.transitions, grant.when);
@@ -1144,10 +958,11 @@ interface MergedGrant {
     action: AnyAuthorizationAction;
     fields?: ReadonlyArray<string>;
     scope?: ConversationScope[];
-    when?: Readonly<Record<string, unknown>>;
+    when?: StoredRecordConditions;
     locales?: ReadonlyArray<string>;
     transitions?: ReadonlyArray<string>;
     checks?: ReadonlyArray<string>;
+    providers?: ReadonlyArray<string>;
 }
 
 export interface BuildAuthorizationOptions {
@@ -1184,7 +999,7 @@ export function buildAuthorizationConfig(
         if (existing) {
             if (g.scope) existing.scope = [...new Set([...(existing.scope ?? []), ...g.scope])];
         } else {
-            actions.set(g.action, { action: g.action, fields: g.fields, scope: g.scope ? [...g.scope] : undefined, when: g.when, locales: g.locales, transitions: g.transitions, checks: g.checks });
+            actions.set(g.action, { action: g.action, fields: g.fields, scope: g.scope ? [...g.scope] : undefined, when: g.when, locales: g.locales, transitions: g.transitions, checks: g.checks, providers: g.providers });
         }
     }
 
@@ -1233,7 +1048,7 @@ export function buildAuthorizationConfig(
  */
 export function onPathToPublishedPath(role: string, onPath: string): string | null {
     if (classifyOnPath(onPath) === null) return null;
-    const segments = CONFIG_SECTION_SET.has(onPath)
+    const segments = CONFIG_SECTION_SET.has(onPath) || runtimeResourceOf(onPath) !== undefined
         ? onPath.split('/').map(toPublishedSegment).join('/')
         : onPath;
     return `${AUTHORIZATION_ROUTE_ROOT}/${role}/${segments}`;
@@ -1251,12 +1066,16 @@ export function publishedPathToOnPath(segments: ReadonlyArray<string>): string |
     if (segments.length === 0) return null;
     const joined = segments.join('/');
     if (joined === SYSTEM_ROOT) return SYSTEM_ROOT;
+    const desegmented = segments.map((s) => s.replace(/-/g, '_')).join('/');
+    // A runtime resource first, as `classifyOnPath` reads it: `channels/directives` starts with a family's prefix.
+    for (const candidate of [joined, desegmented]) {
+        if (runtimeResourceOf(candidate) !== undefined) return candidate;
+    }
     for (const { prefix } of OPERATIONAL_TEMPLATES) {
         if (joined.startsWith(prefix) && joined.length > prefix.length) {
             return classifyOnPath(joined) !== null ? joined : null;
         }
     }
-    const desegmented = segments.map((s) => s.replace(/-/g, '_')).join('/');
     // Most sections have no underscore, so the inverse is identity for them;
     // `mcp-servers` is the one that actually round-trips
     // through the replacement.
@@ -1271,6 +1090,7 @@ export function publishedPathToOnPath(segments: ReadonlyArray<string>): string |
  * wire has no schema per section. A path that does not admit one still refuses it, in the parser.
  */
 export function qualifiersAnyPathAdmits(kind: OnPathKind): ReadonlyArray<AuthorizationQualifierName> {
+    if (kind === 'runtime') return RUNTIME_RESOURCES.some((resource) => resource.verbs.some((verb) => verb.takesProviders === true)) ? ['providers'] : [];
     const own = kind === 'config' ? Object.values(QUALIFIERS_ONE_ON_PATH_ADMITS).flatMap((q) => q ?? []) : [];
     return [...new Set([...AUTHORIZATION_FAMILIES[kind].qualifiers, ...own])];
 }

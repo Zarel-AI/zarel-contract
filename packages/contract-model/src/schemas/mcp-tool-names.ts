@@ -31,7 +31,7 @@
  *
  * ══ WHAT `search` IS DOING IN flow-engine AND NOT HERE ═══════════════════════════════════════
  *
- * It is not a contract verb. `ENTITY_ACTIONS` is the closed set an action's `type` may take, and
+ * It is not a contract verb. `ACTION_VERBS` is the closed set an action's `type` may take, and
  * `validateActionSurface` refuses anything else. flow-engine's `resolveToolNameByType` takes a
  * RAW string off an LLM-produced plan step (`plan-step-executor.ts`), which is a different
  * vocabulary with a wider domain. It derives the shared half from here and states its own extra
@@ -46,7 +46,7 @@ import {
     onPathName,
     type AuthorizationStatement,
 } from '../domain/types/authorization.js';
-import { ENTITY_ACTIONS, type EntityAction } from './intent.js';
+import { ACTION_VERBS, ENTITY_ACTIONS, type ActionVerb, type EntityAction } from './intent.js';
 
 /**
  * The MCP tool-name prefix for each record verb. `read` is `get` and `list` is `list`: they are
@@ -62,6 +62,7 @@ export const RECORD_VERB_TOOL_PREFIX = {
     list: 'list',
     update: 'update',
     delete: 'delete',
+    availability: 'availability',
 } as const satisfies Record<EntityAction, string>;
 
 /** A declared verb narrowed to one that has a record-tool form, or `undefined`. */
@@ -71,6 +72,11 @@ export function asRecordVerb(verb: string): EntityAction | undefined {
     // literal would stringify into a tool name. Every seam that reads this map made that mistake
     // or was one line away from it; making the narrowing available is what stops the sixth.
     return Object.hasOwn(RECORD_VERB_TOOL_PREFIX, verb) ? verb as EntityAction : undefined;
+}
+
+/** An action's declared `type` narrowed to a verb an action may take, or `undefined`. */
+export function asActionVerb(type: string): ActionVerb | undefined {
+    return (ACTION_VERBS as ReadonlyArray<string>).includes(type) ? type as ActionVerb : undefined;
 }
 
 /** The generic MCP tool name for `(entity, verb)` — `get_orders`, `create_bookings`. */
@@ -153,7 +159,7 @@ export const actionAliasSource = (aliasName: string): string => `${ACTION_ALIAS_
 /** One `(entity, verb)` whose generic tool an exposed action replaces, and the name it replaces it with. */
 export interface AliasedRecordPair {
     readonly entity: string;
-    readonly verb: EntityAction;
+    readonly verb: ActionVerb;
     readonly alias_name: string;
 }
 
@@ -167,7 +173,7 @@ export interface AliasedRecordPair {
  * collision was refused at publish and again at projection.
  *
  * DERIVED THE SAME WAY THE REGISTRAR DERIVES IT, and the two clauses are its clauses:
- * `expose_as_mcp_tool === true`, and an `action.type` that is a RECORD verb — `asRecordVerb`, the
+ * `expose_as_mcp_tool === true`, and an `action.type` that is an ACTION verb — `asActionVerb`, the
  * shared narrowing, rather than a fourth hand-rolled `Object.hasOwn`. The registrar's third
  * clause, that the pair be GRANTED, is not restated: an entity-CRUD emission exists only for a
  * granted verb, so a pair that reaches this filter is granted by construction.
@@ -178,7 +184,7 @@ export function aliasedRecordPairs(contract: ContractShape): AliasedRecordPair[]
     const derived = actionsOfTransitions(contract);
     for (const action of [...(contract.actions ?? []), ...derived]) {
         if (action.expose_as_mcp_tool !== true) continue;
-        const verb = asRecordVerb(action.type);
+        const verb = asActionVerb(action.type);
         if (verb === undefined) continue;
         // ONE ROW PER ACTION, NOT PER PAIR, AND THAT IS THE SECOND VERSION OF THIS FUNCTION.
         // The first returned a `Map` keyed by the pair, so TWO exposed actions covering one
@@ -219,8 +225,8 @@ function recordGrantsByEntity(contract: ContractShape): Map<string, Set<string>>
     for (const roleEntry of contract.authorization ?? []) {
         for (const grant of roleEntry.grants ?? []) {
             // THE CANONICAL ON-PATH VOCABULARY, NOT A FOURTH SPELLING OF IT. `classifyOnPath`
-            // tests the CONFIG sections first, which is what makes `channels/credentials` the
-            // section rather than a channel named `credentials` — a hazard a
+            // tests the CONFIG sections first, which is what makes `channels/keys` the
+            // section rather than a channel named `keys` — a hazard a
             // `startsWith('records/')` written here would not know about the day a config
             // section is added under an operational prefix. `onPathName` strips it and rejects a
             // bare root. Re-spelling either in this file is the defect its own header censuses.
@@ -278,8 +284,8 @@ interface ComposedTool {
  * contracts that publish today. A security review measured it.
  *
  * Draft two "fixed" that by reading `entity.policies`. THAT KEY DOES NOT EXIST: the authoring
- * `EntitySchema` is `.strict()` and carries name/fields/display_field/semantic_triggers/
- * tool_hints/checks/default_sort. Record grants live at the `authorization` root, as
+ * `EntitySchema` is `.strict()` and carries name/fields/display_field/
+ * checks/default_sort. Record grants live at the `authorization` root, as
  * `{ role, grants: [{ on: 'records/<entity>', actions: [...] }] }`. So `declared` was always
  * empty and the record half of that rule NEVER FIRED — an over-reservation turned into a no-op,
  * with a test suite that fabricated the missing key with `as never` and passed. A code review

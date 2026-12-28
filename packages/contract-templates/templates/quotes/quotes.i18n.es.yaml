@@ -1,0 +1,258 @@
+actions:
+  accept_quote:
+    description: Aceptar un presupuesto por su total exacto
+  cancel_payment:
+    description: Anular un pago que todavía no se acreditó
+  complete_job:
+    description: Cerrar un trabajo pagado cuando está terminado
+  decline_quote:
+    description: Rechazar un presupuesto, indicando por qué
+  pay_quote:
+    description: Pagar un presupuesto aceptado en la página de pago del proveedor
+  price_quote:
+    description: Fijar el descuento y la validez de un presupuesto en preparación
+  refund_quote:
+    description: Reembolsar por completo un presupuesto pagado, indicando por qué
+  request_quote:
+    description: Pedir un presupuesto para un trabajo
+  send_back_quote:
+    description: Pedir que un presupuesto se arme de nuevo
+  send_quote:
+    description: Enviar al cliente un presupuesto ya armado
+  turn_down_request:
+    description: Avisar que un trabajo no se va a presupuestar, y por qué
+  withdraw_quote:
+    description: Retirar el propio pedido antes de pagar
+entities:
+  price_list:
+    description: Lo que vende el negocio y a qué precio.
+    fields:
+      active:
+        label: A la venta
+      name:
+        label: Ítem
+      unit:
+        label: Unidad
+      unit_price:
+        label: Precio unitario
+    label: Lista de precios
+  quote_lines:
+    checks:
+      item_is_active:
+        description: Este ítem ya no se vende.
+        label: Un ítem a la venta
+      lines_stand_once_sent:
+        description: Las líneas de un presupuesto cambian solo mientras se está armando.
+        label: Las líneas quedan firmes al enviarlo
+    description: Un ítem de la lista de precios en un presupuesto.
+    fields:
+      amount:
+        description: "Calculado: precio unitario por cantidad."
+        label: Importe
+      is_of_my_sent_quote:
+        description: "Calculado: si el presupuesto es de quien lee y ya se envió."
+        label: De mi presupuesto
+      item:
+        label: Ítem
+      item_name:
+        description: "Calculado: el nombre del ítem."
+        label: Nombre del ítem
+      quantity:
+        label: Cantidad
+      quote:
+        label: Presupuesto
+      unit_price:
+        description: El de la lista de precios en el momento en que se escribió la línea.
+        label: Precio unitario
+    label: Líneas del presupuesto
+  quotes:
+    aliases:
+      - presupuesto
+      - cotización
+      - propuesta
+    checks:
+      a_large_discount_is_signed:
+        description: Este descuento supera el límite, así que lo debe firmar un gerente de ventas distinto de quien lo envía.
+        label: Un descuento grande se firma
+      a_reason_is_stated:
+        description: Este paso exige un motivo propio.
+        label: Se indica el motivo
+      a_reason_stands:
+        description: Un motivo se indica con la decisión que explica y no cambia después.
+        label: Un motivo queda fijo
+      accepts_the_exact_total:
+        description: El total aceptado debe ser el total del presupuesto.
+        label: Se acepta el total exacto
+      asked_for_oneself:
+        description: Un cliente pide presupuestos solo para sí mismo.
+        label: Cada quien pide lo suyo
+      confirm_the_acceptance:
+        description: Está aceptando este presupuesto por su total. Confírmelo.
+        label: Confirmar la aceptación
+      confirm_the_refund:
+        description: Se devuelve el cobro completo y no se puede deshacer. Confírmelo.
+        label: Confirmar el reembolso
+      discount_below_the_subtotal:
+        description: El descuento debe ser menor que el subtotal.
+        label: El descuento es menor que el subtotal
+      needs_a_line:
+        description: Un presupuesto sin líneas no se puede enviar.
+        label: Tiene alguna línea
+      the_accepted_total_stands:
+        description: El total aceptado se indica al aceptar el presupuesto y no cambia después.
+        label: El total aceptado queda fijo
+      the_price_stands_once_sent:
+        description: Un presupuesto enviado no puede cambiar. Retírelo para armarlo de nuevo.
+        label: El precio queda firme al enviarlo
+    description: Un trabajo por el que preguntó un cliente, su precio, y en qué punto está hasta que se paga y se termina.
+    fields:
+      accepted_total:
+        description: Lo que el cliente aceptó, y lo que se cobra.
+        label: Total aceptado
+      customer:
+        label: Cliente
+      decision_reason:
+        description: Por qué no se presupuestó, se devolvió, se rechazó o se reembolsó.
+        label: Motivo
+      discount:
+        description: Un monto que se resta del subtotal.
+        label: Descuento
+      is_mine:
+        description: "Calculado: si el presupuesto es de quien lee."
+        label: Mío
+      job:
+        label: Trabajo
+      line_count:
+        description: "Calculado: cuántas líneas tiene el presupuesto."
+        label: Cantidad de líneas
+      paid_amount:
+        description: Lo que se cobró, según lo confirmó el proveedor.
+        label: Monto pagado
+      paid_at:
+        label: Pagado el
+      quoted_discount:
+        description: "Calculado: el descuento que lee el cliente, una vez enviado el presupuesto."
+        label: Descuento presupuestado
+      quoted_subtotal:
+        description: "Calculado: el subtotal que lee el cliente, una vez enviado el presupuesto."
+        label: Subtotal presupuestado
+      quoted_total:
+        description: "Calculado: el total que lee y acepta el cliente, una vez enviado el presupuesto."
+        label: Total presupuestado
+      status:
+        label: Estado
+        transitions:
+          accepted->awaiting_payment:
+            description: Abre la página de pago por el total aceptado.
+            label: Pagar
+          accepted->withdrawn:
+            description: El cliente cambia de idea antes de pagar.
+            label: Retirar
+          awaiting_payment->refunding_charge:
+            description: Devuelve un cobro que todavía no se acreditó.
+            label: Reembolsar este pago
+          expired->requested:
+            description: El cliente todavía quiere el trabajo después de vencido el presupuesto.
+            label: Armar de nuevo
+          paid->completed:
+            description: El trabajo está terminado.
+            label: Cerrar el trabajo
+          paid->refunding:
+            description: El gerente de ventas devuelve el cobro completo e indica por qué.
+            label: Reembolsar
+          payment_failed->awaiting_payment:
+            description: Abre una nueva página de pago por el total aceptado.
+            label: Intentar pagar de nuevo
+          payment_failed->withdrawn:
+            description: El cliente cambia de idea después de un pago que no se concretó.
+            label: Retirar
+          requested->dropped:
+            description: El cliente ya no quiere el presupuesto.
+            label: Retirar
+          requested->not_quoted:
+            description: Ventas avisa que no va a presupuestar este trabajo, y por qué.
+            label: No presupuestar
+          requested->sent:
+            description: Ventas envía al cliente el presupuesto armado.
+            label: Enviar
+          sent->accepted:
+            description: El cliente acepta exactamente el total que se le presupuestó.
+            label: Aceptar
+          sent->declined:
+            description: El cliente lo rechaza e indica por qué.
+            label: Rechazar
+          sent->expired:
+            description: Nadie contestó dentro de su validez.
+            label: Vencer
+          sent->requested:
+            description: El cliente o ventas pide un cambio, e indica cuál.
+            label: Armar de nuevo
+        values:
+          accepted: Aceptado, por pagar
+          awaiting_payment: Esperando el pago
+          completed: Trabajo terminado
+          declined: Rechazado
+          dropped: Retirado antes de enviarse
+          expired: Vencido
+          not_quoted: No presupuestado
+          paid: Pagado
+          payment_failed: Pago fallido
+          refunded: Reembolsado
+          refunding: En reembolso
+          refunding_charge: Reembolsando el cobro
+          requested: En preparación
+          sent: Espera al cliente
+          withdrawn: Retirado
+      subtotal:
+        description: "Calculado: la suma de sus líneas."
+        label: Subtotal
+      total:
+        description: "Calculado: el subtotal menos el descuento."
+        label: Total
+      valid_days:
+        description: Cuánto tiempo tiene el cliente para aceptarlo desde que se envía.
+        label: Validez (días)
+      was_sent:
+        description: "Calculado: si el cliente ya recibió un precio."
+        label: Fue enviado
+    label: Presupuestos
+  sales_policy:
+    description: El único registro con el límite de descuento. Lo cambia el gerente de ventas.
+    fields:
+      discount_limit_percent:
+        description: Un descuento mayor que esta parte del subtotal espera a un gerente de ventas.
+        label: Límite de descuento (%)
+    label: Política de ventas
+  users:
+    description: Un cliente o una persona del equipo de ventas.
+    fields:
+      email:
+        label: Correo electrónico
+      full_name:
+        label: Nombre completo
+      name:
+        label: Nombre de usuario
+    label: Usuarios
+llm_services:
+  backup:
+    description: Contesta cuando el asistente anterior no puede.
+    label: Gemini Flash-Lite
+  primary:
+    description: El asistente que contesta primero.
+    label: Claude Sonnet
+metadata:
+  description: Un cliente pregunta cuánto cuesta un trabajo, acepta el presupuesto y paga exactamente lo que aceptó.
+  label: Presupuestos
+roles:
+  customer:
+    description: Pide presupuestos, los acepta o los rechaza, y paga.
+    label: Cliente
+  quote_clock:
+    description: "Nadie lo tiene: la plataforma actúa con él para vencer un presupuesto que nadie contestó."
+    label: Reloj de presupuestos
+  sales:
+    description: Arma y envía presupuestos, mantiene la lista de precios y cierra los trabajos terminados.
+    label: Ventas
+  sales_manager:
+    description: "Se tiene junto con ventas: firma los descuentos grandes, fija su límite y reembolsa."
+    label: Gerente de ventas

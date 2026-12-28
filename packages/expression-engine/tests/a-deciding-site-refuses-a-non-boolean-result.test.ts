@@ -36,7 +36,7 @@ const AT: Record<Exclude<ExpressionSite, 'computed'>, (expression: string) => un
     }),
     'events.rule': (expression) => ({
         entities: [orders],
-        events: { rules: [{ name: 'bogus', on: 'record.created', entity: 'orders', condition: expression }] },
+        events: { rules: [{ name: 'bogus', on: 'system.event', condition: expression }] },
     }),
     'binding.assert': (expression) => ({
         entities: [{
@@ -74,12 +74,12 @@ const AT: Record<Exclude<ExpressionSite, 'computed'>, (expression: string) => un
 
 /**
  * The same number-yielding mistake, spelled in each site's own vocabulary. A `skill.rule` reads its
- * flow step's `input:` map, which declares no types, so `quantity + 1` is `unknown` there and claims
- * nothing; a numeric literal is the number it can determine.
+ * flow step's `input:` map and an `events.rule` a system event's payload, which declare no types, so
+ * `quantity + 1` is `unknown` there and claims nothing; a numeric literal is the number each can determine.
  */
 const NUMBER_AT: Record<keyof typeof AT, string> = {
     checks: 'quantity + 1',
-    'events.rule': 'quantity + 1',
+    'events.rule': '1 + 1',
     'binding.assert': 'value + 1',
     'mcp_tool.check': 'args.quantity + 1',
     'mcp_tool.input_assert': 'value + 1',

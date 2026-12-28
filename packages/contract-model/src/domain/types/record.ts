@@ -57,6 +57,30 @@ export const FILTER_OPS = [
 
 export type FilterOp = (typeof FILTER_OPS)[number];
 
+/**
+ * The operators a SEALED value answers (ADR-0153 Amendment 20): a `personal` field, and a person's
+ * name, which no statement reads, so the application matches them in memory. Every type answers these…
+ */
+export const SEALED_FILTER_OPS = ['eq', 'in', 'is_empty', 'is_not_empty'] as const;
+
+/** …and a text type answers a part of its text too. Every other operator is refused by name (`sealed_operator_refused`). */
+export const SEALED_TEXT_FILTER_OPS = ['contains', 'startsWith', 'endsWith'] as const;
+
+/** The operators a sealed value answers: every type answers {@link SEALED_FILTER_OPS}, a text type the part-of-text ones too. */
+export function sealedFilterOps(holdsText: boolean): ReadonlyArray<(typeof SEALED_FILTER_OPS)[number] | (typeof SEALED_TEXT_FILTER_OPS)[number]> {
+    return holdsText ? [...SEALED_FILTER_OPS, ...SEALED_TEXT_FILTER_OPS] : [...SEALED_FILTER_OPS];
+}
+
+/**
+ * How a list's filter is written, in the words the model is told it in (the system prompt, a planner's step, the
+ * MCP list tool's schema): one wording, derived from {@link FILTER_OPS} so the operators told are the ones the door
+ * parses. An operator the model is not told is one it guesses, and a guessed shape is refused.
+ */
+export function describeListFilter(): string {
+    return 'an object from a field name to its filter: a bare value (equality), an {"op": <op>, "value": <value>}, '
+        + `or a list of those that must all hold. op is one of ${FILTER_OPS.join(', ')}. between takes [from, to], in and not_in a list`;
+}
+
 /** One `{op, value}` of a list filter. */
 export const FilterExprSchema = z.object({ op: z.enum(FILTER_OPS), value: z.unknown().optional() }).strict();
 

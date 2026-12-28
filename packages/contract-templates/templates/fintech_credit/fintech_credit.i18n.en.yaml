@@ -1,0 +1,190 @@
+actions:
+  approve_limit_request:
+    description: Approve a credit limit increase request
+  auto_approve_limit_request:
+    description: Approve an in-policy request automatically, from a deterministic policy decision
+  auto_reject_limit_request:
+    description: Reject a request the credit policy refuses, from a deterministic policy decision
+  create_limit_request:
+    description: Submit a new credit limit increase request. Not for balance inquiries or payment processing
+  escalate_limit_request:
+    description: Send a policy-validated request to a risk officer for a decision
+  read_credit_account:
+    description: Read the credit account a request is evaluated against
+  reject_limit_request:
+    description: Reject a credit limit increase request
+  review_limit_request:
+    description: Review a pending limit increase request with credit context
+  validate_limit_request:
+    description: Mark a request as evaluated by the credit policy
+capabilities:
+  evaluate_credit_policy:
+    description: Deterministic policy for credit limit changes
+  log_credit_flow:
+    description: Logs the credit flow execution trace
+  validate_credit_request:
+    description: Validates the credit limit request input
+entities:
+  credit_accounts:
+    aliases:
+      - revolving line
+      - cardholder file
+      - borrower record
+    description: Customer credit account with limit, score, and balance information
+    fields:
+      credit_score:
+        description: Credit bureau score (typically 300-850 range)
+        label: Credit Score
+      current_limit:
+        description: Current approved credit limit in local currency
+        label: Current Credit Limit
+      holder_name:
+        description: Name of the primary account holder
+        label: Account Holder Name
+      outstanding_balance:
+        description: Current amount owed on the account
+        label: Outstanding Balance
+      risk_tier:
+        description: Risk classification based on credit history and behavior
+        label: Risk Tier
+        values:
+          high: High
+          low: Low
+          medium: Medium
+    label: Credit Account
+  credit_policy:
+    description: The bank's credit policy, one record whose thresholds every decision on a limit request reads
+    fields:
+      approval_ratio:
+        description: How many times the account's limit an analyst may approve a request up to
+        label: Approval Ratio
+      auto_approve_score:
+        description: The credit score from which a request inside the band is approved with no person
+        label: Auto-approval Score
+      minimum_score:
+        description: The credit score under which a request is rejected
+        label: Minimum Score
+      review_ceiling_ratio:
+        description: How many times the account's limit a risk officer reviews a request up to
+        label: Review Ceiling Ratio
+    label: Credit Policy
+  limit_requests:
+    aliases:
+      - line increase
+      - credit bump
+      - ceiling raise
+      - credit increase
+      - limit request
+    checks:
+      confirm_hitl_required_to_approved:
+        description: Approving commits the bank to the requested credit limit. Confirm this decision.
+        label: Approve Request
+      confirm_hitl_required_to_rejected:
+        description: Rejecting closes this request for the customer. Confirm this decision.
+        label: Reject Request
+    description: A request to increase the credit limit on an account
+    fields:
+      account:
+        description: Reference to the credit account for this limit increase request
+        label: Account Reference
+      justification:
+        description: Customer's reason for requesting the credit limit increase
+        label: Justification
+      requested_amount:
+        description: Desired new credit limit amount
+        label: Requested New Limit
+      resolved_at:
+        description: Timestamp when the request was approved or rejected
+        label: Resolution Date
+      resolved_by:
+        description: Username of the analyst/officer who resolved this request
+        label: Resolved By
+      risk_assessment:
+        description: Analyst's risk evaluation and decision rationale
+        label: Risk Assessment Notes
+      status:
+        description: Current workflow state of the limit increase request
+        label: Request Status
+        transitions:
+          hitl_required->approved:
+            description: Approving commits the bank to the requested credit limit. Confirm this decision.
+            label: Approve Request
+          hitl_required->rejected:
+            description: Rejecting closes this request for the customer. Confirm this decision.
+            label: Reject Request
+        values:
+          approved: Approved
+          executed: Executed
+          hitl_required: Human Review Required
+          policy_validated: Policy Validated
+          rejected: Rejected
+          requested: Requested
+    label: Credit Limit Increase Request
+  users:
+    description: User profile with identity and financial tier information
+    fields:
+      credit_tier:
+        description: Customer's credit tier classification for benefits and limits
+        label: Credit Tier
+        values:
+          gold: Gold
+          platinum: Platinum
+          silver: Silver
+          standard: Standard
+      document_id:
+        description: Government-issued identification number (unique per customer)
+        label: Document ID
+      email:
+        description: Primary email for account notifications and statements
+        label: Email Address
+      full_name:
+        description: Customer's complete legal name as per identity documents
+        label: Full Name
+      name:
+        description: Unique username for authentication
+        label: User Name
+    label: User Profile
+flows:
+  credit_evaluation_flow:
+    description: Evaluates a new limit request against the credit policy, and approves it, rejects it or sends it to a risk officer
+    label: Credit Evaluation
+    on_completion:
+      decided:
+        control_message: "The credit policy decided request {{state.request_id}}: {{state.policy_decision.action}}."
+  credit_limit_flow:
+    description: Credit limit increase request, submitted in the conversation and evaluated by the credit policy
+    label: Credit Limit Increase
+    on_completion:
+      submitted:
+        control_message: Your request {{state.request.data.id}} was received and is being evaluated against the credit policy.
+    on_error:
+      validate:
+        control_message: We couldn't validate your request. Please provide a valid account and the amount you are requesting.
+llm_services:
+  backup:
+    description: Answers when the assistant before it cannot.
+    label: Gemini Flash-Lite
+  primary:
+    description: The assistant that answers first.
+    label: Claude Sonnet
+metadata:
+  label: Credit Operations Platform
+roles:
+  credit_analyst:
+    description: Reviews and processes credit limit requests
+    label: Credit Analyst
+  credit_evaluator:
+    description: Machine role that runs the deterministic credit evaluation and holds no other authority
+    label: Credit Evaluator
+  customer:
+    description: End user requesting credit limit changes
+    label: Account Holder
+  risk_officer:
+    description: Approves high-risk credit operations
+    label: Risk Officer
+  system:
+    description: Autonomous runtime actor executing policy-driven credit workflows
+    label: System
+schemas:
+  credit_limit_request:
+    description: Validated credit limit increase request

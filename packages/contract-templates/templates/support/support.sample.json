@@ -1,0 +1,33 @@
+{
+  "metadata": {
+    "format_version": "1.0",
+    "tenant": "support",
+    "description": "Sample data for the support ticket system: fictional people and tickets standing at different points of their life cycle"
+  },
+
+  "users": [
+    { "user_name": "admin_user", "roles": ["client", "technician", "support_lead"] },
+    { "user_name": "nina", "roles": ["client"] },
+    { "user_name": "pepe", "roles": ["client"] },
+    { "user_name": "user-001", "roles": ["client"] },
+    { "user_name": "user-002", "roles": ["client"] },
+    { "user_name": "tech-user", "roles": ["client", "technician"] }
+  ],
+
+  "records": {
+    "users": [
+      { "owner_name": "admin_user", "data": {"name": "admin_user", "full_name": "Sara Admin", "email": "sara@example.com", "phone": "+15550105"} },
+      { "owner_name": "nina", "data": {"name": "nina", "full_name": "Nina Brooks", "email": "nina@example.com", "phone": "+15550100"} },
+      { "owner_name": "pepe", "data": {"name": "pepe", "full_name": "Pepe Garcia", "email": "pepe@example.com", "phone": "+15550101"} },
+      { "owner_name": "user-001", "data": {"name": "user-001", "full_name": "Alice Johnson", "email": "alice@example.com", "phone": "+15550102"} },
+      { "owner_name": "user-002", "data": {"name": "user-002", "full_name": "Bob Smith", "email": "bob@example.com", "phone": "+15550103"} },
+      { "owner_name": "tech-user", "data": {"name": "tech-user", "full_name": "Tom Technician", "email": "tom@example.com", "phone": "+15550104"} }
+    ],
+    "tickets": [
+      { "id": 1, "owner_name": "user-001", "data": {"description": "Login issue with mobile app", "status": "pending", "priority": "high", "category": "technical"} },
+      { "id": 2, "owner_name": "user-002", "data": {"description": "Billing question: my last invoice shows a charge I do not recognise", "status": "assigned", "priority": "medium", "category": "billing"} },
+      { "id": 3, "owner_name": "nina", "data": {"description": "The shared printer in the front office jams on every second page", "status": "completed", "priority": "low", "category": "technical"} },
+      { "id": 4, "owner_name": "pepe", "data": {"description": "I cannot reset my password, the email with the link never arrives", "status": "pending", "priority": "high", "category": "technical"} }
+    ]
+  }
+}

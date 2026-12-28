@@ -1,0 +1,267 @@
+actions:
+  cancel_payment:
+    description: Take back a payment that has not settled yet
+  cancel_registration:
+    description: Give up a registration that was not paid
+  check_in:
+    description: Check a person in at the door
+  mark_no_show:
+    description: Record that a person did not come
+  pay_registration:
+    description: Pay a registration, which holds a place while the payment is open
+  refund_registration:
+    description: Give up a paid place and get the money back
+  register_for_event:
+    description: Register oneself for an event, which holds no place yet; read the event first, for its price and its day
+  take_free_place:
+    description: Take a place at a free event
+entities:
+  events:
+    aliases:
+      - talk
+      - workshop
+      - conference
+      - course
+    checks:
+      a_reason_is_stated:
+        description: Cancelling an event states why.
+        label: A reason is stated
+      finished_when_all_is_told:
+        description: The event has not started, or somebody's registration is still open.
+        label: Everybody's attendance is recorded
+      never_fewer_places_than_taken:
+        description: The places cannot be fewer than those already taken.
+        label: Never fewer places than taken
+      opens_before_it_starts:
+        description: An event that has already started cannot take registrations.
+        label: It opens before it starts
+      settled_when_nobody_is_owed:
+        description: Somebody still has a place in this event, or money in it.
+        label: Nobody is owed anything
+      the_reason_stands_once_cancelled:
+        description: The reason of a cancellation is stated with it and does not change afterwards.
+        label: The reason stands once cancelled
+      what_was_offered_stands:
+        description: The day, the price and the refund days cannot change once registration has opened.
+        label: What was offered stands
+    description: An event with its day, its price and its places.
+    fields:
+      cancellation_reason:
+        label: Why it was cancelled
+      capacity:
+        label: Places
+      description:
+        label: Description
+      is_announced:
+        description: "Computed: whether people may read it. A draft is the organizers' own."
+        label: Announced
+      places_left:
+        description: "Computed: the places less those taken."
+        label: Places left
+      places_taken:
+        description: "Computed: the registrations that hold a place, those being paid included."
+        label: Places taken
+      price:
+        description: 0 for a free event.
+        label: Price
+      refund_days:
+        description: Until this many days before it starts, a person gets their money back without asking anyone.
+        label: Days to refund
+      starts_at:
+        label: Starts at
+      status:
+        label: Status
+        transitions:
+          cancelled->settled:
+            description: Nobody is left with a place in it or money in it.
+            label: Settle
+          closed->cancelled:
+            description: The event will not be held; whoever paid gets their money back.
+            label: Cancel the event
+          closed->finished:
+            description: The event was held and everybody's attendance is recorded.
+            label: Finish
+          closed->open:
+            description: People can register again.
+            label: Open registration again
+          draft->open:
+            description: People can register from now on.
+            label: Open registration
+          open->cancelled:
+            description: The event will not be held; whoever paid gets their money back.
+            label: Cancel the event
+          open->closed:
+            description: Nobody else can register.
+            label: Close registration
+        values:
+          cancelled: Cancelled, being settled
+          closed: Registration closed
+          draft: Draft
+          finished: Finished
+          open: Open
+          settled: Cancelled and settled
+      title:
+        label: Title
+      unsettled:
+        description: "Computed: the registrations still waiting for a place, an outcome or their money."
+        label: Still owed something
+      venue:
+        label: Venue
+      waiting:
+        description: "Computed: the registrations that hold no place yet."
+        label: Waiting
+    label: Events
+  registrations:
+    aliases:
+      - ticket
+      - booking
+      - place
+      - sign-up
+    checks:
+      a_free_place_is_not_charged:
+        description: "This event is free: take the place without paying."
+        label: A free place is not charged
+      a_late_refund_waits_for_the_organizer:
+        description: It is too close to the event for an automatic refund, so an organizer decides it.
+        label: A late refund waits for the organizer
+      a_paid_place_is_paid:
+        description: This event has a price, so its place is taken by paying.
+        label: A paid place is paid
+      absent_only_afterwards:
+        description: Nobody is absent from an event that has not started or was cancelled.
+        label: Absent only afterwards
+      check_in_on_the_day:
+        description: People are checked in from twelve hours before the event starts, and never to one that was cancelled.
+        label: Check in on the day
+      confirm_the_refund:
+        description: The place is given up and the money returned, which cannot be undone. Confirm it.
+        label: Confirm the refund
+      event_is_open:
+        description: This event is not taking registrations.
+        label: The event takes registrations
+      no_refund_once_it_started:
+        description: A place cannot be given up once the event has started.
+        label: Not once it started
+      registers_oneself:
+        description: A person registers only themselves.
+        label: Each person registers themselves
+      there_is_a_place:
+        description: No place is left at this event. The registration stays on the waiting list.
+        label: There is a place
+    description: "One person for one event: whether they hold a place, and what happened."
+    fields:
+      attendee:
+        label: Attendee
+      event:
+        label: Event
+      event_attendee:
+        description: "Computed: a person has one live registration per event."
+        label: Event and attendee
+      event_title:
+        description: "Computed: the event's title."
+        label: Event title
+      is_absent:
+        description: "Computed: whether the event went by and nobody checked the person in."
+        label: Never checked in
+      is_left_without_a_place:
+        description: "Computed: whether the event went by and the registration never held a place."
+        label: Left without a place
+      is_mine:
+        description: "Computed: whether the registration is the reader's own."
+        label: Mine
+      paid_amount:
+        description: What was charged, as the provider confirmed it.
+        label: Paid amount
+      price:
+        description: The event's own.
+        label: Price
+      starts_at:
+        description: The event's own.
+        label: Starts at
+      status:
+        label: Status
+        transitions:
+          awaiting_payment->refunding_charge:
+            description: Returns a charge that has not settled yet and frees the place.
+            label: Refund this payment
+          confirmed->attended:
+            description: The person came.
+            label: Check in
+          confirmed->cancelled:
+            description: Frees a place that was not paid for.
+            label: Give up the place
+          confirmed->no_show:
+            description: The person did not come.
+            label: Record the absence
+          paid->attended:
+            description: The person came.
+            label: Check in
+          paid->no_show:
+            description: The person did not come.
+            label: Record the absence
+          paid->refunding:
+            description: Returns the money and frees the place.
+            label: Give up the place and refund
+          requested->awaiting_payment:
+            description: Holds a place and opens the payment page.
+            label: Pay
+          requested->cancelled:
+            description: The registration is given up.
+            label: Leave the waiting list
+          requested->confirmed:
+            description: The person takes a place at a free event.
+            label: Take the place
+        values:
+          attended: Attended
+          awaiting_payment: Awaiting payment, place held
+          cancelled: Cancelled
+          confirmed: Confirmed
+          no_show: Did not come
+          paid: Paid and confirmed
+          refunded: Refunded
+          refunding: Refunding
+          refunding_charge: Refunding the charge
+          requested: Waiting, no place yet
+    label: Registrations
+  users:
+    description: A person who registers, or one of the organization.
+    fields:
+      email:
+        label: Email
+      full_name:
+        label: Full name
+      name:
+        label: User name
+    label: Users
+flows:
+  record_absence:
+    description: Records as absent a person nobody checked in, a day after the event started
+  release_waiting:
+    description: Closes the registration of a person still waiting for a place when the event starts
+llm_services:
+  backup:
+    description: Answers when the assistant before it cannot.
+    label: Gemini Flash-Lite
+  primary:
+    description: The assistant that answers first.
+    label: Claude Sonnet
+metadata:
+  description: "Events with limited places: people register, pay when there is a price, and come."
+  label: Event registration
+roles:
+  attendee:
+    description: Registers for events and follows their own registrations.
+    label: Attendee
+  door:
+    description: Checks people in on the day.
+    label: Door
+  event_clock:
+    description: "Nobody holds it: the platform acts as it to record absences and to close the waiting list."
+    label: Event clock
+  organizer:
+    description: Runs the events, and decides late refunds.
+    label: Organizer
+schedules:
+  every_night:
+    description: Closes the registrations that an event of the day before left behind.
+    label: Every night

@@ -1,0 +1,240 @@
+entities:
+  claims:
+    aliases:
+      - expense report
+      - reimbursement
+      - refund
+    checks:
+      a_claim_is_ones_own:
+        description: A person claims only for themselves.
+        label: A claim is one's own
+      a_decision_stands:
+        description: The reason of a decision is stated with it and does not change afterwards.
+        label: A decision stands
+      a_payment_is_recorded:
+        description: A paid claim states its payment reference and the day it was paid, which cannot be in the future.
+        label: The payment is recorded
+      a_payment_stands:
+        description: The reference and the day of a payment are stated when the claim is paid and do not change afterwards.
+        label: A payment stands
+      a_reason_is_stated:
+        description: Returning or rejecting a claim states why, in words of its own.
+        label: A reason is stated
+      discard_only_when_empty:
+        description: Remove its expenses first, so their receipts can be claimed again.
+        label: Discard only when empty
+      finance_only_above_limit:
+        description: This total is within the limit, so the manager's approval is enough.
+        label: Finance decides above the limit
+      manager_alone_only_within_limit:
+        description: This total is above the limit, so it needs finance's approval.
+        label: The manager approves up to the limit
+      never_ones_own_claim:
+        description: Nobody approves or pays their own claim.
+        label: Never one's own claim
+      purpose_stands_once_submitted:
+        description: The purpose of a claim changes only while it is a draft or was returned.
+        label: The purpose stands once submitted
+      submit_needs_a_manager:
+        description: You have no manager on record, so nobody could decide this claim. Ask finance to have one set.
+        label: Someone can decide it
+      submit_needs_expenses:
+        description: A claim with no expense cannot be submitted.
+        label: It holds an expense
+    description: What a person asks to be paid back for one trip or occasion, and where it stands until it is paid.
+    fields:
+      decision_reason:
+        description: Why the claim was returned or rejected.
+        label: Reason
+      employee:
+        label: Claimed by
+      expense_count:
+        description: "Computed: how many expenses the claim holds."
+        label: Number of expenses
+      is_approved:
+        description: "Computed: whether the claim is approved and waits to be paid."
+        label: Approved
+      is_mine:
+        description: "Computed: whether the claim is the reader's own."
+        label: Mine
+      is_my_team:
+        description: "Computed: whether the reader is the manager of the person who claims."
+        label: Of my team
+      paid_on:
+        label: Paid on
+      payment_reference:
+        description: The transfer that paid it. One payment pays one claim.
+        label: Payment reference
+      purpose:
+        label: What it was for
+      status:
+        label: Status
+        transitions:
+          approved->paid:
+            description: Finance records the transfer that paid it.
+            label: Record the payment
+          draft->discarded:
+            description: The person gives it up, once it holds no expense.
+            label: Discard
+          draft->submitted:
+            description: The person sends the claim to their manager.
+            label: Submit
+          pending_finance->approved:
+            description: Finance approves a claim above the limit.
+            label: Approve
+          pending_finance->rejected:
+            description: Finance rejects it and says why.
+            label: Reject
+          pending_finance->returned:
+            description: Finance returns it to be corrected and says why.
+            label: Return
+          returned->discarded:
+            description: The person gives it up, once it holds no expense.
+            label: Discard
+          returned->submitted:
+            description: The person sends the corrected claim.
+            label: Submit again
+          submitted->approved:
+            description: The manager approves a claim within the limit.
+            label: Approve
+          submitted->draft:
+            description: The person takes it back to correct it, before anyone decides.
+            label: Take back
+          submitted->pending_finance:
+            description: The manager approves a claim above the limit, which finance decides next.
+            label: Approve and pass to finance
+          submitted->rejected:
+            description: The manager rejects it and says why.
+            label: Reject
+          submitted->returned:
+            description: The manager returns it to be corrected and says why.
+            label: Return
+        values:
+          approved: Approved, to be paid
+          discarded: Discarded
+          draft: Draft
+          paid: Paid
+          pending_finance: Waiting for finance
+          rejected: Rejected
+          returned: Returned for correction
+          submitted: Waiting for the manager
+      total:
+        description: "Computed: the sum of its expenses."
+        label: Total
+    label: Expense claims
+    operations:
+      create:
+        description: Open one claim per trip or occasion, then add each expense to it. Not for a purchase that has not been made yet, nor for a supplier's invoice.
+  expense_categories:
+    description: What an expense may be for.
+    fields:
+      active:
+        label: In use
+      limit_per_expense:
+        description: The most one expense of this category may be; empty for no limit.
+        label: Limit per expense
+      name:
+        label: Category
+    label: Expense categories
+  expense_policy:
+    description: The one record with the limits. Finance changes it.
+    fields:
+      approval_limit:
+        description: Up to this total a manager's approval is enough; above it, finance must approve too.
+        label: Approval limit
+      max_age_days:
+        description: An expense older than this waits for finance.
+        label: Days to claim
+      receipt_required_from:
+        description: An expense of this amount or more states its receipt number.
+        label: Receipt required from
+    label: Expense policy
+  expenses:
+    aliases:
+      - receipt
+      - ticket
+    checks:
+      already_spent:
+        description: An expense cannot be dated in the future.
+        label: Already spent
+      category_is_active:
+        description: This category is no longer in use.
+        label: A category in use
+      claim_is_open:
+        description: Its expenses can change only while the claim is a draft or was returned.
+        label: The claim is open
+      old_expense_waits_for_finance:
+        description: This expense is older than the policy accepts, so finance decides whether it may be claimed.
+        label: An old expense waits for finance
+      receipt_is_stated:
+        description: An expense of this amount needs its receipt number.
+        label: The receipt is stated
+      within_the_category_limit:
+        description: This amount is above what one expense of this category may be.
+        label: Within the category's limit
+    description: One thing a person paid for, in one claim.
+    fields:
+      amount:
+        label: Amount
+      category:
+        label: Category
+      claim:
+        label: Claim
+      is_in_my_open_claim:
+        description: "Computed: whether the claim is the reader's own and can still be changed."
+        label: In my open claim
+      is_mine:
+        description: "Computed: whether the claim is the reader's own."
+        label: Mine
+      is_my_team:
+        description: "Computed: whether the reader is the manager of the person who claims."
+        label: Of my team
+      merchant:
+        label: Merchant
+      note:
+        label: Note
+      receipt_key:
+        description: "Computed: one receipt of one day is claimed once."
+        label: Receipt and day
+      receipt_number:
+        label: Receipt number
+      spent_on:
+        label: Day
+    label: Expenses
+  users:
+    checks:
+      not_ones_own_manager:
+        description: A person cannot be their own manager.
+        label: Nobody is their own manager
+    description: A person of the company and who decides their claims.
+    fields:
+      email:
+        label: Email
+      full_name:
+        label: Full name
+      manager:
+        description: Who decides this person's claims.
+        label: Manager
+      name:
+        label: User name
+    label: Users
+llm_services:
+  backup:
+    description: Answers when the assistant before it cannot.
+    label: Gemini Flash-Lite
+  primary:
+    description: The assistant that answers first.
+    label: Claude Sonnet
+metadata:
+  description: "What staff spend for the company: claimed with its receipts, decided and paid back."
+  label: Expense claims
+roles:
+  employee:
+    description: Claims back what they spent and follows their own claims.
+    label: Employee
+  finance:
+    description: Decides claims above the limit and old expenses, pays, and sets the policy and the categories.
+    label: Finance
+  manager:
+    description: Decides the claims of the people whose manager they are.
+    label: Manager

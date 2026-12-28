@@ -1,0 +1,646 @@
+spec_version: "1.0"
+metadata:
+  domain: events
+# The zone the notice periods are counted in. Set yours.
+timezone: UTC
+
+# A registration is born `requested` and holds no place: that is the waiting list too. It takes a place when it is confirmed (a free event) or
+# when its payment opens (a paid one, then `paid`), and that write is refused when the event is full, judged inside its own transaction.
+roles:
+  - name: attendee
+    auto_assign: true
+  - name: organizer
+  - name: door
+  # The role the platform's clock acts as: nobody holds it.
+  - name: event_clock
+    assumable: true
+
+# The organizer's one account with its provider: a hosted checkout owns the instrument, so the contract holds no field for how a person pays.
+payments:
+  services:
+    - name: tickets
+      provider: stripe
+      currency: USD
+      modes: [one_time]
+      # A place is held while its payment is open, so it is short (Stripe accepts 31 minutes or more).
+      checkout_lifetime_minutes: 35
+
+entities:
+  - name: users
+    display_field: name
+    fields:
+      - name: name
+        type: string
+        required: true
+        constraints: { unique: true, min_length: 3 }
+      - { name: full_name, type: string }
+      - name: email
+        type: string
+        # The sign-in identifier: a person is found by the keyed digest of this value, so it is not sealed.
+        personal: false
+        constraints: { unique: true, format: email }
+
+  - name: events
+    display_field: title
+    default_sort: [{ field: starts_at, dir: asc }]
+    fields:
+      - { name: title, type: string, required: true, constraints: { min_length: 3, max_length: 200 } }
+      - { name: description, type: markdown }
+      - { name: venue, type: string, required: true }
+      - { name: starts_at, type: datetime, required: true }
+      - name: capacity
+        type: number
+        required: true
+        constraints: { minimum: 1, multiple_of: 1 }
+      # 0 for a free event.
+      - name: price
+        type: currency
+        config: { default_currency: USD }
+        required: true
+        constraints: { minimum: 0, multiple_of: 0.01 }
+      # Until this many days before it starts, a person gets their money back without asking anyone.
+      - name: refund_days
+        type: number
+        required: true
+        default: 7
+        constraints: { minimum: 0, multiple_of: 1 }
+      - name: places_taken
+        type: number
+        compute:
+          expression: "registrations@event.count(1, status == 'awaiting_payment' or status == 'refunding_charge' or status == 'confirmed' or status == 'paid' or status == 'refunding' or status == 'attended' or status == 'no_show')"
+          strategy: read
+          cache: false
+      - name: places_left
+        type: number
+        compute: { expression: "capacity - places_taken", strategy: read, cache: false }
+      - name: waiting
+        type: number
+        compute: { expression: "registrations@event.count(1, status == 'requested')", strategy: read, cache: false }
+      # Registrations that still owe somebody something: a place, or their money.
+      - name: unsettled
+        type: number
+        compute:
+          expression: "registrations@event.count(1, status == 'requested' or status == 'awaiting_payment' or status == 'refunding_charge' or status == 'confirmed' or status == 'paid' or status == 'refunding')"
+          strategy: read
+          cache: false
+      # What people may read: a draft is the organizers' own (a grant's `when`).
+      - name: is_announced
+        type: boolean
+        compute: { expression: "status != 'draft'", strategy: read, cache: false }
+      # What the people who registered are told: written with the cancellation.
+      - { name: cancellation_reason, type: string, constraints: { min_length: 3, max_length: 1000 } }
+      - name: status
+        type: enum
+        options: [draft, open, closed, cancelled, settled, finished]
+        default: draft
+        transitions:
+          - name: draft->open
+          - name: open->closed
+          - name: closed->open
+          - name: open->cancelled
+          - name: closed->cancelled
+          # Nobody is left with a place in it or money in it.
+          - name: cancelled->settled
+          - name: closed->finished
+    checks:
+      - name: opens_before_it_starts
+        on: [{ kind: transition, transition: "status.draft->open" }, { kind: transition, transition: "status.closed->open" }]
+        expression: "starts_at <= now()"
+        message: opens_before_it_starts
+      # People registered for this day at this price.
+      - name: what_was_offered_stands
+        on: [{ kind: update, update: [starts_at, price, refund_days] }]
+        expression: "persisted.status != 'draft'"
+        message: what_was_offered_stands
+      - name: never_fewer_places_than_taken
+        on: [{ kind: update, update: [capacity] }]
+        expression: "places_taken == null or capacity < places_taken"
+        message: never_fewer_places_than_taken
+      - name: a_reason_is_stated
+        on: [{ kind: transition, transition: "status.open->cancelled" }, { kind: transition, transition: "status.closed->cancelled" }]
+        expression: "cancellation_reason == null"
+        message: a_reason_is_stated
+      - name: the_reason_stands_once_cancelled
+        on: [{ kind: update, update: [cancellation_reason] }]
+        expression: "persisted.status != 'open' and persisted.status != 'closed'"
+        message: the_reason_stands_once_cancelled
+      - name: settled_when_nobody_is_owed
+        on: [{ kind: transition, transition: "status.cancelled->settled" }]
+        expression: "unsettled == null or unsettled > 0"
+        message: settled_when_nobody_is_owed
+      - name: finished_when_all_is_told
+        on: [{ kind: transition, transition: "status.closed->finished" }]
+        expression: "starts_at > now() or unsettled == null or unsettled > 0"
+        message: finished_when_all_is_told
+
+  - name: registrations
+    default_sort: [{ field: created_at, dir: asc }]
+    fields:
+      - { name: event, type: reference, references: events, display_field: title, required: true, binding: { kind: immutable } }
+      - { name: event_title, type: string, compute: { expression: "event.title", strategy: read } }
+      - { name: attendee, type: reference, references: users, display_field: name, required: true, binding: { kind: immutable } }
+      # One value per reader, so it is never cached.
+      - name: is_mine
+        type: boolean
+        compute: { expression: "attendee == actor", strategy: read, cache: false }
+      # Held equal to the event's own, which cannot change once it is open.
+      - name: price
+        type: currency
+        config: { default_currency: USD }
+        required: true
+        binding: { kind: assert, rule: "value == event.price" }
+      - { name: starts_at, type: datetime, required: true, binding: { kind: assert, rule: "value == event.starts_at" } }
+      # One live registration per person and event: one given up frees it.
+      - name: event_attendee
+        type: string
+        constraints:
+          unique: true
+          unique_where: "status != 'cancelled' and status != 'refunded'"
+        compute: { expression: "event + ' ' + attendee", strategy: write }
+      - name: paid_amount # copied by the charge's result
+        type: currency
+        config: { default_currency: USD }
+      - name: status
+        type: enum
+        options: [requested, awaiting_payment, refunding_charge, confirmed, paid, refunding, refunded, cancelled, attended, no_show]
+        default: requested
+        transitions:
+          - { name: requested->confirmed, as: take_free_place }
+          # A place is held from here, while the payment is open; one that fails or expires gives it back.
+          - name: requested->awaiting_payment
+            as: pay_registration
+            opens:
+              operation: payments.checkout
+              with: { service: tickets, amount: price, payer: owner }
+              outcomes:
+                succeeded:
+                  to: paid
+                  set: [{ field: paid_amount, from: payment.amount }]
+                failed: { to: requested }
+                expired: { to: requested }
+          # A charge is refundable from the state its transition enters (publish requires it).
+          - name: awaiting_payment->refunding_charge
+            as: cancel_payment
+            opens:
+              operation: payments.refund
+              with: { service: tickets, amount: { kind: full } }
+              outcomes: { refunded: { to: refunded }, failed: { to: awaiting_payment } }
+          - name: paid->refunding
+            as: refund_registration
+            opens:
+              operation: payments.refund
+              with: { service: tickets, amount: { kind: full } }
+              outcomes: { refunded: { to: refunded }, failed: { to: paid } }
+          - { name: requested->cancelled, as: cancel_registration }
+          - { name: confirmed->cancelled, as: cancel_registration }
+          - { name: confirmed->attended, as: check_in }
+          - { name: paid->attended, as: check_in }
+          - { name: confirmed->no_show, as: mark_no_show }
+          - { name: paid->no_show, as: mark_no_show }
+      # What the nightly sweep looks for: the event was on a day before this one.
+      - name: is_left_without_a_place
+        type: boolean
+        compute: { expression: "status == 'requested' and date(starts_at) < as_of", strategy: read, cache: false }
+      - name: is_absent
+        type: boolean
+        compute: { expression: "(status == 'confirmed' or status == 'paid') and date(starts_at) < as_of", strategy: read, cache: false }
+    checks:
+      - name: registers_oneself
+        on: [{ kind: verb, verb: create }]
+        expression: "is_mine != true"
+        message: registers_oneself
+      - name: event_is_open
+        on:
+          - { kind: verb, verb: create }
+          - { kind: transition, transition: "status.requested->confirmed" }
+          - { kind: transition, transition: "status.requested->awaiting_payment" }
+        expression: "event.status != 'open' or event.starts_at <= now()"
+        message: event_is_open
+      # The rule the template is for.
+      - name: there_is_a_place
+        on: [{ kind: transition, transition: "status.requested->confirmed" }, { kind: transition, transition: "status.requested->awaiting_payment" }]
+        expression: "event.places_taken >= event.capacity"
+        message: there_is_a_place
+      - name: a_paid_place_is_paid
+        on: [{ kind: transition, transition: "status.requested->confirmed" }]
+        # An amount of money compares with money only: its own zero.
+        expression: "price > price * 0"
+        message: a_paid_place_is_paid
+      - name: a_free_place_is_not_charged
+        on: [{ kind: transition, transition: "status.requested->awaiting_payment" }]
+        expression: "price <= price * 0"
+        message: a_free_place_is_not_charged
+      - name: confirm_the_refund
+        on: [{ kind: transition, transition: "status.awaiting_payment->refunding_charge" }, { kind: transition, transition: "status.paid->refunding" }]
+        approved_by: actor
+        message: confirm_the_refund
+      # Whoever asks never signs, so an organizer who registered never signs their own late refund.
+      - name: a_late_refund_waits_for_the_organizer
+        on: [{ kind: transition, transition: "status.paid->refunding" }]
+        expression: "event.status != 'cancelled' and starts_at - now() < duration(event.refund_days, 0, 0, 0)"
+        approved_by: others
+        message: a_late_refund_waits_for_the_organizer
+      - name: no_refund_once_it_started
+        on: [{ kind: transition, transition: "status.paid->refunding" }, { kind: transition, transition: "status.confirmed->cancelled" }]
+        expression: "event.status != 'cancelled' and starts_at <= now()"
+        message: no_refund_once_it_started
+      - name: check_in_on_the_day
+        on: [{ kind: transition, transition: "status.confirmed->attended" }, { kind: transition, transition: "status.paid->attended" }]
+        expression: "event.status == 'cancelled' or starts_at - now() > duration(0, 12, 0, 0)"
+        message: check_in_on_the_day
+      - name: absent_only_afterwards
+        on: [{ kind: transition, transition: "status.confirmed->no_show" }, { kind: transition, transition: "status.paid->no_show" }]
+        expression: "event.status == 'cancelled' or starts_at > now()"
+        message: absent_only_afterwards
+
+authorization:
+  - role: attendee
+    grants:
+      - on: records/events
+        actions:
+          - read:
+              fields:
+                kind: only
+                only:
+                  - field: title
+                  - field: description
+                  - field: venue
+                  - field: starts_at
+                  - field: capacity
+                  - field: price
+                  - field: refund_days
+                  - field: places_left
+                  - field: is_announced
+                  - field: cancellation_reason
+                  - field: status
+              when: is_announced
+          - list:
+              fields:
+                kind: only
+                only:
+                  - field: title
+                  - field: description
+                  - field: venue
+                  - field: starts_at
+                  - field: capacity
+                  - field: price
+                  - field: refund_days
+                  - field: places_left
+                  - field: is_announced
+                  - field: cancellation_reason
+                  - field: status
+              when: is_announced
+      - on: records/registrations
+        actions:
+          - create:
+              fields:
+                kind: only
+                only:
+                  - field: event
+                  - field: attendee
+                  - field: price
+                  - field: starts_at
+      - on: llm/services/backup
+        actions:
+          - use: {}
+      - on: llm/services/primary
+        actions:
+          - use: {}
+  - role: organizer
+    grants:
+      - on: records/events
+        actions:
+          - create:
+              fields:
+                kind: all
+          - read:
+              fields:
+                kind: all
+          - update:
+              fields:
+                kind: all
+          - list:
+              fields:
+                kind: all
+      - on: records/registrations
+        actions:
+          - read:
+              fields:
+                kind: all
+          - update:
+              fields:
+                kind: only
+                only:
+                  - field: status
+                    transitions:
+                      kind: only
+                      only:
+                        - transition: requested->cancelled
+                        - transition: confirmed->cancelled
+                        - transition: paid->refunding
+          - list:
+              fields:
+                kind: all
+          - approve:
+              transitions:
+                kind: none
+              checks:
+                kind: only
+                only:
+                  - a_late_refund_waits_for_the_organizer
+      - on: records/users
+        actions:
+          - read:
+              fields:
+                kind: all
+          - list:
+              fields:
+                kind: all
+      - on: schedules/firings
+        actions:
+          - read: {}
+  - role: door
+    grants:
+      - on: records/registrations
+        actions:
+          - read:
+              fields:
+                kind: only
+                only:
+                  - field: event
+                  - field: event_title
+                  - field: attendee
+                  - field: starts_at
+                  - field: status
+          - update:
+              fields:
+                kind: only
+                only:
+                  - field: status
+                    transitions:
+                      kind: only
+                      only:
+                        - transition: confirmed->attended
+                        - transition: paid->attended
+          - list:
+              fields:
+                kind: only
+                only:
+                  - field: event
+                  - field: event_title
+                  - field: attendee
+                  - field: starts_at
+                  - field: status
+      - on: records/users
+        actions:
+          - read:
+              fields:
+                kind: only
+                only:
+                  - field: name
+                  - field: full_name
+          - list:
+              fields:
+                kind: only
+                only:
+                  - field: name
+                  - field: full_name
+  - role: event_clock
+    grants:
+      - on: records/registrations
+        actions:
+          - read:
+              fields:
+                kind: only
+                only:
+                  - field: status
+                  - field: event_title
+          - update:
+              fields:
+                kind: only
+                only:
+                  - field: status
+                    transitions:
+                      kind: only
+                      only:
+                        - transition: confirmed->no_show
+                        - transition: paid->no_show
+                        - transition: requested->cancelled
+      - on: flows/instances/record_absence
+        actions:
+          - resume: {}
+      - on: flows/instances/release_waiting
+        actions:
+          - resume: {}
+  - role: admin
+    grants:
+      - on: records/events
+        actions:
+          - create:
+              fields:
+                kind: all
+          - read:
+              fields:
+                kind: all
+          - list:
+              fields:
+                kind: all
+      - on: records/payment_transactions
+        actions:
+          - read:
+              fields:
+                kind: all
+          - list:
+              fields:
+                kind: all
+      - on: records/registrations
+        actions:
+          - create:
+              fields:
+                kind: all
+          - read:
+              fields:
+                kind: all
+          - list:
+              fields:
+                kind: all
+      - on: records/users
+        actions:
+          - create:
+              fields:
+                kind: all
+          - read:
+              fields:
+                kind: all
+          - update:
+              fields:
+                kind: all
+          - list:
+              fields:
+                kind: all
+      - on: llm/services/backup
+        actions:
+          - use:
+              scope:
+                - contract
+                - runtime
+      - on: llm/services/primary
+        actions:
+          - use:
+              scope:
+                - contract
+                - runtime
+  - role: owner
+    grants:
+      - on: records/registrations
+        actions:
+          - read:
+              fields:
+                kind: only
+                only:
+                  - field: event
+                  - field: event_title
+                  - field: attendee
+                  - field: is_mine
+                  - field: price
+                  - field: starts_at
+                  - field: paid_amount
+                  - field: status
+          - update:
+              fields:
+                kind: only
+                only:
+                  - field: status
+                    transitions:
+                      kind: only
+                      only:
+                        - transition: requested->confirmed
+                        - transition: requested->awaiting_payment
+                        - transition: awaiting_payment->refunding_charge
+                        - transition: paid->refunding
+                        - transition: requested->cancelled
+                        - transition: confirmed->cancelled
+          - list:
+              fields:
+                kind: only
+                only:
+                  - field: event
+                  - field: event_title
+                  - field: attendee
+                  - field: is_mine
+                  - field: price
+                  - field: starts_at
+                  - field: paid_amount
+                  - field: status
+      - on: records/users
+        actions:
+          - read:
+              fields:
+                kind: all
+          - update:
+              fields:
+                kind: only
+                only:
+                  - field: full_name
+          - list:
+              fields:
+                kind: all
+
+actions:
+  - name: register_for_event
+    entity: registrations
+    type: create
+    expose_as_mcp_tool: true
+    effects:
+      writes:
+        - { entity: registrations, field: event }
+        - { entity: registrations, field: attendee }
+        - { entity: registrations, field: price }
+        - { entity: registrations, field: starts_at }
+
+flows:
+  # Started by the clock the night after the event, for each person who was not checked in.
+  - name: record_absence
+    trigger:
+      type: headless
+    steps:
+      - name: mark
+        action: mark_no_show
+        input:
+          id: "{{state.registration}}"
+          status: no_show
+        output_key: marked
+  # Started by the clock the night after the event, for each person still waiting for a place.
+  - name: release_waiting
+    trigger:
+      type: headless
+    steps:
+      - name: release
+        action: cancel_registration
+        input:
+          id: "{{state.registration}}"
+          status: cancelled
+        output_key: released
+
+schedules:
+  # Before dawn, so an event that runs past midnight is over.
+  - { name: every_night, cron: "0 5 * * *" }
+
+events:
+  rules:
+    # Swept every night, not fired once when it starts: a payment that expires after the start returns its registration to `requested` later.
+    - name: no_place_was_freed
+      on: record.due
+      entity: registrations
+      schedule: every_night
+      when: is_left_without_a_place
+      do:
+        - type: flow
+          start: release_waiting
+          as_role: event_clock
+          payload: { registration: "{{record.id}}" }
+    - name: nobody_checked_them_in
+      on: record.due
+      entity: registrations
+      schedule: every_night
+      when: is_absent
+      do:
+        - type: flow
+          start: record_absence
+          as_role: event_clock
+          payload: { registration: "{{record.id}}" }
+
+llm:
+  services:
+    - name: primary
+      provider: anthropic
+      model: claude-sonnet-5-5
+      priority: 10
+    - name: backup
+      provider: gemini
+      model: gemini-3.5-flash-lite
+      priority: 20
+embeddings:
+  services:
+    - name: primary
+      provider: gemini
+      model: gemini-embedding-001
+treatment:
+  topic_scope:
+    strategy: embedding_similarity
+    embedding_service: primary
+    description: Help people find events, register, pay and cancel, and help organizers and the door run them.
+    off_topic_instruction: Politely decline anything that is not about the events and their registrations, and point back to what you can do.
+  persona: |
+    You are the registration assistant of an organization that holds events.
+    You help people register for them, and you help organizers and the door run them.
+  instructions:
+    - Refer to every event by its title and day, and to every registration by its number.
+    - Before registering a person, read the event for its price, its day and the places left.
+    - Registering holds no place by itself. A free place is taken by confirming it, and a paid one when the payment page opens; never say a person has a place before their registration is confirmed or paid.
+    - When an event is full, say that the registration stays on the waiting list and that they can try again when a place is freed; never promise one.
+    - The person pays on the payment page the checkout opens; never ask for card details.
+    - A refund asked too close to the event waits for the organizer; say that the place stands as it was until then.
+    - Never tell a person who else registered.
+  style: { tone: casual, verbosity: medium }
+  format: { type: markdown }

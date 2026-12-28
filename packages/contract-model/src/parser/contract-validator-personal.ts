@@ -25,6 +25,7 @@
 
 import { isPersonNameField, ValidationError, ownValue, USERS_ENTITY } from '@zarel-ai/core';
 import { claimsUnique, get, has, type FieldTypeName } from '../field-types/index.js';
+import { iterateGrants, RECORD_ERASE_ACTION, type AuthorizationConfig } from '../domain/types/authorization.js';
 
 /** One field, as the personal-data pass reads it. */
 export interface PersonalDataField {
@@ -56,6 +57,8 @@ export interface PersonalDataShape {
             readonly field?: string | undefined;
         }> | undefined;
     }> | undefined;
+    /** Read for one thing: a grant of `erase` names an entity whose records are subjects of their own. */
+    readonly authorization?: AuthorizationConfig | undefined;
 }
 
 /**
@@ -190,6 +193,29 @@ export function personalDataViolations(contract: PersonalDataShape): string[] {
                 `${SEALED} to find a record satisfying it.`,
             );
         });
+    }
+    errors.push(...eraseGrantViolations(contract));
+    return errors;
+}
+
+/**
+ * Whether each record of the entity is a data subject of its own: it declares `data_subject`, or it is `users` bound to
+ * no subject (ADR-0153 Amendment 19). The one entity kind an erasure takes, and so the one `erase` is granted on.
+ */
+export function isOwnSubjectEntity(entity: { readonly name: string; readonly data_subject?: boolean | undefined; readonly subject_field?: string | undefined }): boolean {
+    return entity.data_subject === true || (entity.name === USERS_ENTITY && entity.subject_field === undefined);
+}
+
+/**
+ * A grant of `erase` names an entity an erasure takes (ADR-0157): on any other the door answers not-found whoever
+ * asks, so the grant would be stored and grant nothing.
+ */
+function eraseGrantViolations(contract: PersonalDataShape): string[] {
+    const ownSubjects = new Set(contract.entities.filter(isOwnSubjectEntity).map((entity) => entity.name));
+    const errors: string[] = [];
+    for (const grant of iterateGrants(contract.authorization ?? [])) {
+        if (grant.kind !== 'records' || grant.action !== RECORD_ERASE_ACTION || ownSubjects.has(grant.name)) continue;
+        errors.push(`Role '${grant.role}' holds 'erase' on 'records/${grant.name}', whose records are not data subjects of their own: an erasure takes a record of the entity that declares data_subject${ownSubjects.size > 0 ? ` (${[...ownSubjects].map((name) => `'${name}'`).join(', ')})` : ''}.`);
     }
     return errors;
 }

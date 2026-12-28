@@ -34,7 +34,7 @@ import {
 import { judgeSemanticSidecars } from '@zarel-ai/contract-model/parser/semantic-sidecars.js';
 import type { StructuralContract } from '@zarel-ai/contract-model/parser/structural-resource-index.js';
 import { datetimeLiteralNamesAnInstant } from '@zarel-ai/temporal-zones';
-import { INSTALLED_TEMPLATE_FIELDS } from './installed-template-fields.generated.js';
+import { INSTALLED_TEMPLATE_FIELDS, INSTALLED_TRANSPORT_FACTS } from './installed-template-fields.generated.js';
 
 /**
  * The options publish passes, so a datetime literal that names no instant is refused here, by the
@@ -121,6 +121,12 @@ export function validateContractYaml(
         ...contract.roles.filter((r) => contributed.roles.includes(r.name))
             .map((r) => `roles: '${r.name}' is contributed by the platform; a contract does not declare it (role/${r.name}).`),
     ];
+    // `users` is born with the tenant and with no subject; a subject declared on it later is what publish refuses (each person's key is linked to the subject in force).
+    for (const entity of contract.entities) {
+        if (entity.name === 'users' && entity.data_subject === true) {
+            errors.push('entities: \'users\' is the tenant\'s people and is born with no data subject, so it cannot declare `data_subject: true`; declare another entity as the subject (a `clients` entity, say) and reference it.');
+        }
+    }
     const warnings = validateContract(contract, { contributedNames: contributed, ...(storedAuthorization === undefined ? {} : { storedAuthorization }) }).map((w) => w.message);
 
     const validatable = contract.entities.map(documentEntityToValidatable);
@@ -133,12 +139,30 @@ export function validateContractYaml(
     // The payment blocks on transitions, judged over the whole document as publish judges
     // them over the stored contract (design §4.4). Whether a provider is installed is the deployment's
     // to answer, so it stays with publish.
-    // Who takes a transition is a grant, so a draft carrying none is judged beside the stored grants, as publish does; and what
-    // an `opens` derives is composed over the document, as the loader composes it over the stored contract (FR-006).
-    errors.push(...paymentTransitionViolations(deriveOperationEdges(storedAuthorization === undefined ? contract : { ...contract, authorization: [...storedAuthorization, ...(contract.authorization ?? [])] }), contributed));
+    // Who takes a transition, and what a role may use, is a grant, so a draft carrying none is judged beside the stored grants, as
+    // publish does; and what an `opens` derives is composed over the document, as the loader composes it over the stored contract (FR-006).
+    const withStoredGrants = storedAuthorization === undefined ? contract : { ...contract, authorization: [...storedAuthorization, ...(contract.authorization ?? [])] };
+    errors.push(...paymentTransitionViolations(deriveOperationEdges(withStoredGrants), contributed));
 
-    // A `message` effect over the whole document. Whether its channel's transport sends one is the installed set's, so it stays with publish.
-    errors.push(...messageEffectViolations(contract));
+    // A `message` effect over the whole document, whose `as_role` must hold a `use` on its channel: a grant the draft may not carry.
+    // Whether its channel's transport sends one, and reaches its recipient by an address, is judged by the same function publish runs,
+    // with the facts of the transports the engine installs (`INSTALLED_TRANSPORT_FACTS`, generated from their descriptors).
+    errors.push(...messageEffectViolations(
+        withStoredGrants,
+        (transport) => ownValue(INSTALLED_TRANSPORT_FACTS, transport)?.inline === true,
+        (transport) => ownValue(INSTALLED_TRANSPORT_FACTS, transport)?.reachable_by,
+    ));
+    // A transport the engine does not install may still be one this installation does, and only publish there knows: said, never passed in silence.
+    for (const channel of contract.channels ?? []) {
+        const carries = channel.transport === undefined ? undefined : ownValue(INSTALLED_TRANSPORT_FACTS, channel.transport)?.carries;
+        // Publish's rule (`resolveChannelPhysics`): a channel names a transport that carries a conversation or a notification, not one that only delivers codes.
+        if (channel.transport !== undefined && carries !== undefined && !carries.includes('conversation') && !carries.includes('notification')) {
+            errors.push(`channels: '${channel.name}' names transport '${channel.transport}', which carries no conversation and no notification (it only delivers codes and notices to an address), so publish refuses it`);
+        }
+        if (channel.transport !== undefined && ownValue(INSTALLED_TRANSPORT_FACTS, channel.transport) === undefined) {
+            warnings.push(`channels: '${channel.name}' names transport '${channel.transport}', which the engine does not install (${Object.keys(INSTALLED_TRANSPORT_FACTS).join(', ')}); only the installation you publish to knows whether it has it, and publish refuses a transport it does not have, so this contract is NOT known to publish.`);
+        }
+    }
 
     // A template's fields, against what its channel's transport takes of one, as publish judges them. The descriptors of the
     // transports the engine installs ship with this validator (`INSTALLED_TEMPLATE_FIELDS`, generated from them and held to them by a

@@ -181,6 +181,7 @@ function readOfPath<Found>(
     walk: Walk<Found>,
 ): Found | UnresolvedRead | undefined {
     const root = rootOf({ entity: from, catalog: walk.allEntities, reachOf: recordReachOf }, path[0] as string);
+    if (root.kind === 'as-of') return undefined;
     if (root.kind === 'actor') {
         if (path[1] !== ACTOR_NAME_MEMBER) return undefined;
         walk.also?.actorName?.();
@@ -234,6 +235,7 @@ function firstRead<Found>(
     case 'CalendarOp':
         return within(node.left) ?? within(node.right);
     case 'Unary':
+    case 'TemporalText':
         return within(node.operand);
     case 'Aggregation': {
         const readsNoRow = node.expression === undefined && node.filter === undefined;

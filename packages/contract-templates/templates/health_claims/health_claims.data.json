@@ -1,0 +1,28 @@
+{
+  "metadata": {
+    "format_version": "1.0",
+    "tenant": "health-claims",
+    "description": "What a plan sets up before its first claim: the claims policy, the providers of its network and the services it covers (one no longer covered)."
+  },
+
+  "users": [],
+
+  "records": {
+    "claims_policy": [
+      { "id": 1, "data": {"adjuster_approval_limit": 1000} }
+    ],
+    "providers": [
+      { "id": 1, "data": {"name": "Copenhagen Clinic", "npi": "1000000001"} },
+      { "id": 2, "data": {"name": "Aarhus Health", "npi": "1000000002"} }
+    ],
+    "covered_services": [
+      { "id": 1, "data": {"code": "D0120", "name": "Periodic oral evaluation", "active": true} },
+      { "id": 2, "data": {"code": "D0274", "name": "Bitewings, four radiographic images", "active": true} },
+      { "id": 3, "data": {"code": "D1110", "name": "Prophylaxis, adult", "active": true} },
+      { "id": 4, "data": {"code": "D2391", "name": "Resin-based composite, one surface, posterior", "active": true} },
+      { "id": 5, "data": {"code": "D2750", "name": "Crown, porcelain fused to high noble metal", "active": true} },
+      { "id": 6, "data": {"code": "D4341", "name": "Periodontal scaling and root planing, four or more teeth per quadrant", "active": true} },
+      { "id": 7, "data": {"code": "D9972", "name": "External bleaching, per arch", "active": false} }
+    ]
+  }
+}

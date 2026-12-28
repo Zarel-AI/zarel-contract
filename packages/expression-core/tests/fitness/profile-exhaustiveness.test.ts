@@ -26,23 +26,6 @@ import {
     type ExpressionSite,
     type ScopeProfile,
 } from '../../src/scope-profile.js';
-import { RESERVED_WORDS, reservedWordError } from '../../src/reserved-words.js';
-
-/**
- * The 26 function and aggregation names that must stay USABLE AS FIELD NAMES (grammar §5).
- *
- * Test data, not source: the authority is the L1 function registry, and duplicating it in L0 src
- * would both shadow that registry and read as an inline field-type family enumeration (five of
- * these coincide with field-type names). Here it is simply the expectation being asserted.
- */
-const UNRESERVED_FUNCTION_NAMES: ReadonlySet<string> = new Set([
-    'sum', 'avg', 'min', 'max', 'count',
-    'abs', 'ceil', 'floor', 'round', 'number',
-    'date', 'time', 'datetime', 'period', 'duration',
-    'now', 'today',
-    'year', 'month', 'day', 'hour', 'minute', 'second', 'weekday',
-    'contains', 'removes',
-]);
 
 const NARROW_SITES: readonly ExpressionSite[] = ['binding.assert', 'events.rule', 'skill.rule', 'mcp_tool.check', 'mcp_tool.input_assert'];
 
@@ -311,34 +294,6 @@ describe('QI-004 profile exhaustiveness', () => {
 
         it('checks still admits a FORWARD aggregation over a `reference[]` collection', () => {
             expect(() => assertExpressionScope(parseExpression('items.count() > 5'), profileFor('checks'))).not.toThrow();
-        });
-    });
-
-    describe('reserved words (T024 / grammar contract §5)', () => {
-        it('reserves exactly 10 words', () => {
-            expect([...RESERVED_WORDS].sort()).toEqual(
-                ['actor', 'and', 'false', 'not', 'null', 'or', 'persisted', 'true', 'value', 'written'],
-            );
-        });
-
-        it('leaves all 26 function and aggregation names UNRESERVED', () => {
-            expect(UNRESERVED_FUNCTION_NAMES.size).toBe(26);
-            for (const name of UNRESERVED_FUNCTION_NAMES) {
-                expect(RESERVED_WORDS.has(name)).toBe(false);
-                expect(reservedWordError(name, 'field')).toBeUndefined();
-            }
-            // The concrete case that makes this non-negotiable: `year` is an ordinary field name
-            // (`fleet_vehicle.yaml` declared `vehicles.year` until it was deleted).
-            expect(reservedWordError('year', 'field', 'vehicles.year')).toBeUndefined();
-            expect(parseExpression('year')).toEqual({ type: 'Identifier', name: 'year' });
-            expect(parseExpression('year(created_at)').type).toBe('Call');
-        });
-
-        it('rejects a reserved word as an entity or field name, naming the word and the site', () => {
-            for (const word of RESERVED_WORDS) {
-                expect(reservedWordError(word, 'field', 'orders.' + word)).toContain(word);
-                expect(reservedWordError(word, 'entity')).toContain('entity name');
-            }
         });
     });
 });

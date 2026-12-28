@@ -12,6 +12,7 @@
 
 import { z } from 'zod';
 import { ConstraintTypeSchema, ConstraintRuleSchema, refineConstraintPair } from '../domain/types/flow.js';
+import { modelDirected } from '../schemas/text-kind.js';
 import { uniqueNames } from '../schemas/unique-names.js';
 import { EnforcementSchema } from './actions-and-process-model-schemas.js';
 import { EntityNameSchema, FieldNameSchema, SlugSchema } from './common.js';
@@ -26,7 +27,7 @@ import { ValueDeclarationSchema } from './entity-schemas.js';
 // JSON-Schema-shaped tree and its own type set are gone: one definition of a type serves entities, schemas and
 // trigger inputs.
 const SCHEMA_DEFINITION_SHAPE = {
-    description: z.string().optional(),
+    description: modelDirected(z.string().optional()),
     from: EntityNameSchema.optional(),
     take: z.array(FieldNameSchema).default([]),
     fields: z.array(ValueDeclarationSchema).default([]),
@@ -79,9 +80,9 @@ export const SchemaDeclarationSchema = z.object({
 const LLMCapabilityConfigSchema = z.object({
     type: z.literal('llm'),
     name: SlugSchema,
-    description: z.string().optional(),
+    description: modelDirected(z.string().optional()),
     config: z.object({
-        prompt_template: z.string().min(1),
+        prompt_template: modelDirected(z.string().min(1)),
         output_schema: z.string().optional(),
         on_low_confidence: z.object({
             threshold: z.number().min(0).max(1),
@@ -93,7 +94,7 @@ const LLMCapabilityConfigSchema = z.object({
 const ValidationCapabilityConfigSchema = z.object({
     type: z.literal('validation'),
     name: SlugSchema,
-    description: z.string().optional(),
+    description: modelDirected(z.string().optional()),
     config: z.object({
         schema_ref: z.string().min(1),
         on_failure: z.enum(['abort_flow', 'continue']).optional(),
@@ -103,7 +104,7 @@ const ValidationCapabilityConfigSchema = z.object({
 const RuleEngineCapabilityConfigSchema = z.object({
     type: z.literal('rule_engine'),
     name: SlugSchema,
-    description: z.string().optional(),
+    description: modelDirected(z.string().optional()),
     config: z.object({
         rules: z.array(z.object({
             condition: z.string().min(1),
@@ -117,7 +118,7 @@ const RuleEngineCapabilityConfigSchema = z.object({
 const ObservabilityCapabilityConfigSchema = z.object({
     type: z.literal('observability'),
     name: SlugSchema,
-    description: z.string().optional(),
+    description: modelDirected(z.string().optional()),
     config: z.object({
         captures: z.array(z.string()).min(1),
         format: z.string().optional(),
@@ -128,7 +129,7 @@ const ObservabilityCapabilityConfigSchema = z.object({
 const EventRequestCapabilityConfigSchema = z.object({
     type: z.literal('event_request'),
     name: SlugSchema,
-    description: z.string().optional(),
+    description: modelDirected(z.string().optional()),
     config: z.object({
         event_name: z.string().min(1),
         timeout_seconds: z.number().int().min(1).optional(),
@@ -146,7 +147,7 @@ const EventRequestCapabilityConfigSchema = z.object({
 const ExternalToolCapabilityConfigSchema = z.object({
     type: z.literal('external_tool'),
     name: SlugSchema,
-    description: z.string().optional(),
+    description: modelDirected(z.string().optional()),
     config: z.object({
         tool: z.string().regex(/^[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*$/, 'must be `<namespace>.<tool>`'),
         on_unknown: SlugSchema,

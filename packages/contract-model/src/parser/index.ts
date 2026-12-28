@@ -17,7 +17,7 @@ export type { PseudoRoleName, UserRoles } from './reserved-roles.js';
 export { TransitionEndpointsSchema, TRANSITION_ARROW, TransitionRefSchema, TRANSITION_FIELD_SEPARATOR, transitionRefOf, parseTransitionRef, grantOpensTransition, grantDecidesTransition } from './transition-ref-schema.js';
 export type { TransitionEndpoints, TransitionRef } from './transition-ref-schema.js';
 
-export { type EntityProperty, type FieldProperty, FieldSchema, StateTransitionSchema, StateTransitionObjectSchema, ToolHintsSchema, EntitySchema, RoleSchema, assertSupportedConstraints, ENTITY_FIELD_TYPES } from './entity-schemas.js';
+export { type EntityProperty, type FieldProperty, FieldSchema, StateTransitionSchema, StateTransitionObjectSchema, EntitySchema, RoleSchema, assertSupportedConstraints, ENTITY_FIELD_TYPES } from './entity-schemas.js';
 
 export { AuthorizationSchema, grantStatementsSchema } from './authorization-schemas.js';
 
@@ -88,7 +88,7 @@ export { fieldDefaultViolation, type DefaultJudgedField } from './contract-valid
 // The payment blocks on transitions, judged over a document or a stored contract.
 export { NO_CONTRIBUTED_NAMES, type ContributedNameSet } from './contributed-names.js';
 export { paymentTransitionViolations, PAYMENTS_ROLE, type PaymentTransitionShape } from './payment-transition-validators.js';
-export { PAYMENT_KINDS, OPENS_KEYS, OPERATIONS, OPERATION_NAMES, operationDeclaration, operationIssues, opensOf, type OperationDeclaration, type Opens, type PaymentBlockKey, type PaymentKind } from './payment-transition-schemas.js';
+export { PAYMENT_KINDS, OPENS_KEYS, OPERATIONS, OPERATION_NAMES, operationDeclaration, operationIssues, operationResults, opensOf, paymentKindOf, type OperationDeclaration, type Opens, type PaymentBlockKey, type PaymentKind, type SubscriptionChangeOffer } from './payment-transition-schemas.js';
 // What a transition's `opens` derives: composed by the loader and the offline validator, never stored (FR-006).
 export { authoredAuthorizationOf, authoredOperationViolations, deriveOperationEdges, derivedEdgeNames, derivedEdgesOf, derivedOutcomeGrants, derivedRecordPolicyRows, OPERATION_OUTCOME_ROLE, type DerivedEdge, type DerivedRecordPolicyRow } from './derive-operation-edges.js';
 
@@ -109,14 +109,10 @@ export { recordWriterViolations, validateRecordWriters, SYNCED_AT_FIELD, type Re
 // A transition names the actions that may take it, judged over a document or a stored contract.
 export { recordConditionViolations, validateRecordConditions, type RecordConditionShape } from './contract-validator-record-condition.js';
 export { actionsOfTransitions, actionNamesOf, type TransitionAction, type TransitionActionsSource } from './transition-actions.js';
-// A channel that delivers only a reply's text, given a reply that is a document.
 export { messageEffectViolations, type MessageEffectShape } from './message-effect-validators.js';
 export { channelTemplateViolations, type ChannelTemplateShape, type TemplateFieldDeclaration } from './channel-template-validators.js';
-export { documentReplyDeliveryViolations, type ReplyDeliveryShape } from './contract-validator-reply-delivery.js';
 // The action surface's rules as refusals, judged over the contract a granular edit leaves.
 export { actionSurfaceViolations } from './contract-validator-action-surface.js';
-// The ONE adapter from a loaded contract to every cross-declaration pass's shape.
-export { storedContractShapeOf, type StoredContractShape, type StoredContractSource } from './contract-validator-stored.js';
 
 // The publish path runs `toolNameCollisions` over the EFFECTIVE contract and must refuse
 // in the same words this validator does, so the prose is exported rather than restated there.
@@ -148,7 +144,6 @@ export {
 
 // The declaration-kind catalog: the single source the reset scope,
 // the round-trip gate, the composition merge and the secret store all derive from.
-export * from './quota-resolution.js';
 export * from './declaration-kinds.js';
 export * from './resolve-field-options.js';
 export { webhookPayloadViolations } from './contract-validator-webhook-payload.js';

@@ -1,0 +1,354 @@
+actions:
+  change_stop_order:
+    description: Changes an active order's units or trigger price
+  move_stop_order:
+    description: "Moves an order's status: cancel it, mark it triggered, or activate, approve or reject it while it is pending"
+  move_withdrawal:
+    description: "Moves a withdrawal's status: the back office pays it, or rejects it"
+  read_new_stop_order:
+    description: Reads a newly placed order to decide where it goes
+entities:
+  assets:
+    description: What can be held. The back office loads the price by hand; there is no market data.
+    fields:
+      current_price:
+        description: The last price the back office loaded
+        label: Current Price
+      max_distance:
+        description: How far below the current price a stop may sit, as a fraction (0.3 = 30%)
+        label: Maximum Distance
+      name:
+        label: Name
+      review_threshold:
+        description: An order worth more than this (units times trigger price) waits for the back office to approve it
+        label: Review Threshold
+      symbol:
+        label: Symbol
+    label: Assets
+  cash_accounts:
+    aliases:
+      - cash
+      - balance
+    checks:
+      opening_below_withdrawn:
+        description: The opening balance would be less than what withdrawals already took.
+        label: Opening Below Withdrawn
+    description: "An investor's cash: what the broker held before this agent, plus what their sales and executed stop-loss orders left, less what they withdrew. It is read from those records, never written."
+    fields:
+      available:
+        description: The cash that can be withdrawn now
+        label: Cash Available
+      credited:
+        description: What the account held plus what its sales and executed stop-loss orders left
+        label: Credited
+      label:
+        label: Name
+      opening_balance:
+        description: The cash the account held when it was loaded
+        label: Opening Balance
+      proceeds:
+        description: What sales and executed stop-loss orders left in cash
+        label: Proceeds
+      sale_proceeds:
+        description: What sales made now left in cash
+        label: From Sales
+      stop_proceeds:
+        description: What executed stop-loss orders left in cash
+        label: From Stop-Loss Orders
+      withdrawn:
+        description: What withdrawals took, one the back office rejected excluded
+        label: Withdrawn
+    label: Cash accounts
+  holdings:
+    aliases:
+      - holding
+      - position
+      - shares
+    checks:
+      units_below_what_left:
+        description: The position would hold fewer units than have already been sold.
+        label: Units Below What Left
+    description: What an investor holds. Long positions only. What is still held is what a sale or an executed stop-loss order has not sold.
+    fields:
+      asset:
+        description: The asset held
+        label: Asset
+      asset_name:
+        description: Its asset's name
+        label: Asset Name
+      cash_account:
+        description: The account the cash of what is sold from this position goes to
+        label: Cash Account
+      current_price:
+        description: Its asset's current price
+        label: Current Price
+      max_distance:
+        description: Its asset's maximum distance
+        label: Maximum Distance
+      review_threshold:
+        description: The review threshold of its asset
+        label: Review Threshold
+      symbol:
+        description: Its asset's ticker symbol
+        label: Symbol
+      units:
+        description: How many units are held
+        label: Units
+      units_held:
+        description: Units still held
+        label: Units Held
+      units_sold:
+        description: Units sold now
+        label: Units Sold
+      units_stopped:
+        description: Units sold by stop-loss orders that were executed
+        label: Units Sold by Stop-Loss
+    label: Positions
+  payout_accounts:
+    description: Where an investor's cash can be sent. The back office loads each account.
+    fields:
+      cash_account:
+        description: The cash a withdrawal to this account is taken from
+        label: Cash Account
+      cash_available:
+        description: The cash that can be withdrawn now
+        label: Cash Available
+      label:
+        label: Label
+    label: Payout Accounts
+  sales:
+    aliases:
+      - sale
+      - sell
+    checks:
+      confirm_sale:
+        description: "A sale is final: the units leave your position now, at the price shown, and the cash goes to your account. Confirm that you want to sell."
+        label: Confirm Sale
+      price_unknown_for_sale:
+        description: The back office has loaded no price for this asset, so it cannot be sold now. Ask the back office to load it.
+        label: Price Unknown
+      sale_over_holding:
+        description: The sale asks for more units than the position still holds.
+        label: More Units than Held
+      sale_price_moved:
+        description: The price shown is not the asset's price now. Look at the price again and ask for the sale at it.
+        label: Price Moved
+    description: "A sale of a position, now, at the asset's price. It is simulated: no broker is sent anything. The units leave the position and the cash reaches the account in the same record."
+    fields:
+      holding:
+        description: The position sold from
+        label: Position
+      price:
+        description: "The price per unit it is sold at: the asset price now"
+        label: Price
+      proceeds:
+        description: "The cash the sale leaves: units times price"
+        label: Proceeds
+      units:
+        description: How many units are sold
+        label: Units
+    label: Sales
+  stop_orders:
+    aliases:
+      - stop-loss
+      - stop
+    checks:
+      change_over_threshold:
+        description: With these values the order would be worth more than its asset's review threshold. Cancel it and place a new one, which goes to the back office for approval.
+        label: Change Over the Threshold
+      confirm_order:
+        description: A stop-loss may end in a sale when the price reaches the trigger price, and the final sale price can differ if the market moves fast. Confirm that you want to record this order with these values.
+        label: Confirm Order
+      confirm_order_change:
+        description: A stop-loss may end in a sale when the price reaches the trigger price, and the final sale price can differ if the market moves fast. Confirm that you want to change this order to these values.
+        label: Confirm Change
+      executed_at_the_current_price:
+        description: "An order is executed at the asset's price now: load the price and give it."
+        label: Executed at the Price Now
+      executed_proceeds:
+        description: The proceeds of an execution are its units times its executed price.
+        label: Execution Proceeds Wrong
+      execution_is_final:
+        description: An executed order is final, so its price and proceeds, which the cash was credited from, are not written again.
+        label: Execution Is Final
+      order_not_active:
+        description: Only an active order's units or trigger price can change. A pending order, or one the back office approved, is cancelled and placed again.
+        label: Order Not Active
+      price_unknown:
+        description: This asset has no current price loaded, so the order cannot be judged against it. Ask the back office to load the price and try again.
+        label: No Current Price
+      review_required:
+        description: This order is worth more than its asset's review threshold, so only the back office can approve it.
+        label: Needs Approval
+      trigger_at_or_above_price:
+        description: The trigger price is at or above the asset's current price, so the order would trigger at once. Confirm that this is what you want, or give another price.
+        label: Immediate Trigger
+      trigger_at_or_above_price_on_change:
+        description: The trigger price is at or above the asset's current price, so the order would trigger at once. Confirm that this is what you want, or give another price.
+        label: Immediate Trigger
+      trigger_not_reached:
+        description: The asset's price has not reached this order's trigger price, so it is not executed.
+        label: Trigger Not Reached
+      trigger_too_far:
+        description: The trigger price is further from the current price than this asset allows. Give a closer price.
+        label: Trigger Too Far
+      two_signatures_for_approval:
+        description: An order over its asset's review threshold is approved by two different people of the back office, whoever moves it.
+        label: Two Signatures
+      units_no_longer_held:
+        description: "The position no longer holds the units of this order: a sale took them."
+        label: Units No Longer Held
+      units_over_holding:
+        description: The order asks for more units than the position holds.
+        label: More Units than the Position
+    description: "A stop-loss order. It is recorded, and when the back office triggers it, it is a sale: the units leave the position and the cash reaches the account in the same move."
+    fields:
+      executed_price:
+        description: The price per unit it was executed at
+        label: Executed Price
+      holding:
+        description: The position the stop is placed on
+        label: Position
+      needs_review:
+        description: Whether the order is worth more than its asset's review threshold, so the back office approves it
+        label: Needs Approval
+      proceeds:
+        description: "The cash the execution left: units times executed price"
+        label: Proceeds
+      status:
+        description: Whether the order is pending, active, approved by the back office, rejected, triggered or cancelled
+        label: Order Status
+        transitions:
+          active->cancelled:
+            description: Cancels this stop-loss order.
+            label: Cancel Order
+          active->triggered:
+            description: "Executes this order: it is sold at the current price and the cash goes to the position's account."
+            label: Execute Order
+          approved->cancelled:
+            description: Cancels this stop-loss order.
+            label: Cancel Order
+          approved->triggered:
+            description: "Executes this order: it is sold at the current price and the cash goes to the position's account."
+            label: Execute Order
+          requested->active:
+            description: Activates an order within its asset's review threshold.
+            label: Activate Order
+          requested->approved:
+            description: Approves an order over its asset's review threshold.
+            label: Approve Order
+          requested->cancelled:
+            description: Cancels this pending order.
+            label: Cancel Order
+          requested->rejected:
+            description: Closes as rejected an order the back office did not approve.
+            label: Reject Order
+        values:
+          active: Active
+          approved: Approved
+          cancelled: Cancelled
+          rejected: Rejected
+          requested: Pending
+          triggered: Triggered
+      trigger_price:
+        description: The price at which the order triggers
+        label: Trigger Price
+      trigger_reached:
+        description: Whether the current price has reached the trigger price
+        label: Trigger Reached
+      units:
+        description: How many units the order covers
+        label: Units
+    label: Stop-Loss Orders
+  users:
+    fields:
+      email:
+        label: Email
+      full_name:
+        label: Full name
+      name:
+        label: Name
+      user_name:
+        label: Username
+    label: Users
+  withdrawal_requests:
+    checks:
+      confirm_withdrawal:
+        description: A withdrawal sends cash out of your account to the payout account shown. Confirm that you want to request this withdrawal.
+        label: Confirm Withdrawal
+      withdrawal_over_cash:
+        description: The withdrawal asks for more than the cash available.
+        label: More than the Cash Available
+    description: A request to withdraw cash to one of the investor's payout accounts. The back office pays it or rejects it.
+    fields:
+      account:
+        description: The payout account the cash is sent to
+        label: Payout Account
+      amount:
+        description: How much is withdrawn
+        label: Amount
+      status:
+        description: Whether the withdrawal waits, was paid or was rejected
+        label: Withdrawal Status
+        transitions:
+          requested->paid:
+            description: Pays this withdrawal to the payout account.
+            label: Pay Withdrawal
+          requested->rejected:
+            description: "Closes this withdrawal as rejected: the cash stays in the account."
+            label: Reject Withdrawal
+        values:
+          paid: Paid
+          rejected: Rejected
+          requested: Pending
+    label: Withdrawal Requests
+flows:
+  route_order:
+    description: Activates a new order within its asset's review threshold, and sends the others to the back office to approve
+    label: Order Review
+    on_completion:
+      routed:
+        control_message: Order {{state.order_id}} is active, or waits for the back office.
+llm_services:
+  claude-sonnet:
+    description: The assistant that answers first.
+    label: Claude Sonnet
+  gemini-flash:
+    description: Answers when the assistant before it cannot.
+    label: Gemini Flash-Lite
+mcp_servers:
+  broker:
+    allowed_tools:
+      send_order:
+        description: Sends a triggered stop order to the broker. Simulated — nothing is sold. The units and the asset symbol are taken from the records, never written by the assistant.
+        inputs:
+          holding:
+            description: The holding of that order; its asset symbol is what is sent.
+          order:
+            description: The triggered stop order to send; its units are what is sent.
+    description: The broker a triggered order is sent to. SIMULATED for the demo — no real market exists there and nothing is sold.
+    label: Broker (simulated)
+metadata:
+  label: Investment Account
+roles:
+  back_office:
+    description: Loads prices, positions and cash, approves or rejects the stop-loss orders over the review threshold, executes the orders that reached their price, pays or rejects withdrawals, and changes each asset's maximum distance and threshold.
+    label: Back Office
+  investor:
+    description: An investor who sees their positions and cash, sets, changes and cancels stop-losses, sells now, and withdraws cash to an account of their own.
+    label: Investor
+  order_router:
+    description: Machine role that moves a new order to active or asks the back office to approve it, and holds no other authority
+    label: Order Router
+  price_feed:
+    description: "Machine role of the market feed: loads each asset's current price and has no other authority."
+    label: Price Feed
+topic_refusals:
+  _hard_fallback:
+    control_message: I can't process this request because it may involve a regulated boundary. I can help you with your positions, stop-loss orders, sales and withdrawals.
+    description: A regulated boundary could not be classified with confidence.
+    label: Regulated boundary
+  investment_advice:
+    control_message: I can't recommend a price or give investment advice. I can explain how a stop-loss works and, once you have chosen a price, help you record it. To choose one for your goals, talk to an adviser.
+    description: Requests for which stop-loss price to choose, buy or sell recommendations, price predictions or personalized investment advice.
+    label: Investment advice

@@ -1,0 +1,19 @@
+{
+  "metadata": {
+    "format_version": "1.0",
+    "tenant": "shared-budget",
+    "description": "What a company sets up before its first request: the budgets that several requesters draw on and the approval threshold."
+  },
+
+  "users": [],
+
+  "records": {
+    "budgets": [
+      { "id": 1, "data": {"name": "Operations", "amount": 50000} },
+      { "id": 2, "data": {"name": "Marketing", "amount": 20000} }
+    ],
+    "approval_policy": [
+      { "id": 1, "data": {"approval_threshold": 10000} }
+    ]
+  }
+}

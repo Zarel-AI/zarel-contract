@@ -16,7 +16,9 @@
 
 import { ownValue } from '@zarel-ai/core';
 import { CANONICAL_LOCALE, type Locale } from '../parser/locale.js';
+import { ENTITY_ACTIONS, type EntityAction } from '../schemas/intent.js';
 import type { LocaleBlock, LocalizedContent } from './types/localized-content.js';
+import type { EntityOperationContent, EntityOperationTexts } from './types/entity-operations.js';
 
 export interface ResolvedLabelPair {
     readonly label: string;
@@ -91,6 +93,26 @@ export function resolveControlMessage(
 ): string | undefined {
     return readBlock(i18n, locale)?.controlMessage
         ?? readBlock(i18n, CANONICAL_LOCALE)?.controlMessage;
+}
+
+/**
+ * What each generic record verb of an entity is for, in the words of ONE locale, resolved once
+ * (`entities.<name>.operations.<verb>.description` in the sidecars): requested locale, then canonical.
+ * A verb with no description is absent, never filled with a template, so every surface that renders
+ * an entity's tools renders exactly this and builds no sentence of its own. Absent when no verb has one.
+ */
+export function resolveEntityOperations(
+    operations: EntityOperationContent | undefined,
+    locale: Locale,
+): EntityOperationTexts | undefined {
+    if (operations === undefined) return undefined;
+    const out: Partial<Record<EntityAction, string>> = {};
+    for (const verb of ENTITY_ACTIONS) {
+        const content = operations[verb];
+        const description = readBlock(content, locale)?.description ?? readBlock(content, CANONICAL_LOCALE)?.description;
+        if (description !== undefined) out[verb] = description;
+    }
+    return Object.keys(out).length > 0 ? out : undefined;
 }
 
 export function resolveLocaleLabel(

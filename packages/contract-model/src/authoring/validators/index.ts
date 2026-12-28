@@ -17,8 +17,5 @@
 // Full parser + Zod schema suite.
 export * from '../../parser/index.js';
 
-// Tool-catalog Zod schemas.
-export * from '../../schemas/tool-catalog.js';
-
 // Intent-foundation Zod schemas + value helpers.
 export { ActorTypeSchema, ChannelNameSchema, KebabSlugSchema, KEBAB_SLUG_PATTERN, RESERVED_CHANNEL_NAMES, IntentStatusSchema, ActorContextSchema, IntentSourceSchema, QueryOperatorSchema, PaginationSchema, BaseIntentSchema, ValidationErrorSchema, ValidationResultSchema, createTimestamp } from '../../schemas/intent-foundation.js';

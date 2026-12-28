@@ -1,0 +1,185 @@
+entities:
+  deliveries:
+    aliases:
+      - delivery
+      - receipt
+      - goods received
+    checks:
+      not_more_than_ordered:
+        description: More cannot be received than was ordered.
+        label: Not more than ordered
+      only_for_open_orders:
+        description: Deliveries can only be recorded for orders that are open.
+        label: Only for open orders
+    description: What the warehouse received against an order, one record per delivery.
+    fields:
+      note:
+        label: Note
+      quantity:
+        label: Quantity received
+      request:
+        label: Purchase request
+    label: Deliveries
+  purchase_policy:
+    description: The one record holding the approval limit. Finance changes it.
+    fields:
+      approval_limit:
+        description: Up to this amount a manager's approval is enough; above it finance must approve too.
+        label: Approval limit
+    label: Purchase policy
+  purchase_requests:
+    aliases:
+      - purchase
+      - request
+      - order
+      - orders
+    checks:
+      a_reason_is_stated:
+        description: A rejection, a cancellation or a closing with what arrived needs its reason.
+        label: A reason is stated
+      cancel_ordered_only_if_nothing_arrived:
+        description: Goods have already arrived, so the order cannot be cancelled.
+        label: Cancel only before anything arrives
+      close_only_when_complete:
+        description: The order cannot be closed until everything ordered has arrived.
+        label: Close only when it has all arrived
+      close_short_needs_some_delivery:
+        description: Closing with what was received needs a partial delivery.
+        label: Close short only after a partial delivery
+      finance_only_over_limit:
+        description: This amount is within the limit, so the manager's approval is enough.
+        label: Finance approves above the limit
+      manager_alone_only_under_limit:
+        description: This amount is above the limit, so it needs finance approval.
+        label: A manager approves up to the limit
+      no_self_approval_finance:
+        description: Nobody can approve their own request.
+        label: Nobody approves their own request
+      no_self_approval_manager:
+        description: Nobody can approve their own request.
+        label: Nobody approves their own request
+      order_needs_registered_supplier:
+        description: The order needs an active, registered supplier.
+        label: Only registered suppliers
+      supplier_fixed_once_ordered:
+        description: The supplier cannot change once the order is placed.
+        label: The supplier is fixed once ordered
+    description: What a person asks to buy, and where it stands until it has arrived or been closed.
+    fields:
+      decision_reason:
+        description: Why the request was rejected or cancelled, or why the order was closed with what had arrived.
+        label: Reason
+      estimated_amount:
+        description: What the person expects the purchase to cost in total.
+        label: Estimated amount
+      item:
+        label: Item
+      quantity:
+        label: Quantity
+      reason:
+        label: Why it is needed
+      received_quantity:
+        description: "Computed: the sum of the deliveries recorded against the order."
+        label: Quantity received
+      requester_name:
+        label: Requested by
+      status:
+        label: Status
+        transitions:
+          approved->cancelled:
+            description: The requester cancels before it is ordered and says why.
+            label: Cancel
+          approved->ordered:
+            description: Purchasing orders from a registered supplier.
+            label: Place the order
+          ordered->cancelled:
+            description: Purchasing cancels an order nothing has arrived for, and says why.
+            label: Cancel the order
+          ordered->closed:
+            description: The warehouse closes the order once everything ordered has arrived.
+            label: Close
+          ordered->closed_short:
+            description: Purchasing closes the order with what was received, because the rest will not come, and says so.
+            label: Close with what arrived
+          pending_finance->approved:
+            description: Finance approves a request above the limit.
+            label: Approve
+          pending_finance->cancelled:
+            description: The requester cancels before finance decides and says why.
+            label: Cancel
+          pending_finance->rejected:
+            description: Finance rejects the request and says why.
+            label: Reject
+          pending_manager->approved:
+            description: The manager approves a request within the limit.
+            label: Approve
+          pending_manager->cancelled:
+            description: The requester cancels before it is approved and says why.
+            label: Cancel
+          pending_manager->pending_finance:
+            description: The manager approves and the amount is above the limit, so finance must approve too.
+            label: Pass to finance
+          pending_manager->rejected:
+            description: The manager rejects the request and says why.
+            label: Reject
+        values:
+          approved: Approved
+          cancelled: Cancelled
+          closed: Closed
+          closed_short: Closed with what arrived
+          ordered: Ordered
+          pending_finance: Waiting for finance
+          pending_manager: Waiting for a manager
+          rejected: Rejected
+      supplier:
+        label: Supplier
+    label: Purchase requests
+    operations:
+      create:
+        description: Request something to be bought. Not for invoices or payments to suppliers, which accounting handles elsewhere.
+  suppliers:
+    aliases:
+      - vendor
+      - vendors
+      - supplier
+    description: The suppliers purchasing may order from.
+    fields:
+      contact_person:
+        label: Contact person
+      email:
+        label: Email
+      name:
+        label: Name
+      status:
+        label: Status
+        transitions:
+          active->retired:
+            description: A retired supplier can no longer be ordered from.
+            label: Retire supplier
+        values:
+          active: Registered
+          retired: Retired
+    label: Suppliers
+  users:
+    fields:
+      email:
+        label: Email
+      full_name:
+        label: Full name
+      name:
+        label: Sign-in name
+    label: People
+metadata:
+  description: Staff ask for purchases; managers and finance approve them by amount; purchasing orders from registered suppliers; the warehouse receives them.
+  label: Purchase orders
+roles:
+  finance:
+    label: Finance
+  manager:
+    label: Manager
+  purchasing:
+    label: Purchasing
+  user:
+    label: Staff
+  warehouse:
+    label: Warehouse

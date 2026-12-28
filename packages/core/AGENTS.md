@@ -1,7 +1,7 @@
 # AGENTS.md — @zarel-ai/core
 
 Shared kernel (Layer 0, publishable, MIT): `Result`, branded IDs, the `DomainError` hierarchy,
-`Guard`, `hasKey` / `KeyTable`, and the structured logger. The exports are `src/index.ts`.
+`hasKey`, and the structured logger. The exports are `src/index.ts`.
 
 - Zero runtime dependencies — keep it that way. Publishable, so it never imports
   `runtime/packages/` (`publishable-packages-no-private-runtime-imports`); private helpers belong in

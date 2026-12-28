@@ -453,5 +453,3 @@ export function canonicalizeDatetimeFields(
     }
     return out;
 }
-
-export { zonedCivil, type ZonedCivil, type CivilMinute } from './zoned-civil.js';

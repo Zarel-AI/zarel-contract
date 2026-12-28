@@ -1,0 +1,76 @@
+{
+  "metadata": {
+    "format_version": "1.0",
+    "tenant": "rental_management",
+    "description": "Fictional people, six properties and their leases, rent months, repairs and deposits, standing on the policy of the setup."
+  },
+
+  "users": [
+    { "user_name": "sofia-staff", "roles": ["staff"] },
+    { "user_name": "marcos-manager", "roles": ["staff", "manager"] },
+    { "user_name": "olga-owner", "roles": ["property_owner"] },
+    { "user_name": "oscar-owner", "roles": ["property_owner"] },
+    { "user_name": "olivia-owner", "roles": ["property_owner"] },
+    { "user_name": "rita-renter", "roles": ["renter"] },
+    { "user_name": "ruben-renter", "roles": ["renter"] },
+    { "user_name": "rosa-renter", "roles": ["renter"] },
+    { "user_name": "raul-renter", "roles": ["renter"] }
+  ],
+
+  "records": {
+    "users": [
+      { "id": 2, "owner_name": "sofia-staff", "data": {"name": "sofia-staff", "full_name": "Sofia Reyes", "email": "sofia@example.com", "phone": "+15550201"} },
+      { "id": 3, "owner_name": "marcos-manager", "data": {"name": "marcos-manager", "full_name": "Marcos Duarte", "email": "marcos@example.com", "phone": "+15550202"} },
+      { "id": 4, "owner_name": "olga-owner", "data": {"name": "olga-owner", "full_name": "Olga Whitman", "email": "olga@example.com", "phone": "+15550211"} },
+      { "id": 5, "owner_name": "oscar-owner", "data": {"name": "oscar-owner", "full_name": "Oscar Lindqvist", "email": "oscar@example.com", "phone": "+15550212"} },
+      { "id": 6, "owner_name": "olivia-owner", "data": {"name": "olivia-owner", "full_name": "Olivia Hartmann", "email": "olivia@example.com", "phone": "+15550213"} },
+      { "id": 7, "owner_name": "rita-renter", "data": {"name": "rita-renter", "full_name": "Rita Alvarez", "email": "rita@example.com", "phone": "+15550221"} },
+      { "id": 8, "owner_name": "ruben-renter", "data": {"name": "ruben-renter", "full_name": "Ruben Castillo", "email": "ruben@example.com", "phone": "+15550222"} },
+      { "id": 9, "owner_name": "rosa-renter", "data": {"name": "rosa-renter", "full_name": "Rosa Mendel", "email": "rosa@example.com", "phone": "+15550223"} },
+      { "id": 10, "owner_name": "raul-renter", "data": {"name": "raul-renter", "full_name": "Raul Okafor", "email": "raul@example.com", "phone": "+15550224"} }
+    ],
+    "properties": [
+      { "id": 1, "owner_name": "olga-owner", "data": {"address": "12 Maple Street, Apt 3", "monthly_rent": 1200, "landlord": 4} },
+      { "id": 2, "owner_name": "olga-owner", "data": {"address": "48 Harbor Road, Apt 7", "monthly_rent": 950, "landlord": 4} },
+      { "id": 3, "owner_name": "oscar-owner", "data": {"address": "5 Cedar Lane", "monthly_rent": 1500, "landlord": 5} },
+      { "id": 4, "owner_name": "oscar-owner", "data": {"address": "230 Elm Avenue, Unit B", "monthly_rent": 800, "landlord": 5} },
+      { "id": 5, "owner_name": "olivia-owner", "data": {"address": "9 Willow Court", "monthly_rent": 1100, "landlord": 6} },
+      { "id": 6, "owner_name": "olivia-owner", "data": {"address": "77 Birch Boulevard, Apt 12", "monthly_rent": 1350, "landlord": 6} }
+    ],
+    "leases": [
+      { "id": 1, "owner_name": "rita-renter", "data": {"property": 1, "start_date": "2026-03-01", "end_date": "2027-02-28", "monthly_rent": 1200, "due_day": 1, "deposit_paid": 1200, "status": "active", "renter": 7, "landlord": 4} },
+      { "id": 2, "owner_name": "ruben-renter", "data": {"property": 2, "start_date": "2025-12-01", "end_date": "2026-11-30", "monthly_rent": 950, "due_day": 1, "deposit_paid": 950, "status": "ended", "renter": 8, "landlord": 4} },
+      { "id": 3, "owner_name": "rosa-renter", "data": {"property": 3, "start_date": "2026-01-01", "end_date": "2027-12-31", "monthly_rent": 1500, "due_day": 5, "deposit_paid": 1500, "status": "ended_early", "inspected_on": "2026-12-10", "inspection_notes": "Cracked bedroom window pane; the rest in good order.", "renter": 9, "landlord": 5} },
+      { "id": 4, "owner_name": "raul-renter", "data": {"property": 4, "start_date": "2025-06-01", "end_date": "2026-05-31", "monthly_rent": 800, "due_day": 10, "deposit_paid": 800, "status": "closed", "inspected_on": "2026-06-03", "inspection_notes": "Carpet needs a professional clean.", "deposit_settled_on": "2026-06-10", "deposit_refunded": 680, "renter": 10, "landlord": 5} },
+      { "id": 5, "owner_name": "raul-renter", "data": {"property": 6, "start_date": "2026-07-01", "end_date": "2027-06-30", "monthly_rent": 1350, "due_day": 15, "deposit_paid": 1350, "status": "active", "renter": 10, "landlord": 6} }
+    ],
+    "rent_charges": [
+      { "id": 1, "owner_name": "sofia-staff", "data": {"lease": 1, "due_date": "2026-10-01", "amount": 1200, "late_after_days": 5, "status": "paid", "paid_on": "2026-10-02", "amount_received": 1200, "bank_reference": "TRF-20261002-0417"} },
+      { "id": 2, "owner_name": "sofia-staff", "data": {"lease": 1, "due_date": "2026-11-01", "amount": 1200, "late_after_days": 5, "status": "paid", "paid_on": "2026-11-03", "amount_received": 1200, "bank_reference": "TRF-20261103-0229"} },
+      { "id": 3, "owner_name": "sofia-staff", "data": {"lease": 1, "due_date": "2026-12-01", "amount": 1200, "late_after_days": 5, "status": "late"} },
+      { "id": 4, "owner_name": "sofia-staff", "data": {"lease": 2, "due_date": "2026-10-01", "amount": 950, "late_after_days": 5, "status": "paid", "paid_on": "2026-10-01", "amount_received": 950, "bank_reference": "TRF-20261001-0118"} },
+      { "id": 5, "owner_name": "sofia-staff", "data": {"lease": 2, "due_date": "2026-11-01", "amount": 950, "late_after_days": 5, "status": "paid", "paid_on": "2026-11-02", "amount_received": 950, "bank_reference": "TRF-20261102-0360"} },
+      { "id": 6, "owner_name": "sofia-staff", "data": {"lease": 3, "due_date": "2026-11-05", "amount": 1500, "late_after_days": 5, "status": "paid", "paid_on": "2026-11-05", "amount_received": 1500, "bank_reference": "TRF-20261105-0094"} },
+      { "id": 7, "owner_name": "sofia-staff", "data": {"lease": 4, "due_date": "2026-05-10", "amount": 800, "late_after_days": 5, "status": "paid", "paid_on": "2026-05-11", "amount_received": 800, "bank_reference": "TRF-20260511-0071"} },
+      { "id": 8, "owner_name": "sofia-staff", "data": {"lease": 5, "due_date": "2026-11-15", "amount": 1350, "late_after_days": 5, "status": "paid", "paid_on": "2026-11-14", "amount_received": 1350, "bank_reference": "TRF-20261114-0203"} },
+      { "id": 9, "owner_name": "sofia-staff", "data": {"lease": 5, "due_date": "2026-12-15", "amount": 1350, "late_after_days": 5, "status": "due"} }
+    ],
+    "maintenance_requests": [
+      { "id": 1, "owner_name": "rita-renter", "data": {"lease": 1, "description": "The kitchen tap drips all day.", "urgency": "normal", "status": "open"} },
+      { "id": 2, "owner_name": "rita-renter", "data": {"lease": 1, "description": "The heater in the living room does not turn on.", "urgency": "high", "status": "open"} },
+      { "id": 3, "owner_name": "raul-renter", "data": {"lease": 5, "description": "The bathroom light flickers.", "urgency": "low", "status": "in_progress"} },
+      { "id": 4, "owner_name": "rita-renter", "data": {"lease": 1, "description": "The latch of the bedroom window is broken.", "urgency": "normal", "status": "closed", "final_cost": 75} },
+      { "id": 5, "owner_name": "raul-renter", "data": {"lease": 5, "description": "The hallway walls need repainting.", "urgency": "low", "status": "declined"} }
+    ],
+    "estimates": [
+      { "id": 1, "owner_name": "olga-owner", "data": {"request": 2, "contractor": "Northside Heating Services", "amount": 650, "status": "submitted", "lease": 1, "landlord": 4} },
+      { "id": 2, "owner_name": "olivia-owner", "data": {"request": 3, "contractor": "BrightSpark Electrical", "amount": 120, "status": "cleared", "lease": 5, "landlord": 6} },
+      { "id": 3, "owner_name": "olga-owner", "data": {"request": 4, "contractor": "Quick Fix Carpentry", "amount": 80, "status": "cleared", "lease": 1, "landlord": 4} },
+      { "id": 4, "owner_name": "olivia-owner", "data": {"request": 5, "contractor": "Fresh Coat Painters", "amount": 900, "status": "refused", "refusal_reason": "The walls were painted two years ago; not worth this amount now.", "lease": 5, "landlord": 6} }
+    ],
+    "deposit_deductions": [
+      { "id": 1, "owner_name": "rosa-renter", "data": {"lease": 3, "kept_for": "Replace the cracked bedroom window pane", "amount": 150} },
+      { "id": 2, "owner_name": "raul-renter", "data": {"lease": 4, "kept_for": "Professional carpet cleaning", "amount": 120} }
+    ]
+  }
+}

@@ -11,7 +11,7 @@
  * once by L1 at composition (see `@zarel-ai/expression-engine`'s `expression-compiler.ts`).
  */
 
-import { ValidationError, ownValue } from '@zarel-ai/core';
+import { ValidationError, ownValue, epochToDateString, msOfDayToTimeString } from '@zarel-ai/core';
 import {
     datetimeLiteralText,
     type AggregationFunction,
@@ -86,6 +86,8 @@ export function createCompiler(ports: CompilerPorts, mode: EvaluationMode = 'eng
             // Calendar arithmetic — routed to the injected CalendarArithmetic
             // resolver, dispatching on the anchor's port-supplied classification.
             return compileCalendarOp(node.op, ports.classifyCalendarAnchor(node.leftKind), node.left, node.right, compileNode);
+        case 'TemporalText':
+            return compileTemporalText(node.form, node.operand, compileNode);
         case 'Identifier':
             return failClosed ? compileIdentifierStrict(node.name) : compileIdentifier(node.name);
         case 'Member':
@@ -309,6 +311,38 @@ function compileUnaryFailClosed(
 ): CompiledExpression {
     const compiled = compileNode(operand);
     return (ctx) => failClosedUnary(operator, compiled(ctx));
+}
+
+// ============================================================================
+// TEMPORAL TEXT
+// ============================================================================
+
+/**
+ * Compile a `TemporalTextNode`: the operand of a text join, read as the text its field stores.
+ * A `plain` operand holds a UTC-ms epoch and reads as its day; a `text` operand holds
+ * milliseconds-of-day and reads as its time; a `zoned` operand's instant discarded its zone, so
+ * the RAW stored text is read (the analyze pass guarantees an `Identifier` or `DatetimeLiteral`).
+ * Null-propagating, and a value the form cannot render is `null` — never the number.
+ */
+function compileTemporalText(
+    form: 'plain' | 'zoned' | 'text',
+    operand: ExpressionAST,
+    compileNode: CompileNode,
+): CompiledExpression {
+    if (form === 'zoned') {
+        if (operand.type === 'DatetimeLiteral') return () => datetimeLiteralText(operand);
+        if (operand.type === 'Identifier') {
+            const { name } = operand;
+            return (ctx) => (ctx.rawDatetime ? ctx.rawDatetime(name) : null);
+        }
+        return () => null;
+    }
+    const compiled = compileNode(operand);
+    const render = form === 'plain' ? epochToDateString : msOfDayToTimeString;
+    return (ctx) => {
+        const value = compiled(ctx);
+        return value == null ? null : render(value);
+    };
 }
 
 // ============================================================================

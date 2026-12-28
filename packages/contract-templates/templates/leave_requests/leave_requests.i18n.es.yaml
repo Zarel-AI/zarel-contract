@@ -1,0 +1,269 @@
+actions:
+  approve_leave:
+    description: Aprobar una solicitud de días libres
+  cancel_leave:
+    description: Cancelar la propia solicitud antes de que empiece
+  close_leave:
+    description: Cerrar una solicitud cuyo último día pasó
+  reject_leave:
+    description: Rechazar una solicitud de días libres, indicando por qué
+  state_leave_document:
+    description: Indicar la referencia del documento que necesita una solicitud
+entities:
+  holidays:
+    checks:
+      falls_on_a_working_day:
+        description: Un feriado en fin de semana no quita un día laborable, así que no se registra.
+        label: De lunes a viernes
+    description: Un día, de lunes a viernes, en que nadie de su calendario trabaja.
+    fields:
+      calendar:
+        label: Calendario
+      calendar_day:
+        description: "Calculado: un calendario tiene cada día una sola vez."
+        label: Calendario y día
+      day:
+        label: Día
+      name:
+        label: Feriado
+    label: Feriados
+  leave_balances:
+    checks:
+      never_below_what_is_committed:
+        description: Los días otorgados no pueden ser menos que los ya pedidos o tomados.
+        label: Nunca por debajo de lo pedido o tomado
+    description: Los días que una persona tiene para un año, y lo que queda de ellos.
+    fields:
+      days_committed:
+        description: "Calculado: los días de sus solicitudes pendientes, aprobadas o tomadas."
+        label: Días pedidos o tomados
+      days_granted:
+        label: Días otorgados
+      days_left:
+        description: "Calculado: lo otorgado menos lo pedido o tomado."
+        label: Días restantes
+      employee:
+        label: Empleado
+      employee_year:
+        description: "Calculado: una persona tiene un saldo por año."
+        label: Empleado y año
+      is_mine:
+        description: "Calculado: si el saldo es de quien lee."
+        label: Mío
+      is_my_team:
+        description: "Calculado: si quien lee es el gerente de esta persona."
+        label: De mi equipo
+      year:
+        label: Año
+    label: Saldos
+  leave_requests:
+    aliases:
+      - vacaciones
+      - licencia
+      - día libre
+      - ausencia
+    checks:
+      a_reason_is_stated:
+        description: Rechazar una solicitud exige decir por qué.
+        label: Se indica el motivo
+      asked_for_oneself:
+        description: Una persona pide solo sus propios días.
+        label: Cada quien pide lo suyo
+      cancel_only_before_it_starts:
+        description: Los días aprobados solo se pueden cancelar antes del primero.
+        label: Cancelar antes de que empiece
+      days_are_the_working_days:
+        description: Los días deben ser los lunes a viernes del período que no sean feriados del calendario de la persona.
+        label: Los días son los laborables
+      last_day_not_before_first:
+        description: El último día no puede ser anterior al primero.
+        label: El último día no es anterior al primero
+      leave_type_is_active:
+        description: Este tipo de licencia ya no se usa.
+        label: Un tipo de licencia en uso
+      needs_a_manager:
+        description: No tiene un gerente registrado, así que nadie podría decidir esta solicitud. Pida a recursos humanos que le asigne uno.
+        label: Alguien puede decidirla
+      never_ones_own_request:
+        description: Nadie aprueba sus propios días libres.
+        label: Nunca la propia
+      no_overlap:
+        description: Estos días se superponen con otra solicitud de la misma persona pendiente, aprobada o tomada.
+        label: Nunca dos ausencias a la vez
+      short_notice_waits_for_hr:
+        description: Estos días empiezan antes de lo que permite la anticipación de este tipo de licencia, así que recursos humanos decide si se pueden pedir.
+        label: Con poca anticipación espera a recursos humanos
+      taken_only_after_the_last_day:
+        description: Una solicitud se cierra solo cuando pasó su último día.
+        label: Se cierra después del último día
+      the_balance_is_ones_own_of_that_year:
+        description: El saldo debe ser el de la persona, y ambos días deben caer en su año. Pida cada año por separado.
+        label: El saldo de la persona de ese año
+      the_document_is_stated:
+        description: Este tipo de licencia necesita la referencia de un documento antes de aprobarse.
+        label: Se indica el documento
+      what_was_decided_stands:
+        description: El documento y el motivo de una solicitud cambian solo mientras espera una decisión.
+        label: Lo decidido queda firme
+      within_the_balance:
+        description: No quedan días suficientes en el saldo de este año.
+        label: Dentro del saldo
+    description: Los días que una persona pide ausentarse, y en qué punto está la solicitud.
+    fields:
+      away_from:
+        description: "Calculado: el comienzo del primer día."
+        label: Ausente desde
+      away_until:
+        description: "Calculado: el final del último día."
+        label: Ausente hasta
+      balance:
+        description: El de la persona, del año en que caen los días.
+        label: Saldo
+      calendar:
+        description: El de la persona.
+        label: Calendario
+      days:
+        description: Los lunes a viernes del período que no son feriados.
+        label: Días laborables
+      decision_reason:
+        description: Por qué se rechazó la solicitud.
+        label: Motivo
+      document_reference:
+        description: Dónde está guardado el documento, nunca lo que dice.
+        label: Referencia del documento
+      employee:
+        label: Empleado
+      first_day:
+        label: Primer día
+      is_mine:
+        description: "Calculado: si la solicitud es de quien lee."
+        label: Mía
+      is_my_team:
+        description: "Calculado: si quien lee es el gerente de esta persona."
+        label: De mi equipo
+      is_over:
+        description: "Calculado: si la licencia se aprobó y su último día ya pasó."
+        label: Aprobada y terminada
+      is_over_undecided:
+        description: "Calculado: si el último día ya pasó y nadie decidió."
+        label: Terminada sin decisión
+      last_day:
+        label: Último día
+      leave_type:
+        label: Tipo de licencia
+      note:
+        label: Nota
+      range_days:
+        description: "Calculado: todos los días del período."
+        label: Días corridos
+      status:
+        label: Estado
+        transitions:
+          approved->cancelled:
+            description: La persona renuncia a los días antes del primero; vuelven al saldo.
+            label: Cancelar
+          approved->taken:
+            description: El último día pasó.
+            label: Marcar como tomada
+          pending->approved:
+            description: El gerente de la persona aprueba los días.
+            label: Aprobar
+          pending->cancelled:
+            description: La persona la retira; los días vuelven al saldo.
+            label: Cancelar
+          pending->lapsed:
+            description: Nadie decidió antes de que pasara el último día; los días vuelven al saldo.
+            label: Vencer
+          pending->rejected:
+            description: El gerente de la persona la rechaza e indica por qué; los días vuelven al saldo.
+            label: Rechazar
+        values:
+          approved: Aprobada
+          cancelled: Cancelada
+          lapsed: Nunca se decidió
+          pending: Espera al gerente
+          rejected: Rechazada
+          taken: Tomada
+      uses_balance:
+        description: Igual al del tipo de licencia.
+        label: Usa el saldo
+      weekdays_in_range:
+        description: "Calculado: los días de semana del período, con los feriados incluidos."
+        label: Lunes a viernes
+    label: Solicitudes de licencia
+    operations:
+      create:
+        description: Pedir días libres. Antes, leer el registro de la propia persona, por su calendario, su saldo de ese año, el tipo de licencia y los feriados del calendario en el rango.
+  leave_types:
+    description: Las clases de licencia y las reglas de cada una.
+    fields:
+      active:
+        label: En uso
+      name:
+        label: Tipo de licencia
+      needs_document:
+        description: Si hay que indicar la referencia de un documento antes de aprobarla.
+        label: Necesita un documento
+      notice_days:
+        description: Pedida con menos anticipación que esta, espera a recursos humanos.
+        label: Días de anticipación
+      uses_balance:
+        description: Si sus días salen del saldo anual.
+        label: Usa el saldo
+    label: Tipos de licencia
+  users:
+    checks:
+      not_ones_own_manager:
+        description: Una persona no puede ser su propio gerente.
+        label: Nadie es su propio gerente
+    description: Una persona de la empresa, su gerente y su calendario.
+    fields:
+      calendar:
+        description: Los feriados que se aplican a esta persona.
+        label: Calendario
+      email:
+        label: Correo electrónico
+      full_name:
+        label: Nombre completo
+      manager:
+        description: Quién decide las solicitudes de esta persona.
+        label: Gerente
+      name:
+        label: Nombre de usuario
+    label: Usuarios
+  work_calendars:
+    description: Los feriados de un país, una ciudad o una oficina.
+    fields:
+      name:
+        label: Calendario
+    label: Calendarios laborales
+flows:
+  finish_leave:
+    description: Marca como tomada una licencia aprobada, o da por vencida una que nadie decidió, cuando pasó su último día
+llm_services:
+  backup:
+    description: Contesta cuando el asistente anterior no puede.
+    label: Gemini Flash-Lite
+  primary:
+    description: El asistente que contesta primero.
+    label: Claude Sonnet
+metadata:
+  description: "Días libres: se piden contra un saldo anual, los decide el gerente, y nunca se superponen."
+  label: Vacaciones y licencias
+roles:
+  employee:
+    description: Pide días libres y sigue sus propias solicitudes y su saldo.
+    label: Empleado
+  hr:
+    description: Fija saldos, tipos de licencia, calendarios y gerentes, y firma las solicitudes pedidas con poca anticipación.
+    label: Recursos humanos
+  leave_clock:
+    description: "Nadie lo tiene: la plataforma actúa con él para cerrar las solicitudes cuyo último día pasó."
+    label: Reloj de licencias
+  manager:
+    description: Decide las solicitudes de las personas a su cargo.
+    label: Gerente
+schedules:
+  every_night:
+    description: Cierra las solicitudes cuyo último día pasó.
+    label: Cada noche

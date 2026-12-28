@@ -1,0 +1,37 @@
+{
+  "metadata": {
+    "format_version": "1.0",
+    "tenant": "support_triage",
+    "description": "Sample data for the support triage desk: fictional people and tickets standing at different points of their life cycle"
+  },
+
+  "users": [
+    { "user_name": "admin_triage", "roles": ["customer", "support_agent", "fraud_specialist"] },
+    { "user_name": "maria_customer", "roles": ["customer"] },
+    { "user_name": "carlos_customer", "roles": ["customer"] },
+    { "user_name": "ana_customer", "roles": ["customer"] },
+    { "user_name": "agent_luis", "roles": ["support_agent"] },
+    { "user_name": "agent_sofia", "roles": ["support_agent"] },
+    { "user_name": "fraud_ana", "roles": ["fraud_specialist"] }
+  ],
+
+  "records": {
+    "users": [
+      { "owner_name": "admin_triage", "data": {"name": "admin_triage", "full_name": "Admin Triage", "email": "admin@example.com", "phone": "+15550100", "preferred_channel": "web"} },
+      { "owner_name": "maria_customer", "data": {"name": "maria_customer", "full_name": "María González", "email": "maria@example.com", "phone": "+15550101", "preferred_channel": "app"} },
+      { "owner_name": "carlos_customer", "data": {"name": "carlos_customer", "full_name": "Carlos Rivera", "email": "carlos@example.com", "phone": "+15550102", "preferred_channel": "web"} },
+      { "owner_name": "ana_customer", "data": {"name": "ana_customer", "full_name": "Ana Martínez", "email": "ana@example.com", "phone": "+15550103", "preferred_channel": "email"} },
+      { "owner_name": "agent_luis", "data": {"name": "agent_luis", "full_name": "Luis Support Agent", "email": "luis@example.com", "phone": "+15550110", "preferred_channel": "web"} },
+      { "owner_name": "agent_sofia", "data": {"name": "agent_sofia", "full_name": "Sofía Support Agent", "email": "sofia@example.com", "phone": "+15550111", "preferred_channel": "web"} },
+      { "owner_name": "fraud_ana", "data": {"name": "fraud_ana", "full_name": "Ana Fraud Specialist", "email": "fraud.ana@example.com", "phone": "+15550120", "preferred_channel": "web"} }
+    ],
+    "tickets": [
+      { "id": 1, "owner_name": "maria_customer", "data": {"status": "resolved", "original_message": "I tried to send $350 to my friend but it failed. It said transaction declined but the money was already deducted from my balance. Transaction ID is TXN-8821-KQ.", "category": "payment_failure", "subcategory": "transfer_declined_with_debit", "severity": "medium", "confidence": 0.91, "triage_action": "auto_resolve", "priority": 3, "assigned_to": "llm_agent", "sla_minutes": 120, "auto_response": "We're sorry about the issue with your $350 transfer (Ref: TXN-8821-KQ). Your balance will be restored within 1-3 business days.", "answered": true, "routing_reason": "A routine payment failure the assistant has answered"} },
+      { "id": 2, "owner_name": "carlos_customer", "data": {"status": "triaged", "original_message": "Someone made two purchases with my card that I did not authorize. One for $89 at some online store and another for $210 yesterday. My card ends in 4421.", "category": "fraud_report", "subcategory": "unauthorized_card_transactions", "severity": "critical", "confidence": 0.97, "triage_action": "flag_fraud", "priority": 1, "assigned_to": "fraud_team", "sla_minutes": 15, "routing_reason": "A fraud report goes to the fraud team"} },
+      { "id": 3, "owner_name": "ana_customer", "data": {"status": "in_progress", "original_message": "I cannot login to my account. I keep getting an 'account locked' message after I changed my password yesterday.", "category": "account_access", "subcategory": "account_locked_after_password_change", "severity": "high", "confidence": 0.88, "triage_action": "escalate_human", "priority": 2, "assigned_to": "tier1_support", "sla_minutes": 60, "routing_reason": "No rule resolves this one, it has no answer or no rule names it"} },
+      { "id": 4, "owner_name": "maria_customer", "data": {"status": "closed", "original_message": "How do I update my KYC documents? My ID expired and I need to upload a new one.", "category": "kyc_compliance", "subcategory": "document_renewal", "severity": "low", "confidence": 0.95, "triage_action": "auto_resolve", "priority": 4, "assigned_to": "llm_agent", "sla_minutes": 240, "auto_response": "To update your KYC documents, go to Settings > Documents > Upload ID. You can upload a photo of your new ID and it will be verified within 24 hours.", "answered": true, "routing_reason": "A general or identity-check question the assistant has answered"} },
+      { "id": 5, "owner_name": "carlos_customer", "data": {"status": "escalated", "original_message": "My card was blocked at a shop abroad and I cannot use it for my trip tomorrow. It ends in 7710.", "category": "card_issue", "subcategory": "card_blocked", "severity": "high", "confidence": 0.9, "triage_action": "escalate_human", "priority": 2, "assigned_to": "tier1_support", "sla_minutes": 60, "routing_reason": "A high card issue goes to tier 1"} },
+      { "id": 6, "owner_name": "ana_customer", "data": {"status": "resolved", "original_message": "A merchant charged me twice for the same order, $64 each time. Order number ORD-5530.", "category": "transaction_dispute", "subcategory": "duplicate_charge", "severity": "high", "confidence": 0.93, "triage_action": "escalate_human", "priority": 2, "assigned_to": "tier2_support", "sla_minutes": 60, "routing_reason": "A high or critical dispute goes to tier 2", "resolution_notes": "The second charge was reversed by the merchant; the customer was told it shows in 3 business days."} }
+    ]
+  }
+}

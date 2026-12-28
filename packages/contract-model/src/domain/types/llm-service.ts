@@ -34,9 +34,8 @@ export type LlmProviderFamily = string;
  * - `use`: authorises opening sessions and dispatching POST /conversation turns
  *   through the service in that scope.
  *
- * The former per-service `manage_credential` action was retired:
- * credential management is now the tenant-wide `manage_credentials` runtime
- * system action (see `RuntimeSystemAction`).
+ * Managing a service's credential is no action here: it is the tenant-wide `read`
+ * and `update` on `credentials/llm_service`, a runtime resource (see `RUNTIME_RESOURCES`).
  */
 export type LlmServicePolicyAction = 'use';
 

@@ -26,7 +26,7 @@ describe('the declaration catalog keeps the owner envelope straight (T055 ruling
     it('a row has ONE answer to "whose is this?" — never both its own and a parent\'s', () => {
         // QI-001's child-table reasoning, applied to kinds that are not children: the
         // column landed on `contract.roles` ALONE because `authorization/policies`,
-        // `authorization/system/policies` and `semantics/labels` are each keyed by the
+        // `authorization/runtime/policies` and `semantics/labels` are each keyed by the
         // role, so the role's row already answers for them. A kind holding both would be
         // two answers that can disagree, and the reset would consult the wrong one.
         const both = DECLARATION_KINDS

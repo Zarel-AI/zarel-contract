@@ -16,6 +16,7 @@ export type {
     TimeLiteralNode,
     PeriodLiteralNode,
     CalendarOpNode,
+    TemporalTextNode,
     IdentifierNode,
     MemberNode,
     BinaryNode,
@@ -27,7 +28,7 @@ export type {
     AggregationFunction,
     FieldDependency,
 } from './expression-ast.js';
-export { datetimeLiteralText, datetimeLiteralsOf, extractDependencies, MAX_BACK_REF_LINKS, backRefOf, backRefLinks, WRITTEN_ROOT, flattenReference } from './expression-ast.js';
+export { AS_OF_NAME, datetimeLiteralText, datetimeLiteralsOf, anyNode, tenantZoneReadOf, WALL_CLOCK_FUNCTIONS, extractDependencies, MAX_BACK_REF_LINKS, backRefOf, backRefLinks, WRITTEN_ROOT, flattenReference } from './expression-ast.js';
 
 export { parseExpression } from './parser.js';
 export { tokenize, ExpressionParseError } from './tokenizer.js';
@@ -39,7 +40,6 @@ export { assertResolved, failClosedBinary, failClosedUnary, isNullish, toNumber,
 export type { EvaluationMode } from './evaluation-mode.js';
 
 export { magnitudeApplies, applyMagnitude } from './coded-magnitude.js';
-
 
 export type {
     CalendarArithmetic,
@@ -57,31 +57,22 @@ export {
     MCP_ARGS_BASE,
     ACTOR_BASE,
     ACTOR_MEMBERS, ACTOR_NAME_MEMBER, ACTOR_PRESENT_MEMBER, ACTOR_ROLES_MEMBER, ACTOR_HAS_ROLE, CHECK_ACTOR_MEMBERS,
-    EVENT_TRIGGERS,
     assertExpressionScope,
     profileFor,
-    profileForEventTrigger,
     profileForCheck,
     profileForCheckedRows,
     profileForSkillRule,
-    triggerResolvesPersisted,
 } from './scope-profile.js';
 export { rootOf, closedRootOf, isSingleRoot, entityReachedBy, admitsMemberRoot, admitsAnyMemberRoot, ambiguousRootClause, describeMemberBases } from './expression-root.js';
 export type { RecordReachOf, Root, RootEntity, RootField, RootScope } from './expression-root.js';
 
 export type {
     ActorMember,
+    FixedMembers,
     MemberBase,
-    EventTrigger,
     ExpressionOperator,
     ExpressionSite,
     ParserNodeType,
     RootProfile,
     ScopeProfile,
 } from './scope-profile.js';
-
-export {
-    RESERVED_WORDS,
-    reservedWordError,
-} from './reserved-words.js';
-export type { NameKind } from './reserved-words.js';

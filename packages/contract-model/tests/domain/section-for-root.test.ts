@@ -36,7 +36,7 @@ describe('sectionForRoot — one root, one payer', () => {
         //
         // A floor, deliberately NOT `toBe(CONTRACT_SECTION_NAMES.length)`. The two counts
         // are equal only because the exceptions cancel — roots minus sections is
-        // {spec_version}, sections minus roots is {channels/credentials} — so asserting
+        // {spec_version}, sections minus roots is {channels/keys} — so asserting
         // equality encodes a coincidence. A second carved-out section would redden THIS
         // clause, sending the next reader to the parser, when the invariant actually
         // violated is the completeness of SECTIONS_NO_ROOT_DECLARES.
@@ -80,18 +80,18 @@ describe('sectionForRoot — one root, one payer', () => {
         expect(() => sectionForRoot('bogus_root' as ContractRootName)).toThrow(/not a contract root/);
     });
 
-    it('leaves `channels/credentials` charged by no root at all, with its reason recorded', () => {
+    it('leaves `channels/keys` charged by no root at all, with its reason recorded', () => {
         // A section with no root: credentials are issued through their own route, so no
         // document declares them and no publish charges it. The publish gate used to
         // carry this as a hand-written `() => false`.
         const charged: ReadonlySet<ContractSectionName> = new Set(ROOT_NAMES.map(sectionForRoot));
 
-        expect(charged.has('channels/credentials')).toBe(false);
-        expect(CATALOG.has('channels/credentials')).toBe(true);
+        expect(charged.has('channels/keys')).toBe(false);
+        expect(CATALOG.has('channels/keys')).toBe(true);
         // And the reason is DATA, so the declaration cannot rot into a bare name.
         expect(Object.keys(SECTIONS_NO_ROOT_DECLARES)).toEqual(
             CONTRACT_SECTION_NAMES.filter((s) => !(ROOT_NAMES as string[]).includes(s)),
         );
-        expect(SECTIONS_NO_ROOT_DECLARES['channels/credentials']).toMatch(/own route/);
+        expect(SECTIONS_NO_ROOT_DECLARES['channels/keys']).toMatch(/own route/);
     });
 });

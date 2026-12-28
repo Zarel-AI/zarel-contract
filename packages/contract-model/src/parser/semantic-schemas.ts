@@ -2,6 +2,7 @@
 // Copyright 2026 Nicolas Moreno
 import { z } from 'zod';
 
+import type { EntityAction } from '../schemas/intent.js';
 import { KebabSlugSchema } from '../schemas/intent-foundation.js';
 import { TransitionEndpointsSchema } from './transition-ref-schema.js';
 
@@ -72,10 +73,26 @@ export const SemanticFieldSchema = z.object({
 export const EntityAliasesSchema = z.array(z.string().trim().min(1).max(100)).min(1).max(20)
     .refine((aliases) => new Set(aliases.map((a) => a.toLowerCase())).size === aliases.length, 'aliases must be unique, ignoring case');
 
+/**
+ * entities.<name>.operations.<verb>: what a generic record verb of the entity is for, in this locale (§9d: a key is a word of
+ * the language — the verbs — or a reference). Its `description` is the sentence the verb's MCP tool and the conversation prompt's
+ * operation line carry; copy only the model reads.
+ */
+const OperationBlock = z.object({ description: z.string().min(1) }).strict().optional();
+export const SemanticOperationsSchema = z.object({
+    create: OperationBlock,
+    read: OperationBlock,
+    list: OperationBlock,
+    update: OperationBlock,
+    delete: OperationBlock,
+    availability: OperationBlock,
+}).strict() satisfies z.ZodType<{ readonly [V in EntityAction]?: { readonly description: string } }>;
+
 export const SemanticEntitySchema = z.object({
     label: z.string().min(1).optional(),
     description: z.string().min(1).optional(),
     aliases: EntityAliasesSchema.optional(),
+    operations: SemanticOperationsSchema.optional(),
     fields: z.record(z.string(), SemanticFieldSchema).optional(),
     // entities.<name>.checks.<check>: a write guard's own
     // semantics. Its `description` IS the prompt shown when a `confirm` guard
@@ -189,6 +206,7 @@ export const ContractSemanticSchema = z.object({
     events: z.record(z.string(), LabelOnlyBlock).optional(),
     mcp_servers: z.record(z.string(), SemanticMcpServerSchema).optional(),
     llm_services: z.record(z.string(), LabelOnlyBlock).optional(),
+    schedules: z.record(z.string(), LabelOnlyBlock).optional(),
     // The name each identity upstream's sign-in button shows ("Continuar con …"). Required in the block, and a
     // publish refuses a declared upstream with no canonical label, so the button always has words.
     identity: z.object({

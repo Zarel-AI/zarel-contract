@@ -51,7 +51,7 @@
  *      second opinion.
  *
  *      THIS DOOR WAS ATTRIBUTED TO `applyCeiling`, AND THE CODE DISAGREES.
- *      `stripAuthorizationCeiling` governs `config` and `system` on-paths only — records,
+ *      `stripAuthorizationCeiling` governs `config` on-paths and runtime resources only — records,
  *      llm-service and flow grants "are NEVER stripped", per its own header, and `verdict()` is
  *      called on no other kind — so a `records/<entity>` grant reaches storage as authored and
  *      the ceiling cannot produce this refusal. Measured: the door is

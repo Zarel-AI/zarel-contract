@@ -1,0 +1,690 @@
+spec_version: "1.0"
+metadata:
+  domain: expenses
+timezone: UTC
+
+# A claim belongs to the person who spent the money (`employee`), and is decided by that person's own manager (`users.manager`), who reads it
+# with a grant's `when` (`is_my_team`). Finance decides above the limit and pays.
+# Why finance's approval is a state of the claim and not a held write: whoever ASKS for a held write never signs it, but here the manager would be
+# the one asking, so the claimant, when they work in finance, could sign their own. A check on the transition refuses that.
+roles:
+  - name: employee
+    auto_assign: true
+  - name: manager
+  - name: finance
+
+entities:
+  - name: users
+    display_field: name
+    fields:
+      - name: name
+        type: string
+        required: true
+        constraints: { unique: true, min_length: 3 }
+      - { name: full_name, type: string }
+      - name: email
+        type: string
+        # The sign-in identifier: a person is found by the keyed digest of this value, so it is not sealed.
+        personal: false
+        constraints: { unique: true, format: email }
+      # Who decides this person's claims.
+      - { name: manager, type: reference, references: users, display_field: name }
+    checks:
+      - name: not_ones_own_manager
+        on: [{ kind: verb, verb: create }, { kind: verb, verb: update }]
+        expression: "manager != null and manager.name == name"
+        message: not_ones_own_manager
+
+  # One record, which finance changes: a change of it is a write, with no publication.
+  - name: expense_policy
+    records: { single: true }
+    fields:
+      # Up to this total a manager's approval is enough.
+      - name: approval_limit
+        type: currency
+        config: { default_currency: USD }
+        required: true
+        constraints: { minimum: 0 }
+      # From this amount an expense states its receipt.
+      - name: receipt_required_from
+        type: currency
+        config: { default_currency: USD }
+        required: true
+        constraints: { minimum: 0 }
+      # An expense older than this waits for finance before it is written.
+      - name: max_age_days
+        type: number
+        required: true
+        default: 60
+        constraints: { minimum: 1, multiple_of: 1 }
+
+  - name: expense_categories
+    display_field: name
+    fields:
+      - { name: name, type: string, required: true, constraints: { unique: true, min_length: 2 } }
+      # The most one expense of this category may be; empty means no limit of its own.
+      - name: limit_per_expense
+        type: currency
+        config: { default_currency: USD }
+        constraints: { exclusive_minimum: 0 }
+      - { name: active, type: boolean, default: true }
+
+  - name: claims
+    display_field: purpose
+    default_sort: [{ field: created_at, dir: desc }]
+    fields:
+      - name: employee
+        type: reference
+        references: users
+        display_field: name
+        required: true
+        binding: { kind: immutable }
+      # One value per reader, so neither is ever cached.
+      - name: is_mine
+        type: boolean
+        compute: { expression: "employee == actor", strategy: read, cache: false }
+      # The manager of the person who claims reads it (a grant's `when`).
+      - name: is_my_team
+        type: boolean
+        compute: { expression: "employee.manager == actor", strategy: read, cache: false }
+      - name: purpose
+        type: string
+        required: true
+        constraints: { min_length: 3, max_length: 200 }
+      - name: expense_count
+        type: number
+        compute: { expression: "expenses@claim.count()", strategy: read, cache: false }
+      - name: total
+        type: currency
+        config: { default_currency: USD }
+        compute: { expression: "expenses@claim.sum(amount)", strategy: read, cache: false }
+      # Why a claim was returned or rejected: whoever does it writes it in the same update.
+      - name: decision_reason
+        type: string
+        constraints: { min_length: 3, max_length: 1000 }
+      # The transfer that paid it, which no other claim may state.
+      - name: payment_reference
+        type: string
+        constraints: { unique: true, min_length: 3, max_length: 100 }
+      - { name: paid_on, type: date }
+      - name: status
+        type: enum
+        options: [draft, submitted, pending_finance, approved, paid, returned, rejected, discarded]
+        default: draft
+        transitions:
+          - name: draft->submitted
+          - name: returned->submitted
+          # The claimant takes it back to correct it, while nobody has decided.
+          - name: submitted->draft
+          - name: submitted->approved
+          - name: submitted->pending_finance
+          - name: submitted->returned
+          - name: submitted->rejected
+          - name: pending_finance->approved
+          - name: pending_finance->returned
+          - name: pending_finance->rejected
+          - name: approved->paid
+          - name: draft->discarded
+          - name: returned->discarded
+      - name: is_approved
+        type: boolean
+        compute: { expression: "status == 'approved'", strategy: read, cache: false }
+    checks:
+      - name: a_claim_is_ones_own
+        on: [{ kind: verb, verb: create }]
+        expression: "is_mine != true"
+        message: a_claim_is_ones_own
+      - name: submit_needs_expenses
+        on: [{ kind: transition, transition: "status.draft->submitted" }, { kind: transition, transition: "status.returned->submitted" }]
+        expression: "expense_count == 0"
+        message: submit_needs_expenses
+      - name: submit_needs_a_manager
+        on: [{ kind: transition, transition: "status.draft->submitted" }, { kind: transition, transition: "status.returned->submitted" }]
+        expression: "employee.manager == null"
+        message: submit_needs_a_manager
+      # Nobody decides or pays their own claim, whatever their job.
+      - name: never_ones_own_claim
+        on:
+          - { kind: transition, transition: "status.submitted->approved" }
+          - { kind: transition, transition: "status.submitted->pending_finance" }
+          - { kind: transition, transition: "status.pending_finance->approved" }
+          - { kind: transition, transition: "status.approved->paid" }
+        expression: "is_mine != false"
+        message: never_ones_own_claim
+      # The level of approval follows the total; with no limit set, finance is needed.
+      - name: manager_alone_only_within_limit
+        on: [{ kind: transition, transition: "status.submitted->approved" }]
+        expression: "expense_policy.approval_limit == null or total == null or total > expense_policy.approval_limit"
+        message: manager_alone_only_within_limit
+      - name: finance_only_above_limit
+        on: [{ kind: transition, transition: "status.submitted->pending_finance" }]
+        expression: "expense_policy.approval_limit != null and total != null and total <= expense_policy.approval_limit"
+        message: finance_only_above_limit
+      # The one an earlier step left is not this step's.
+      - name: a_reason_is_stated
+        on:
+          - { kind: transition, transition: "status.submitted->returned" }
+          - { kind: transition, transition: "status.submitted->rejected" }
+          - { kind: transition, transition: "status.pending_finance->returned" }
+          - { kind: transition, transition: "status.pending_finance->rejected" }
+        expression: "decision_reason == null or decision_reason == persisted.decision_reason"
+        message: a_reason_is_stated
+      - name: a_payment_is_recorded
+        on: [{ kind: transition, transition: "status.approved->paid" }]
+        expression: "payment_reference == null or paid_on == null or paid_on > today()"
+        message: a_payment_is_recorded
+      # What was approved, decided and paid stays as it was stated.
+      - name: purpose_stands_once_submitted
+        on: [{ kind: update, update: [purpose] }]
+        expression: "persisted.status != 'draft' and persisted.status != 'returned'"
+        message: purpose_stands_once_submitted
+      - name: a_decision_stands
+        on: [{ kind: update, update: [decision_reason] }]
+        expression: "persisted.status != 'submitted' and persisted.status != 'pending_finance'"
+        message: a_decision_stands
+      - name: a_payment_stands
+        on: [{ kind: update, update: [payment_reference, paid_on] }]
+        expression: "persisted.status != 'approved'"
+        message: a_payment_stands
+      # The receipts of a claim given up are free to be claimed again, so its expenses are removed first.
+      - name: discard_only_when_empty
+        on: [{ kind: transition, transition: "status.draft->discarded" }, { kind: transition, transition: "status.returned->discarded" }]
+        expression: "expense_count == null or expense_count > 0"
+        message: discard_only_when_empty
+
+  - name: expenses
+    display_field: merchant
+    fields:
+      - name: claim
+        type: reference
+        references: claims
+        display_field: purpose
+        required: true
+        binding: { kind: immutable }
+      - name: is_in_my_open_claim
+        type: boolean
+        compute:
+          expression: "claim.employee == actor and (claim.status == 'draft' or claim.status == 'returned')"
+          strategy: read
+          cache: false
+      - name: is_mine
+        type: boolean
+        compute: { expression: "claim.employee == actor", strategy: read, cache: false }
+      # Of the reader's own team: the claim's own `is_my_team`.
+      - name: is_my_team
+        type: boolean
+        compute: { expression: "claim.is_my_team", strategy: read, cache: false }
+      - { name: category, type: reference, references: expense_categories, display_field: name, required: true }
+      - { name: spent_on, type: date, required: true }
+      - { name: merchant, type: string, required: true, constraints: { min_length: 2, max_length: 200 } }
+      - name: amount
+        type: currency
+        config: { default_currency: USD }
+        required: true
+        constraints: { exclusive_minimum: 0 }
+      - { name: receipt_number, type: string, constraints: { min_length: 1, max_length: 100 } }
+      - { name: note, type: string, constraints: { max_length: 500 } }
+      # One receipt is claimed once, by whoever claims it: its number and its day.
+      - name: receipt_key
+        type: string
+        constraints: { unique: true }
+        compute: { expression: "receipt_number == null ? null : receipt_number + ' ' + spent_on", strategy: write }
+    checks:
+      - name: claim_is_open
+        on: [{ kind: verb, verb: create }, { kind: verb, verb: update }, { kind: verb, verb: delete }]
+        expression: "claim.status != 'draft' and claim.status != 'returned'"
+        message: claim_is_open
+      - name: category_is_active
+        on: [{ kind: verb, verb: create }, { kind: update, update: [category] }]
+        expression: "category.active != true"
+        message: category_is_active
+      - name: within_the_category_limit
+        on: [{ kind: verb, verb: create }, { kind: verb, verb: update }]
+        expression: "category.limit_per_expense != null and amount > category.limit_per_expense"
+        message: within_the_category_limit
+      - name: receipt_is_stated
+        on: [{ kind: verb, verb: create }, { kind: verb, verb: update }]
+        expression: "receipt_number == null and (expense_policy.receipt_required_from == null or amount >= expense_policy.receipt_required_from)"
+        message: receipt_is_stated
+      - name: already_spent
+        on: [{ kind: verb, verb: create }, { kind: verb, verb: update }]
+        expression: "spent_on > today()"
+        message: already_spent
+      # An old expense is not refused: finance says whether it is still accepted, and again when what it accepted changes. The person who asks is the claimant, who never signs.
+      - name: old_expense_waits_for_finance
+        on: [{ kind: verb, verb: create }, { kind: update, update: [category, spent_on, merchant, amount, receipt_number] }]
+        expression: "expense_policy.max_age_days != null and spent_on < today() - period(0, 0, 0, expense_policy.max_age_days)"
+        approved_by: others
+        message: old_expense_waits_for_finance
+
+authorization:
+  - role: employee
+    grants:
+      - on: records/claims
+        actions:
+          - create:
+              fields:
+                kind: only
+                only:
+                  - field: employee
+                  - field: purpose
+      - on: records/expense_categories
+        actions:
+          - read:
+              fields:
+                kind: all
+          - list:
+              fields:
+                kind: all
+      - on: records/expense_policy
+        actions:
+          - read:
+              fields:
+                kind: all
+          - list:
+              fields:
+                kind: all
+      - on: records/expenses
+        actions:
+          - create:
+              fields:
+                kind: only
+                only:
+                  - field: claim
+                  - field: category
+                  - field: spent_on
+                  - field: merchant
+                  - field: amount
+                  - field: receipt_number
+                  - field: note
+              when: is_in_my_open_claim
+          - read:
+              fields:
+                kind: only
+                only:
+                  - field: claim
+                  - field: is_in_my_open_claim
+                  - field: is_mine
+                  - field: is_my_team
+                  - field: category
+                  - field: spent_on
+                  - field: merchant
+                  - field: amount
+                  - field: receipt_number
+                  - field: note
+                  - field: receipt_key
+              when: is_mine
+          - update:
+              fields:
+                kind: only
+                only:
+                  - field: category
+                  - field: spent_on
+                  - field: merchant
+                  - field: amount
+                  - field: receipt_number
+                  - field: note
+              when: is_in_my_open_claim
+          - delete:
+              fields:
+                kind: all
+              when: is_in_my_open_claim
+          - list:
+              fields:
+                kind: only
+                only:
+                  - field: claim
+                  - field: is_in_my_open_claim
+                  - field: is_mine
+                  - field: is_my_team
+                  - field: category
+                  - field: spent_on
+                  - field: merchant
+                  - field: amount
+                  - field: receipt_number
+                  - field: note
+                  - field: receipt_key
+              when: is_mine
+      - on: llm/services/backup
+        actions:
+          - use: {}
+      - on: llm/services/primary
+        actions:
+          - use: {}
+  - role: manager
+    grants:
+      - on: records/claims
+        actions:
+          - read:
+              fields:
+                kind: only
+                only:
+                  - field: employee
+                  - field: is_mine
+                  - field: is_my_team
+                  - field: purpose
+                  - field: expense_count
+                  - field: total
+                  - field: decision_reason
+                  - field: payment_reference
+                  - field: paid_on
+                  - field: status
+              when: is_my_team
+          - update:
+              fields:
+                kind: only
+                only:
+                  - field: decision_reason
+                  - field: status
+                    transitions:
+                      kind: only
+                      only:
+                        - transition: submitted->approved
+                        - transition: submitted->pending_finance
+                        - transition: submitted->returned
+                        - transition: submitted->rejected
+              when: is_my_team
+          - list:
+              fields:
+                kind: only
+                only:
+                  - field: employee
+                  - field: is_mine
+                  - field: is_my_team
+                  - field: purpose
+                  - field: expense_count
+                  - field: total
+                  - field: decision_reason
+                  - field: payment_reference
+                  - field: paid_on
+                  - field: status
+              when: is_my_team
+      - on: records/expenses
+        actions:
+          - read:
+              fields:
+                kind: only
+                only:
+                  - field: claim
+                  - field: is_in_my_open_claim
+                  - field: is_mine
+                  - field: is_my_team
+                  - field: category
+                  - field: spent_on
+                  - field: merchant
+                  - field: amount
+                  - field: receipt_number
+                  - field: note
+                  - field: receipt_key
+              when: is_my_team
+          - list:
+              fields:
+                kind: only
+                only:
+                  - field: claim
+                  - field: is_in_my_open_claim
+                  - field: is_mine
+                  - field: is_my_team
+                  - field: category
+                  - field: spent_on
+                  - field: merchant
+                  - field: amount
+                  - field: receipt_number
+                  - field: note
+                  - field: receipt_key
+              when: is_my_team
+  - role: finance
+    grants:
+      - on: records/claims
+        actions:
+          - read:
+              fields:
+                kind: all
+          - update:
+              fields:
+                kind: only
+                only:
+                  - field: decision_reason
+                  - field: payment_reference
+                  - field: paid_on
+                  - field: status
+                    transitions:
+                      kind: only
+                      only:
+                        - transition: pending_finance->approved
+                        - transition: pending_finance->returned
+                        - transition: pending_finance->rejected
+                        - transition: approved->paid
+          - list:
+              fields:
+                kind: all
+      - on: records/expense_categories
+        actions:
+          - create:
+              fields:
+                kind: all
+          - read:
+              fields:
+                kind: all
+          - update:
+              fields:
+                kind: all
+          - list:
+              fields:
+                kind: all
+      - on: records/expense_policy
+        actions:
+          - create:
+              fields:
+                kind: all
+          - read:
+              fields:
+                kind: all
+          - update:
+              fields:
+                kind: all
+          - list:
+              fields:
+                kind: all
+      - on: records/expenses
+        actions:
+          - read:
+              fields:
+                kind: all
+          - list:
+              fields:
+                kind: all
+          - approve:
+              transitions:
+                kind: none
+              checks:
+                kind: only
+                only:
+                  - old_expense_waits_for_finance
+      - on: records/users
+        actions:
+          - read:
+              fields:
+                kind: all
+          - list:
+              fields:
+                kind: all
+  - role: admin
+    grants:
+      - on: records/claims
+        actions:
+          - create:
+              fields:
+                kind: all
+          - read:
+              fields:
+                kind: all
+          - list:
+              fields:
+                kind: all
+      - on: records/expense_categories
+        actions:
+          - create:
+              fields:
+                kind: all
+          - read:
+              fields:
+                kind: all
+          - list:
+              fields:
+                kind: all
+      - on: records/expense_policy
+        actions:
+          - create:
+              fields:
+                kind: all
+          - read:
+              fields:
+                kind: all
+          - list:
+              fields:
+                kind: all
+      - on: records/expenses
+        actions:
+          - create:
+              fields:
+                kind: all
+          - read:
+              fields:
+                kind: all
+          - list:
+              fields:
+                kind: all
+      - on: records/users
+        actions:
+          - create:
+              fields:
+                kind: all
+          - read:
+              fields:
+                kind: all
+          - update:
+              fields:
+                kind: all
+          - list:
+              fields:
+                kind: all
+      - on: llm/services/backup
+        actions:
+          - use:
+              scope:
+                - contract
+                - runtime
+      - on: llm/services/primary
+        actions:
+          - use:
+              scope:
+                - contract
+                - runtime
+  - role: owner
+    grants:
+      - on: records/claims
+        actions:
+          - read:
+              fields:
+                kind: only
+                only:
+                  - field: employee
+                  - field: is_mine
+                  - field: is_my_team
+                  - field: purpose
+                  - field: expense_count
+                  - field: total
+                  - field: decision_reason
+                  - field: payment_reference
+                  - field: paid_on
+                  - field: status
+          - update:
+              fields:
+                kind: only
+                only:
+                  - field: purpose
+                  - field: status
+                    transitions:
+                      kind: only
+                      only:
+                        - transition: draft->submitted
+                        - transition: returned->submitted
+                        - transition: submitted->draft
+                        - transition: draft->discarded
+                        - transition: returned->discarded
+          - list:
+              fields:
+                kind: only
+                only:
+                  - field: employee
+                  - field: is_mine
+                  - field: is_my_team
+                  - field: purpose
+                  - field: expense_count
+                  - field: total
+                  - field: decision_reason
+                  - field: payment_reference
+                  - field: paid_on
+                  - field: status
+      - on: records/users
+        actions:
+          - read:
+              fields:
+                kind: all
+          - update:
+              fields:
+                kind: only
+                only:
+                  - field: full_name
+          - list:
+              fields:
+                kind: all
+
+events:
+  rules:
+    # Announced to whatever pays, outside this system.
+    - name: claim.approved
+      on: record.updated
+      entity: claims
+      fields: [status]
+      when: is_approved
+      do:
+        - type: webhook
+          emit: claim.approved
+          payload: { include: [id, employee, purpose] }
+
+llm:
+  services:
+    - name: primary
+      provider: anthropic
+      model: claude-sonnet-5-5
+      priority: 10
+    - name: backup
+      provider: gemini
+      model: gemini-3.5-flash-lite
+      priority: 20
+embeddings:
+  services:
+    - name: primary
+      provider: gemini
+      model: gemini-embedding-001
+treatment:
+  topic_scope:
+    strategy: embedding_similarity
+    embedding_service: primary
+    description: Help staff claim back what they spent for work and follow their claims, and help managers and finance decide and pay them.
+    off_topic_instruction: Politely decline anything that is not about expense claims and point back to what you can do.
+  persona: |
+    You are the expenses assistant of a company.
+    You help staff claim back what they spent, and you help managers and finance work the claims.
+  instructions:
+    - Refer to every claim by its number, and state its exact status, its total and what happens next.
+    - Ask for the day, the merchant, the amount, the category and the receipt number of each expense; never guess one of them.
+    - A claim is not sent until the person asks to submit it; before submitting, read the claim back with its total.
+    - An old expense waits for finance before it is added; say that it is not in the claim yet.
+    - Payment is made outside this system and only recorded here; never say you paid anyone.
+    - Never approve, return, reject or pay a claim for a person who did not ask for it in this conversation.
+    - Returning or rejecting a claim always needs a reason; ask for it before acting.
+  style: { tone: neutral, verbosity: medium }
+  format: { type: markdown }

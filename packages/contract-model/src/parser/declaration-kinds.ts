@@ -125,7 +125,7 @@ interface DeclarationKindBase {
      * A child table is part of its parent's declaration and is reached only THROUGH it,
      * so its delete needs no predicate at all. These are separate kinds with their own
      * tables, joined to a parent by a name column — the owner envelope's grants are
-     * `authorization/policies` and `authorization/system/policies` keyed by `role`,
+     * `authorization/policies` and `authorization/runtime/policies` keyed by `role`,
      * neither of which is a child of `role` (`role.childTables` is empty). Without this
      * the wipe deletes them unconditionally, leaving the owner role standing with an
      * empty envelope: the lockout this field exists to refuse.
@@ -334,7 +334,7 @@ export const DECLARATION_KINDS: readonly DeclarationKind[] = [
     // owner's identity"; a ruling reversed that. The split between the two that
     // inherit and the four that do not is the measured grant census, not a preference:
     // `zarel_platform` may write exactly `authorization/policies` and
-    // `authorization/system/policies` in the contract plane (plus `roles` and
+    // `authorization/runtime/policies` in the contract plane (plus `roles` and
     // `semantics/labels`), so those two ARE the envelope. A record, flow, llm-service or
     // channel policy naming the owner role is the TENANT's grant on the tenant's own
     // declaration — dropping it from the document must delete it, which is the whole
@@ -410,12 +410,12 @@ export const DECLARATION_KINDS: readonly DeclarationKind[] = [
         dependsOn: ['role', 'mcp_server'],
     },
     {
-        kind: 'system_policy',
+        kind: 'runtime_policy',
         section: 'authorization',
         storage: 'layered-table',
-        table: 'contract.authorization/system/policies',
+        table: 'contract.authorization/runtime/policies',
         childTables: [],
-        identity: ['tenant_name', 'action', 'role'],
+        identity: ['tenant_name', 'resource', 'action', 'role'],
         dependsOn: ['role'],
         producerFrom: { kind: 'role', column: 'role' },
     },

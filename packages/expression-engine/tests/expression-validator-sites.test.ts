@@ -17,8 +17,8 @@
  * `expression-validator.test.ts`. This file targets the new site-aware entry point.
  */
 
-import { profileFor, profileForEventTrigger } from '@zarel-ai/expression-core';
-import { validateExpressionReferences } from '../src/expression-validator';
+import { profileFor } from '@zarel-ai/expression-core';
+import { validateContractExpressions, validateExpressionReferences } from '../src/expression-validator';
 import type { ValidatableEntity } from '../src/expression-validator';
 
 const claims: ValidatableEntity = {
@@ -117,29 +117,10 @@ describe('per-site reference validation', () => {
         });
     });
 
-    describe('events.rule (record.created: own fields, no persisted)', () => {
-        const rule = (expression: string): string[] =>
-            validateExpressionReferences(expression, {
-                profile: profileForEventTrigger('record.created'),
-                owningEntity: 'users',
-                allEntities,
-                where: 'Event rule \'provision_self_registration\' on \'users\'',
-            });
-
-        it('rejects an undeclared bare reference', () => {
-            const errors = rule('clint == null');
-            expect(errors).toHaveLength(1);
-            expect(errors[0]).toContain('references unknown field \'clint\'');
-        });
-
-        it('accepts a declared bare reference', () => {
-            expect(rule('client == null and pending_invite == null')).toEqual([]);
-        });
-
-        it('rejects a pre-change root under a trigger that supplies none (the ADR-0120 defect)', () => {
-            // `record.created` has no pre-change value — `persisted.<field>` cannot resolve.
-            expect(rule('persisted.client == null')).not.toEqual([]);
-        });
+    it('events.rule: a system event\'s payload has no catalog, so a bare name resolves and a pre-change root does not', () => {
+        const judged = (condition: string): readonly string[] => validateContractExpressions(
+            { entities: [], events: { rules: [{ name: 'on_slot', on: 'system.event', condition }] } }, [], {}).errors;
+        expect(judged('missed > 0 and slot_day == 1')).toEqual([]);
+        expect(judged('persisted.missed > 0')).toEqual([expect.stringMatching(/Event rule 'on_slot' \(system\.event\).*persisted/)]);
     });
-
 });

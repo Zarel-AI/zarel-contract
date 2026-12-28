@@ -1,0 +1,786 @@
+spec_version: "1.0"
+metadata:
+  domain: time_off
+# The calendar a day is read in. Set yours.
+timezone: UTC
+
+# A request is asked by the person who will be away (`employee`) and decided by that person's own manager (`users.manager`).
+# The model never counts days: `days` must equal the working days of the range less the holidays of the person's calendar.
+# A request counts against its balance from the moment it is asked, so two requests cannot both spend the same days.
+roles:
+  - name: employee
+    auto_assign: true
+  - name: manager
+  - name: hr
+  # The role the platform's clock acts as: nobody holds it.
+  - name: leave_clock
+    assumable: true
+
+entities:
+  - name: users
+    display_field: name
+    fields:
+      - name: name
+        type: string
+        required: true
+        constraints: { unique: true, min_length: 3 }
+      - { name: full_name, type: string }
+      - name: email
+        type: string
+        # The sign-in identifier: a person is found by the keyed digest of this value, so it is not sealed.
+        personal: false
+        constraints: { unique: true, format: email }
+      # Who decides this person's requests.
+      - { name: manager, type: reference, references: users, display_field: name }
+      # The holidays that apply to this person.
+      - { name: calendar, type: reference, references: work_calendars, display_field: name }
+    checks:
+      - name: not_ones_own_manager
+        on: [{ kind: verb, verb: create }, { kind: verb, verb: update }]
+        expression: "manager != null and manager.name == name"
+        message: not_ones_own_manager
+
+  # One per office: the public holidays of a country or a city.
+  - name: work_calendars
+    display_field: name
+    fields:
+      - { name: name, type: string, required: true, constraints: { unique: true, min_length: 2 } }
+
+  - name: holidays
+    display_field: name
+    default_sort: [{ field: day, dir: asc }]
+    fields:
+      - { name: calendar, type: reference, references: work_calendars, display_field: name, required: true, binding: { kind: immutable } }
+      - { name: day, type: date, required: true, binding: { kind: immutable } }
+      - { name: name, type: string, required: true }
+      - name: calendar_day
+        type: string
+        constraints: { unique: true }
+        compute: { expression: "calendar + ' ' + day", strategy: write }
+    checks:
+      # A holiday on a weekend takes no working day, so it is not one of these.
+      - name: falls_on_a_working_day
+        on: [{ kind: verb, verb: create }]
+        expression: "weekday(day) > 5"
+        message: falls_on_a_working_day
+
+  - name: leave_types
+    display_field: name
+    fields:
+      - { name: name, type: string, required: true, constraints: { unique: true, min_length: 2 } }
+      # Whether its days come out of the yearly balance.
+      - { name: uses_balance, type: boolean, required: true, binding: { kind: immutable } }
+      # Asked with less notice than this, the request waits for HR before it is written.
+      - name: notice_days
+        type: number
+        required: true
+        constraints: { minimum: 0, multiple_of: 1 }
+      # Whether a document (a medical certificate, say) must be stated before it is approved.
+      - { name: needs_document, type: boolean, default: false }
+      - { name: active, type: boolean, default: true }
+
+  # The days a person has for one year. HR sets them; what is spent is counted from the requests.
+  - name: leave_balances
+    fields:
+      - { name: employee, type: reference, references: users, display_field: name, required: true, binding: { kind: immutable } }
+      - name: year
+        type: number
+        required: true
+        binding: { kind: immutable }
+        constraints: { minimum: 2000, maximum: 2999, multiple_of: 1 }
+      - name: days_granted
+        type: number
+        required: true
+        constraints: { minimum: 0, maximum: 366 }
+      # Empty, not 0, while nothing has been asked.
+      - name: days_committed
+        type: number
+        compute:
+          expression: "leave_requests@balance.sum(days, uses_balance == true and (status == 'pending' or status == 'approved' or status == 'taken'))"
+          strategy: read
+          cache: false
+      - name: days_left
+        type: number
+        compute: { expression: "days_committed == null ? days_granted : days_granted - days_committed", strategy: read, cache: false }
+      - name: is_mine
+        type: boolean
+        compute: { expression: "employee == actor", strategy: read, cache: false }
+      - name: is_my_team
+        type: boolean
+        compute: { expression: "employee.manager == actor", strategy: read, cache: false }
+      - name: employee_year
+        type: number
+        constraints: { unique: true }
+        compute: { expression: "employee * 10000 + year", strategy: write }
+    checks:
+      - name: never_below_what_is_committed
+        on: [{ kind: update, update: [days_granted] }]
+        expression: "days_committed != null and days_granted < days_committed"
+        message: never_below_what_is_committed
+
+  - name: leave_requests
+    default_sort: [{ field: first_day, dir: desc }]
+    fields:
+      - { name: employee, type: reference, references: users, display_field: name, required: true, binding: { kind: immutable } }
+      # One value per reader, so neither is ever cached.
+      - name: is_mine
+        type: boolean
+        compute: { expression: "employee == actor", strategy: read, cache: false }
+      - name: is_my_team
+        type: boolean
+        compute: { expression: "employee.manager == actor", strategy: read, cache: false }
+      - { name: leave_type, type: reference, references: leave_types, display_field: name, required: true, binding: { kind: immutable } }
+      # Held equal to the type's own: the balance's sum reads only what is stored here.
+      - { name: uses_balance, type: boolean, required: true, binding: { kind: assert, rule: "value == leave_type.uses_balance" } }
+      - { name: balance, type: reference, references: leave_balances, display_field: year, required: true, binding: { kind: immutable } }
+      # Held equal to the person's own: the holidays are looked up through it.
+      - { name: calendar, type: reference, references: work_calendars, display_field: name, required: true, binding: { kind: assert, rule: "value == employee.calendar" } }
+      - { name: first_day, type: date, required: true, binding: { kind: immutable } }
+      - { name: last_day, type: date, required: true, binding: { kind: immutable } }
+      # The Mondays to Fridays of the range: five for each whole week, and what is left over less the part of it on a weekend.
+      - name: range_days
+        type: number
+        compute: { expression: "(last_day - first_day) / duration(1, 0, 0, 0) + 1", strategy: write }
+      - name: weekdays_in_range
+        type: number
+        compute:
+          expression: "floor(range_days / 7) * 5 + range_days % 7 - max(0, min(weekday(first_day) + range_days % 7 - 1, 7) - max(weekday(first_day), 6) + 1)"
+          strategy: write
+      - name: days
+        type: number
+        required: true
+        binding: { kind: immutable }
+        constraints: { exclusive_minimum: 0, multiple_of: 1 }
+      # The same range as moments, which the exclusion below compares.
+      - name: away_from
+        type: datetime
+        compute: { expression: "datetime(first_day, time(0, 0, 0))", strategy: write }
+      - name: away_until
+        type: datetime
+        compute: { expression: "datetime(last_day + period(0, 0, 0, 1), time(0, 0, 0))", strategy: write }
+      - { name: note, type: string, constraints: { max_length: 500 } }
+      - { name: document_reference, type: string, constraints: { min_length: 2, max_length: 200 } }
+      # Why it was rejected: whoever rejects it writes it in the same update.
+      - { name: decision_reason, type: string, constraints: { min_length: 3, max_length: 1000 } }
+      - name: status
+        type: enum
+        options: [pending, approved, rejected, cancelled, lapsed, taken]
+        default: pending
+        transitions:
+          - name: pending->approved
+            as: approve_leave
+          - name: pending->rejected
+            as: reject_leave
+            writes: [decision_reason]
+          - name: pending->cancelled
+            as: cancel_leave
+          - name: approved->cancelled
+            as: cancel_leave
+          # The clock's: nobody decided before the last day passed, and the days go back to the balance.
+          - name: pending->lapsed
+            as: close_leave
+          - name: approved->taken
+            as: close_leave
+      # What the nightly sweep looks for: the last day was before this one.
+      - name: is_over
+        type: boolean
+        compute: { expression: "status == 'approved' and last_day < as_of", strategy: read, cache: false }
+      - name: is_over_undecided
+        type: boolean
+        compute: { expression: "status == 'pending' and last_day < as_of", strategy: read, cache: false }
+    checks:
+      - name: asked_for_oneself
+        on: [{ kind: verb, verb: create }]
+        expression: "is_mine != true"
+        message: asked_for_oneself
+      - name: needs_a_manager
+        on: [{ kind: verb, verb: create }]
+        expression: "employee.manager == null"
+        message: needs_a_manager
+      - name: leave_type_is_active
+        on: [{ kind: verb, verb: create }]
+        expression: "leave_type.active != true"
+        message: leave_type_is_active
+      - name: last_day_not_before_first
+        on: [{ kind: verb, verb: create }, { kind: verb, verb: update }]
+        expression: "last_day < first_day"
+        message: last_day_not_before_first
+      - name: the_balance_is_ones_own_of_that_year
+        on: [{ kind: verb, verb: create }, { kind: verb, verb: update }]
+        expression: "balance.employee != employee or balance.year != year(first_day) or balance.year != year(last_day)"
+        message: the_balance_is_ones_own_of_that_year
+      - name: days_are_the_working_days
+        on: [{ kind: verb, verb: create }]
+        expression: "days != weekdays_in_range - calendar.holidays@calendar.count(null, day >= written.first_day and day <= written.last_day)"
+        message: days_are_the_working_days
+      # Judged again inside the write's own transaction, so two requests sent at once cannot both take the last days.
+      - name: within_the_balance
+        on: [{ kind: verb, verb: create }]
+        expression: "uses_balance == true and days > balance.days_left"
+        message: within_the_balance
+      # The same person is never away twice: the database's own exclusion.
+      - name: no_overlap
+        kind: exclusive
+        on: [{ kind: verb, verb: create }, { kind: verb, verb: update }]
+        exclusive:
+          over: employee
+          from: away_from
+          to: away_until
+          where: "status == 'pending' or status == 'approved' or status == 'taken'"
+        message: no_overlap
+      # The person who asks is the one who will be away, and whoever asks never signs, so somebody of HR never signs their own.
+      - name: short_notice_waits_for_hr
+        on: [{ kind: verb, verb: create }]
+        expression: "first_day < today() + period(0, 0, 0, leave_type.notice_days)"
+        approved_by: others
+        message: short_notice_waits_for_hr
+      - name: never_ones_own_request
+        on: [{ kind: transition, transition: "status.pending->approved" }]
+        expression: "is_mine != false"
+        message: never_ones_own_request
+      - name: the_document_is_stated
+        on: [{ kind: transition, transition: "status.pending->approved" }]
+        expression: "leave_type.needs_document == true and document_reference == null"
+        message: the_document_is_stated
+      - name: a_reason_is_stated
+        on: [{ kind: transition, transition: "status.pending->rejected" }]
+        expression: "decision_reason == null"
+        message: a_reason_is_stated
+      - name: what_was_decided_stands
+        on: [{ kind: update, update: [document_reference, decision_reason] }]
+        expression: "persisted.status != 'pending'"
+        message: what_was_decided_stands
+      - name: cancel_only_before_it_starts
+        on: [{ kind: transition, transition: "status.approved->cancelled" }]
+        expression: "first_day <= today()"
+        message: cancel_only_before_it_starts
+      - name: taken_only_after_the_last_day
+        on: [{ kind: transition, transition: "status.approved->taken" }, { kind: transition, transition: "status.pending->lapsed" }]
+        expression: "last_day >= today()"
+        message: taken_only_after_the_last_day
+
+authorization:
+  - role: employee
+    grants:
+      - on: records/holidays
+        actions:
+          - read:
+              fields:
+                kind: all
+          - list:
+              fields:
+                kind: all
+      - on: records/leave_balances
+        actions:
+          - read:
+              fields:
+                kind: only
+                only:
+                  - field: employee
+                  - field: year
+                  - field: days_granted
+                  - field: days_committed
+                  - field: days_left
+                  - field: is_mine
+                  - field: is_my_team
+                  - field: employee_year
+              when: is_mine
+          - list:
+              fields:
+                kind: only
+                only:
+                  - field: employee
+                  - field: year
+                  - field: days_granted
+                  - field: days_committed
+                  - field: days_left
+                  - field: is_mine
+                  - field: is_my_team
+                  - field: employee_year
+              when: is_mine
+      - on: records/leave_requests
+        actions:
+          - create:
+              fields:
+                kind: only
+                only:
+                  - field: employee
+                  - field: leave_type
+                  - field: uses_balance
+                  - field: balance
+                  - field: calendar
+                  - field: first_day
+                  - field: last_day
+                  - field: days
+                  - field: note
+                  - field: document_reference
+      - on: records/leave_types
+        actions:
+          - read:
+              fields:
+                kind: all
+          - list:
+              fields:
+                kind: all
+      - on: records/work_calendars
+        actions:
+          - read:
+              fields:
+                kind: all
+          - list:
+              fields:
+                kind: all
+      - on: llm/services/backup
+        actions:
+          - use: {}
+      - on: llm/services/primary
+        actions:
+          - use: {}
+  - role: manager
+    grants:
+      - on: records/leave_balances
+        actions:
+          - read:
+              fields:
+                kind: only
+                only:
+                  - field: employee
+                  - field: year
+                  - field: days_granted
+                  - field: days_committed
+                  - field: days_left
+                  - field: is_mine
+                  - field: is_my_team
+                  - field: employee_year
+              when: is_my_team
+          - list:
+              fields:
+                kind: only
+                only:
+                  - field: employee
+                  - field: year
+                  - field: days_granted
+                  - field: days_committed
+                  - field: days_left
+                  - field: is_mine
+                  - field: is_my_team
+                  - field: employee_year
+              when: is_my_team
+      - on: records/leave_requests
+        actions:
+          - read:
+              fields:
+                kind: only
+                only:
+                  - field: employee
+                  - field: is_mine
+                  - field: is_my_team
+                  - field: leave_type
+                  - field: uses_balance
+                  - field: balance
+                  - field: calendar
+                  - field: first_day
+                  - field: last_day
+                  - field: range_days
+                  - field: weekdays_in_range
+                  - field: days
+                  - field: away_from
+                  - field: away_until
+                  - field: note
+                  - field: document_reference
+                  - field: decision_reason
+                  - field: status
+              when: is_my_team
+          - update:
+              fields:
+                kind: only
+                only:
+                  - field: decision_reason
+                  - field: status
+                    transitions:
+                      kind: only
+                      only:
+                        - transition: pending->approved
+                        - transition: pending->rejected
+              when: is_my_team
+          - list:
+              fields:
+                kind: only
+                only:
+                  - field: employee
+                  - field: is_mine
+                  - field: is_my_team
+                  - field: leave_type
+                  - field: uses_balance
+                  - field: balance
+                  - field: calendar
+                  - field: first_day
+                  - field: last_day
+                  - field: range_days
+                  - field: weekdays_in_range
+                  - field: days
+                  - field: away_from
+                  - field: away_until
+                  - field: note
+                  - field: document_reference
+                  - field: decision_reason
+                  - field: status
+              when: is_my_team
+  - role: hr
+    grants:
+      - on: records/holidays
+        actions:
+          - create:
+              fields:
+                kind: all
+          - read:
+              fields:
+                kind: all
+          - delete:
+              fields:
+                kind: all
+          - list:
+              fields:
+                kind: all
+      - on: records/leave_balances
+        actions:
+          - create:
+              fields:
+                kind: all
+          - read:
+              fields:
+                kind: all
+          - update:
+              fields:
+                kind: only
+                only:
+                  - field: days_granted
+          - list:
+              fields:
+                kind: all
+      - on: records/leave_requests
+        actions:
+          - read:
+              fields:
+                kind: all
+          - list:
+              fields:
+                kind: all
+          - approve:
+              transitions:
+                kind: none
+              checks:
+                kind: only
+                only:
+                  - short_notice_waits_for_hr
+      - on: records/leave_types
+        actions:
+          - create:
+              fields:
+                kind: all
+          - read:
+              fields:
+                kind: all
+          - update:
+              fields:
+                kind: only
+                only:
+                  - field: name
+                  - field: notice_days
+                  - field: needs_document
+                  - field: active
+          - list:
+              fields:
+                kind: all
+      - on: records/users
+        actions:
+          - read:
+              fields:
+                kind: all
+          - update:
+              fields:
+                kind: only
+                only:
+                  - field: full_name
+                  - field: manager
+                  - field: calendar
+          - list:
+              fields:
+                kind: all
+      - on: records/work_calendars
+        actions:
+          - create:
+              fields:
+                kind: all
+          - read:
+              fields:
+                kind: all
+          - list:
+              fields:
+                kind: all
+      - on: schedules/firings
+        actions:
+          - read: {}
+  - role: leave_clock
+    grants:
+      - on: records/leave_requests
+        actions:
+          - read:
+              fields:
+                kind: only
+                only:
+                  - field: status
+                  - field: first_day
+                  - field: last_day
+                  - field: is_my_team
+          - update:
+              fields:
+                kind: only
+                only:
+                  - field: status
+                    transitions:
+                      kind: only
+                      only:
+                        - transition: pending->lapsed
+                        - transition: approved->taken
+      - on: flows/instances/finish_leave
+        actions:
+          - resume: {}
+  - role: admin
+    grants:
+      - on: records/holidays
+        actions:
+          - create:
+              fields:
+                kind: all
+          - read:
+              fields:
+                kind: all
+          - list:
+              fields:
+                kind: all
+      - on: records/leave_balances
+        actions:
+          - create:
+              fields:
+                kind: all
+          - read:
+              fields:
+                kind: all
+          - list:
+              fields:
+                kind: all
+      - on: records/leave_requests
+        actions:
+          - create:
+              fields:
+                kind: all
+          - read:
+              fields:
+                kind: all
+          - list:
+              fields:
+                kind: all
+      - on: records/leave_types
+        actions:
+          - create:
+              fields:
+                kind: all
+          - read:
+              fields:
+                kind: all
+          - list:
+              fields:
+                kind: all
+      - on: records/users
+        actions:
+          - create:
+              fields:
+                kind: all
+          - read:
+              fields:
+                kind: all
+          - update:
+              fields:
+                kind: all
+          - list:
+              fields:
+                kind: all
+      - on: records/work_calendars
+        actions:
+          - create:
+              fields:
+                kind: all
+          - read:
+              fields:
+                kind: all
+          - list:
+              fields:
+                kind: all
+      - on: llm/services/backup
+        actions:
+          - use:
+              scope:
+                - contract
+                - runtime
+      - on: llm/services/primary
+        actions:
+          - use:
+              scope:
+                - contract
+                - runtime
+  - role: owner
+    grants:
+      - on: records/leave_requests
+        actions:
+          - read:
+              fields:
+                kind: only
+                only:
+                  - field: employee
+                  - field: is_mine
+                  - field: is_my_team
+                  - field: leave_type
+                  - field: uses_balance
+                  - field: balance
+                  - field: calendar
+                  - field: first_day
+                  - field: last_day
+                  - field: range_days
+                  - field: weekdays_in_range
+                  - field: days
+                  - field: away_from
+                  - field: away_until
+                  - field: note
+                  - field: document_reference
+                  - field: decision_reason
+                  - field: status
+          - update:
+              fields:
+                kind: only
+                only:
+                  - field: document_reference
+                  - field: status
+                    transitions:
+                      kind: only
+                      only:
+                        - transition: pending->cancelled
+                        - transition: approved->cancelled
+          - list:
+              fields:
+                kind: only
+                only:
+                  - field: employee
+                  - field: is_mine
+                  - field: is_my_team
+                  - field: leave_type
+                  - field: uses_balance
+                  - field: balance
+                  - field: calendar
+                  - field: first_day
+                  - field: last_day
+                  - field: range_days
+                  - field: weekdays_in_range
+                  - field: days
+                  - field: away_from
+                  - field: away_until
+                  - field: note
+                  - field: document_reference
+                  - field: decision_reason
+                  - field: status
+      - on: records/users
+        actions:
+          - read:
+              fields:
+                kind: all
+          - update:
+              fields:
+                kind: only
+                only:
+                  - field: full_name
+          - list:
+              fields:
+                kind: all
+
+actions:
+  - name: state_leave_document
+    entity: leave_requests
+    type: update
+    effects:
+      writes:
+        - { entity: leave_requests, field: document_reference }
+
+flows:
+  # Started by the clock for each request whose last day has passed, never by a person.
+  - name: finish_leave
+    trigger:
+      type: headless
+    steps:
+      - name: close
+        action: close_leave
+        input:
+          id: "{{state.request}}"
+          status: "{{state.outcome}}"
+        output_key: closed
+
+schedules:
+  - { name: every_night, cron: "15 0 * * *" }
+
+events:
+  rules:
+    # Every night, whatever ended before that day. A night the platform was down for is made up by the next one, since the field is still true.
+    - name: leave_was_taken
+      on: record.due
+      entity: leave_requests
+      schedule: every_night
+      when: is_over
+      do:
+        - type: flow
+          start: finish_leave
+          as_role: leave_clock
+          payload: { request: "{{record.id}}", outcome: taken }
+    - name: leave_was_never_decided
+      on: record.due
+      entity: leave_requests
+      schedule: every_night
+      when: is_over_undecided
+      do:
+        - type: flow
+          start: finish_leave
+          as_role: leave_clock
+          payload: { request: "{{record.id}}", outcome: lapsed }
+
+llm:
+  services:
+    - name: primary
+      provider: anthropic
+      model: claude-sonnet-5-5
+      priority: 10
+    - name: backup
+      provider: gemini
+      model: gemini-3.5-flash-lite
+      priority: 20
+embeddings:
+  services:
+    - name: primary
+      provider: gemini
+      model: gemini-embedding-001
+treatment:
+  topic_scope:
+    strategy: embedding_similarity
+    embedding_service: primary
+    description: Help staff ask for days off and follow their requests and balance, and help managers and HR work them.
+    off_topic_instruction: Politely decline anything that is not about days off and point back to what you can do.
+  persona: |
+    You are the time-off assistant of a company.
+    You help staff ask for days off and know what they have left, and you help managers and HR work the requests.
+  instructions:
+    - Refer to every request by its number, and state its exact status, its dates, its working days and what happens next.
+    - Before asking for days off, read the person's record, their balance of that year, the leave type and the holidays of their calendar in the range; the days are the Mondays to Fridays of the range that are not holidays.
+    - A request takes its days from the balance as soon as it is asked, and gives them back if it is rejected, cancelled or lapses.
+    - A request asked with less notice than its type needs waits for HR before it exists; say so, and that the manager decides afterwards.
+    - Never ask a person for a medical detail; a document is stated by its reference only.
+    - Never approve or reject a request for a person who did not ask for it in this conversation.
+    - Rejecting a request always needs a reason; ask for it before acting.
+  style: { tone: neutral, verbosity: medium }
+  format: { type: markdown }

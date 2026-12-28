@@ -1,0 +1,119 @@
+entities:
+  claims:
+    checks:
+      a_decision_is_written_once:
+        description: The approved amount is written only when the claim is approved, and the reason for a denial only when it is denied; after that they stand.
+        label: A Decision Is Written Once
+      a_denial_states_its_reason:
+        description: Write the reason for the denial; the member reads it in the claim.
+        label: A Denial States Its Reason
+      adjuster_approval_limit_exceeded:
+        description: The amount is above the limit an adjuster may approve alone. The claims manager approves it.
+        label: Adjuster Approval Limit Exceeded
+      confirm_full_approval:
+        description: The claim is being approved in full, with no reduction. Confirm this approval.
+        label: Confirm Full Approval
+      one_claim_per_visit:
+        description: A claim for this visit (the same provider, service and day) is already filed and not denied.
+        label: One Claim Per Visit
+      second_signature_for_payment:
+        description: Marking a claim paid waits for a second claims manager to sign.
+        label: Second Signature for Payment
+      service_not_covered:
+        description: The plan does not cover this service. Look up the covered services and file the claim for one of them.
+        label: Service Not Covered
+    description: Health claims — billing, adjudication status, and approved payout.
+    fields:
+      approved_amount:
+        label: Approved Amount
+      billed_amount:
+        label: Billed Amount
+      claimant:
+        label: Claimant
+      denial_reason:
+        label: Denial Reason
+      provider:
+        label: Provider
+      service:
+        label: Service
+      service_date:
+        label: Date of Service
+      status:
+        label: Claim Status
+        values:
+          approved: Approved
+          denied: Denied
+          escalated: Escalated
+          paid: Paid
+          submitted: Submitted
+          under_review: Under Review
+      visit_key:
+        label: Visit Key
+    label: Claims
+  claims_policy:
+    description: The insurer's claims policy, one record every adjudication reads.
+    fields:
+      adjuster_approval_limit:
+        label: Adjuster Approval Limit
+    label: Claims Policy
+  covered_services:
+    description: The services the plan covers, by code. A claim names one.
+    fields:
+      active:
+        label: Covered
+      code:
+        label: Code
+      name:
+        label: Service
+    label: Covered Services
+  providers:
+    description: Health care providers and their NPI identifiers.
+    fields:
+      name:
+        label: Provider Name
+      npi:
+        label: NPI
+    label: Providers
+  users:
+    description: Health plan members — claimants and their contact details.
+    fields:
+      email:
+        label: Email
+      full_name:
+        label: Full Name
+      name:
+        label: Name
+      user_name:
+        label: Username
+    label: Members
+llm_services:
+  backup:
+    description: Answers when the assistant before it cannot.
+    label: Gemini Flash-Lite
+  primary:
+    description: The assistant that answers first.
+    label: Claude Sonnet
+metadata:
+  label: Health Claims
+roles:
+  adjuster:
+    description: Reviews, adjudicates, and approves or denies submitted claims.
+    label: Claims Adjuster
+  claims_clock:
+    description: Escalates a claim that waited too long to the claims manager; it decides nothing.
+    label: Claims Clock
+  claims_manager:
+    description: Approves claims above the adjuster's limit, marks approved claims paid, and sets the limit; manages the provider list and the people.
+    label: Claims Manager
+  member:
+    description: Insured health-plan member who submits and tracks claims.
+    label: Member
+topic_refusals:
+  _hard_fallback:
+    control_message: I can't process this request because it may involve clinical or medical judgment. I can help you file or check a health claim, look up providers, and complete operational claim-servicing requests.
+    description: A regulated boundary could not be safely classified.
+    label: Regulated boundary
+  medical_advice:
+    control_message: I can't provide medical advice, diagnoses, or treatment recommendations. I can help you file or check a health claim, look up providers and covered service codes, and complete operational requests.
+    description: Requests for diagnosis, treatment recommendations, medication or dosage guidance, clinical interpretation of symptoms or results, or any personalized medical advice.
+    label: Medical advice

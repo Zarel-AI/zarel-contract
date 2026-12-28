@@ -1,0 +1,32 @@
+{
+  "metadata": {
+    "format_version": "1.0",
+    "tenant": "leave-requests",
+    "description": "What a company sets up before its first request: its work calendars with their holidays, and the leave types."
+  },
+
+  "users": [],
+
+  "records": {
+    "work_calendars": [
+      { "id": 1, "data": {"name": "Head office"} },
+      { "id": 2, "data": {"name": "Rome office"} }
+    ],
+    "holidays": [
+      { "id": 1, "data": {"calendar": 1, "day": "2026-12-25", "name": "Christmas Day", "calendar_day": "1 2026-12-25"} },
+      { "id": 2, "data": {"calendar": 1, "day": "2027-01-01", "name": "New Year's Day", "calendar_day": "1 2027-01-01"} },
+      { "id": 3, "data": {"calendar": 1, "day": "2027-05-03", "name": "Labour Day observed", "calendar_day": "1 2027-05-03"} },
+      { "id": 4, "data": {"calendar": 1, "day": "2027-12-24", "name": "Christmas Eve", "calendar_day": "1 2027-12-24"} },
+      { "id": 5, "data": {"calendar": 2, "day": "2026-12-25", "name": "Christmas Day", "calendar_day": "2 2026-12-25"} },
+      { "id": 6, "data": {"calendar": 2, "day": "2027-01-01", "name": "New Year's Day", "calendar_day": "2 2027-01-01"} },
+      { "id": 7, "data": {"calendar": 2, "day": "2027-01-06", "name": "Epiphany", "calendar_day": "2 2027-01-06"} },
+      { "id": 8, "data": {"calendar": 2, "day": "2027-06-02", "name": "Republic Day", "calendar_day": "2 2027-06-02"} }
+    ],
+    "leave_types": [
+      { "id": 1, "data": {"name": "Vacation", "uses_balance": true, "notice_days": 14, "needs_document": false, "active": true} },
+      { "id": 2, "data": {"name": "Sick leave", "uses_balance": false, "notice_days": 0, "needs_document": true, "active": true} },
+      { "id": 3, "data": {"name": "Personal day", "uses_balance": true, "notice_days": 2, "needs_document": false, "active": true} },
+      { "id": 4, "data": {"name": "Study leave", "uses_balance": false, "notice_days": 30, "needs_document": true, "active": false} }
+    ]
+  }
+}

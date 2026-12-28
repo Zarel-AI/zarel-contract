@@ -1,0 +1,39 @@
+{
+  "metadata": {
+    "format_version": "1.0",
+    "tenant": "quotes",
+    "description": "Five fictional people and five quotes, standing on the price list and the discount limit of the setup."
+  },
+
+  "users": [
+    { "user_name": "clara-customer", "roles": ["customer"] },
+    { "user_name": "carlos-customer", "roles": ["customer"] },
+    { "user_name": "sam-sales", "roles": ["customer", "sales"] },
+    { "user_name": "greta-manager", "roles": ["customer", "sales", "sales_manager"] },
+    { "user_name": "george-manager", "roles": ["customer", "sales", "sales_manager"] }
+  ],
+
+  "records": {
+    "users": [
+      { "id": 2, "owner_name": "clara-customer", "data": {"name": "clara-customer", "full_name": "Clara Jensen", "email": "clara@example.com"} },
+      { "id": 3, "owner_name": "carlos-customer", "data": {"name": "carlos-customer", "full_name": "Carlos Vega", "email": "carlos@example.com"} },
+      { "id": 4, "owner_name": "sam-sales", "data": {"name": "sam-sales", "full_name": "Sam Whitaker", "email": "sam@example.com"} },
+      { "id": 5, "owner_name": "greta-manager", "data": {"name": "greta-manager", "full_name": "Greta Olsen", "email": "greta@example.com"} },
+      { "id": 6, "owner_name": "george-manager", "data": {"name": "george-manager", "full_name": "George Mbeki", "email": "george@example.com"} }
+    ],
+    "quotes": [
+      { "id": 1, "owner_name": "clara-customer", "data": {"customer": 2, "job": "Paint a two-bedroom flat, walls and ceilings, about 120 square metres.", "discount": {"amount": 0, "currency_code": "USD"}, "valid_days": 15, "status": "requested"} },
+      { "id": 2, "owner_name": "clara-customer", "data": {"customer": 2, "job": "Repair a damp wall in the hallway.", "discount": {"amount": 0, "currency_code": "USD"}, "valid_days": 180, "status": "sent"} },
+      { "id": 3, "owner_name": "carlos-customer", "data": {"customer": 3, "job": "Paint the front of a two-storey house.", "discount": {"amount": 100, "currency_code": "USD"}, "valid_days": 30, "accepted_total": {"amount": 2060, "currency_code": "USD"}, "status": "accepted"} },
+      { "id": 4, "owner_name": "carlos-customer", "data": {"customer": 3, "job": "Remove the wallpaper of a living room.", "discount": {"amount": 0, "currency_code": "USD"}, "valid_days": 15, "decision_reason": "Found somebody nearer.", "status": "declined"} },
+      { "id": 5, "owner_name": "clara-customer", "data": {"customer": 2, "job": "Retile a bathroom.", "discount": {"amount": 0, "currency_code": "USD"}, "valid_days": 15, "decision_reason": "We do not do tiling.", "status": "not_quoted"} }
+    ],
+    "quote_lines": [
+      { "id": 1, "owner_name": "sam-sales", "data": {"quote": 2, "item": 1, "quantity": 1, "unit_price": {"amount": 60, "currency_code": "USD"}, "amount": {"amount": 60, "currency_code": "USD"}} },
+      { "id": 2, "owner_name": "sam-sales", "data": {"quote": 2, "item": 4, "quantity": 6, "unit_price": {"amount": 45, "currency_code": "USD"}, "amount": {"amount": 270, "currency_code": "USD"}} },
+      { "id": 3, "owner_name": "sam-sales", "data": {"quote": 3, "item": 1, "quantity": 1, "unit_price": {"amount": 60, "currency_code": "USD"}, "amount": {"amount": 60, "currency_code": "USD"}} },
+      { "id": 4, "owner_name": "sam-sales", "data": {"quote": 3, "item": 3, "quantity": 100, "unit_price": {"amount": 21, "currency_code": "USD"}, "amount": {"amount": 2100, "currency_code": "USD"}} },
+      { "id": 5, "owner_name": "sam-sales", "data": {"quote": 4, "item": 5, "quantity": 40, "unit_price": {"amount": 9, "currency_code": "USD"}, "amount": {"amount": 360, "currency_code": "USD"}} }
+    ]
+  }
+}

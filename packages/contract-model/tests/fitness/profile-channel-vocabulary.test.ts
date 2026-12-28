@@ -96,11 +96,11 @@ describe('GATE — one channel-name vocabulary (ADR-0138 FR-011 / ADR-0141 FR-03
         expect(profileAcceptsChannel('a_b')).toBe(false);
     });
 
-    // The reservation is what keeps `channels/credentials` unambiguously the CONFIG
+    // The reservation is what keeps `channels/keys` unambiguously the CONFIG
     // section once `channels/<name>` is an authorization on-path (FR-033), so it must
     // hold on BOTH sides of this reference too.
     it('a reserved channel name is refused on both sides', () => {
-        for (const reserved of ['credentials', 'system', 'conversation', 'event']) {
+        for (const reserved of ['credentials', 'keys', 'directives', 'bindings', 'system', 'conversation', 'event']) {
             expect(channelAcceptsName(reserved)).toBe(false);
             expect(profileAcceptsChannel(reserved)).toBe(false);
         }

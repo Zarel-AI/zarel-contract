@@ -38,7 +38,7 @@ describe('a when on a read or list lowers to SQL', () => {
 
 describe('an actor-reading field lowered for one person', () => {
     it('is a computed value with the person bound as a constant', () => {
-        const lowering = lowerComputedValue('is_my_delivery', ORDERS, [ORDERS], 'maria@example.com');
+        const lowering = lowerComputedValue('is_my_delivery', ORDERS, [ORDERS], { actor: 'maria@example.com' });
         expect(lowering.kind).toBe('computed');
         expect(JSON.stringify(lowering)).toContain('maria@example.com');
     });

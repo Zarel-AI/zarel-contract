@@ -12,11 +12,13 @@ import { resolveLocaleLabel, resolveLocaleValues } from '../resolve-locale-label
 import { resolveReferenceDisplayField, type DisplayFieldEntity } from '../resolve-display-field.js';
 import { recordToolName } from '../../schemas/mcp-tool-names.js';
 import { initialStateOf } from '../../parser/field-value-domain.js';
+import type { ModelVisibility } from '../model-visibility.js';
 import { PolicyAction } from './permission.js';
 import type { ContractSectionName } from './authorization.js';
 import type { FieldRecord } from './schema.js';
 import type { FieldBinding } from './binding.js';
 import type { SortSpec } from './record.js';
+import type { EntityOperationTexts } from './entity-operations.js';
 import type { RefusalWords } from './validation-violation.js';
 
 // ============================================================================
@@ -88,6 +90,13 @@ export interface GovernedTransition extends Transition {
     readonly roles: readonly string[];
     /** The named actions this transition may be taken through; absent ⇒ none. */
     readonly actions?: readonly string[];
+    /**
+     * The roles the contract grants `approve` on this transition (pseudo-roles never decide): who a request for it waits for.
+     * Empty ⇒ nobody decides it, so no request for it can be raised. Only the tenant catalog carries it, as `roles`.
+     */
+    readonly approvers?: readonly string[];
+    /** Taking it opens a payment (`opens`): a role it allows takes it and the write opens the payment, so no request traverses it. */
+    readonly opens_payment?: true;
 }
 
 /**
@@ -109,6 +118,13 @@ export interface ActorTransition {
 }
 
 export interface TransitionToolDescriptor {
+    /**
+     * The roles whose `update` grant writes the field, on any of its transitions: who may RAISE a request for one (the raise asks the floor
+     * for the authority to update the field, and the transition judges the rest). Only the tenant catalog carries it.
+     */
+    readonly requesters?: readonly string[];
+    /** Whether the `owner` pseudo-role's `update` grant writes the field: its owner may raise a request for their own records. Only the tenant catalog carries it. */
+    readonly requested_by_owner?: boolean;
     readonly entity_name: string;
     readonly field_name: string;
     /** `request_{entity}_{field}_transition` */
@@ -151,10 +167,14 @@ export interface EntityToolDefinition {
     readonly name: string;
     readonly label: string;
     readonly description?: string;
+    /** What each generic record verb is for, resolved for the catalog's locale; the tool of a verb answers it. */
+    readonly operations?: EntityOperationTexts;
     readonly actions: ActionToolDefinition[];
     readonly fields: FieldToolDefinition[];
     /** The entity's declared list order, when it declares one. Omitted when it does not. */
     readonly default_sort?: ReadonlyArray<SortSpec>;
+    /** The field naming what the entity's free times are asked of (the professional, the room): its hours exclusion's `over`. */
+    readonly availability_over?: string;
 }
 
 export interface ActionToolDefinition {
@@ -194,10 +214,17 @@ export interface FieldToolDefinition {
     readonly binding?: FieldBinding; // Parameter binding — tells the reasoner the value is server-authoritative / constrained
     /**
      * The field is `personal` (ADR-0153 D1): its value is sealed and never read by the database, so
-     * a list is neither filtered nor sorted by it, and a client must not offer either. Omitted when
-     * the field is not personal.
+     * a list is filtered and sorted by it in the application, by the operators `SEALED_FILTER_OPS` and
+     * `SEALED_TEXT_FILTER_OPS` name (ADR-0153 Amendment 20). Whether the model may filter or sort by it
+     * is `model_hidden`'s rule, not this mark's. Omitted when the field is not personal.
      */
     readonly personal?: true;
+    /**
+     * The contract declares the field hidden from the model (`model:` `reference` or `absent`): a
+     * filter or a sort by it would tell the value the policy withholds, one question at a time, so the model
+     * door refuses both. Omitted when the model may see it.
+     */
+    readonly model_hidden?: 'reference' | 'absent';
     /**
      * Why a list can neither be filtered nor sorted by this field: a read-strategy computed field
      * whose value SQL cannot compute for every row as the expression engine does
@@ -386,6 +413,13 @@ export interface UserVisibleTransitionTool {
      * (`from === current`), never from `transitions`, which is the whole machine a graph draws.
      */
     readonly actor_transitions: readonly ActorTransition[];
+    /**
+     * The transitions of `transitions` THIS actor may not take but may ASK for: a role they hold writes the field, a role is granted
+     * `approve` on the transition, and taking it opens no payment. Such a request is raised through the approval requests and waits
+     * for its approver; every other transition is taken directly, or not at all. Disjoint from `actor_transitions`. The floor still
+     * judges the request.
+     */
+    readonly actor_requests: readonly ActorTransition[];
     readonly field_label?: string;
     readonly field_description?: string;
     /** Forward-compat hook; V1 unused. */
@@ -457,6 +491,7 @@ function parseComputeField(raw: unknown): FieldToolDefinition['compute'] | undef
  *   - `list_{entity}` when `list` is declared — NOT from `read`
  *   - `update_{entity}` when `update` is declared
  *   - `delete_{entity}` when `delete` is declared
+ *   - `availability_{entity}` when `availability` is declared
  */
 export function entityCrudToolNames(entity: EntityToolDefinition): string[] {
     // THE PREFIXES COME FROM THE SHARED VOCABULARY; the five literals that stood here were
@@ -475,6 +510,7 @@ export function entityCrudToolNames(entity: EntityToolDefinition): string[] {
     if (actionSet.has('list')) names.push(recordToolName(entity.name, 'list'));
     if (actionSet.has('update')) names.push(recordToolName(entity.name, 'update'));
     if (actionSet.has('delete')) names.push(recordToolName(entity.name, 'delete'));
+    if (actionSet.has('availability')) names.push(recordToolName(entity.name, 'availability'));
     return names;
 }
 
@@ -528,6 +564,8 @@ export function mapFieldToToolDefinition(
     targetEntityLookup?: (entityName: string) => DisplayFieldEntity | undefined,
     /** Why a list may not name it, from the projection that asked the authority; absent when it may. */
     notQueryable?: string,
+    /** What the contract declares for the model's sight of it, from the projection that asked the authority; absent or `visible` when the model may see it. */
+    modelVisibility?: ModelVisibility,
 ): FieldToolDefinition {
     const compute = field.compute != null ? parseComputeField(field.compute) : undefined;
     const { label, description } = resolveLocaleLabel(field.i18n, locale, field.name);
@@ -559,6 +597,7 @@ export function mapFieldToToolDefinition(
         ...(field.binding != null && { binding: field.binding }),
         ...((field.is_personal === true || isPersonNameField(field.entity_name, field.name)) && { personal: true as const }),
         ...(notQueryable !== undefined && { not_queryable: notQueryable }),
+        ...(modelVisibility !== undefined && modelVisibility !== 'visible' && { model_hidden: modelVisibility }),
         ...((field.transitions?.length ?? 0) > 0 && { governed: { initial: initialStateOf(field.default_value) } }),
     };
 }

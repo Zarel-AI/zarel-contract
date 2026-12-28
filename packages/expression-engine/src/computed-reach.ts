@@ -94,6 +94,7 @@ export function computedReachOf(
             walk(node.right, rows);
             return;
         case 'Unary':
+        case 'TemporalText':
             walk(node.operand, rows);
             return;
         case 'Aggregation': {

@@ -43,7 +43,7 @@ const isWrittenMember = (n: ExpressionAST): boolean =>
 function childrenOf(node: ExpressionAST): readonly ExpressionAST[] {
     switch (node.type) {
     case 'Binary': case 'CalendarOp': return [node.left, node.right];
-    case 'Unary': return [node.operand];
+    case 'Unary': case 'TemporalText': return [node.operand];
     case 'Call': return node.args;
     case 'Conditional': return [node.test, node.consequent, node.alternate];
     default: return [];
@@ -71,6 +71,7 @@ export function stripWritten(node: ExpressionAST): ExpressionAST {
     case 'Binary': return { ...node, left: stripWritten(node.left), right: stripWritten(node.right) };
     case 'CalendarOp': return { ...node, left: stripWritten(node.left), right: stripWritten(node.right) };
     case 'Unary': return { ...node, operand: stripWritten(node.operand) };
+    case 'TemporalText': return { ...node, operand: stripWritten(node.operand) };
     case 'Call': return { ...node, args: node.args.map(stripWritten) };
     case 'Conditional': return { ...node, test: stripWritten(node.test), consequent: stripWritten(node.consequent), alternate: stripWritten(node.alternate) };
     default: return node;

@@ -141,8 +141,8 @@ describe('a grant of `availability`', () => {
     });
 
     it('is refused to `owner`, which scopes nothing here, and open to `public`', () => {
-        expect(pseudoRoleRefusal('records', 'availability', 'owner')).toMatch(/no one's/);
-        expect(pseudoRoleRefusal('records', 'availability', 'public')).toBeUndefined();
+        expect(pseudoRoleRefusal('records', 'availability', 'owner', 'records/court')).toMatch(/no one's/);
+        expect(pseudoRoleRefusal('records', 'availability', 'public', 'records/court')).toBeUndefined();
     });
 
     it('is refused to a contract with hours and no timezone: the hours would name no instant', () => {
@@ -175,5 +175,37 @@ describe('a window limit over a calendar period needs the contract\'s timezone',
 
     it('passes with one', () => {
         expect(availabilityViolations({ entities, timezone: 'America/Bogota' })).toEqual([]);
+    });
+});
+
+describe('an expression that reads the tenant\'s wall clock', () => {
+    const shape = (expression: string, timezone?: string): Parameters<typeof availabilityViolations>[0] => ({
+        entities: [{ name: 'visits', checks: [{ name: 'not_past', expression }] }], ...(timezone === undefined ? {} : { timezone }),
+    });
+
+    it.each([
+        ['first_day < today()', 'today()'],
+        ['hour(now()) < 8 or closed', 'hour(now())'],
+        ['starts_at < datetime(day, time(9, 0, 0))', 'datetime(…)'],
+    ])('is refused with no `timezone`, naming what reads it: %s', (expression, read) => {
+        expect(availabilityViolations(shape(expression))).toEqual([expect.stringContaining(`Check 'visits.not_past' reads \`${read}\``)]);
+        expect(availabilityViolations(shape(expression, 'UTC'))).toEqual([]);
+    });
+
+    it('is refused in a window limit\'s bound and in a check\'s details', () => {
+        const refused = (check: Record<string, unknown>): string[] => availabilityViolations({ entities: [{ name: 'visits', checks: [{ name: 'c', ...check }] }] } as never);
+        expect(refused({ limit: { max: 'hour(now()) < 12 ? 5 : 10' } })).toEqual([expect.stringContaining('reads `hour(now())`')]);
+        expect(refused({ expression: 'closed', details: [{ expression: 'today()' }] })).toEqual([expect.stringContaining('reads `today()`')]);
+    });
+
+    it('is refused in a computed field too', () => {
+        expect(availabilityViolations({ entities: [{ name: 'visits', fields: [{ name: 'at', compute: { expression: 'datetime(day, hour)' } }] }] }))
+            .toEqual([expect.stringContaining('Computed field \'visits.at\'')]);
+        expect(availabilityViolations({ entities: [{ name: 'visits', fields: [{ name: 'is_due', compute: { expression: 'due < as_of' } }] }] }))
+            .toEqual([expect.stringContaining('Computed field \'visits.is_due\' reads `as_of`')]);
+    });
+
+    it.each(['starts_at < now()', 'hour(now(tz)) < 8', 'due < today(tz)', 'year(day) == 2030'])('needs none when it reads an instant, a named zone or a date: %s', (expression) => {
+        expect(availabilityViolations(shape(expression))).toEqual([]);
     });
 });

@@ -43,14 +43,14 @@ describe('UserContext shape (FR-G — no roles field)', () => {
         expect(valid.user_name).toBe('a');
     });
 
-    it('accepts the optional ip_address / user_agent telemetry fields', () => {
+    it('accepts the optional source_ref / user_agent provenance fields', () => {
         const withTelemetry: UserContext = {
             tenant_name: 't',
             user_name: 'a',
-            ip_address: '127.0.0.1',
+            source_ref: 'a'.repeat(64),
             user_agent: 'jest',
         };
-        expect(withTelemetry.ip_address).toBe('127.0.0.1');
+        expect(withTelemetry.source_ref).toBe('a'.repeat(64));
         expect(withTelemetry.user_agent).toBe('jest');
     });
 });

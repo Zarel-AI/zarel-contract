@@ -22,7 +22,7 @@ Zone rules come from the host's `Intl` time-zone data (Node.js ships full ICU by
   publish path and `@zarel-ai/contract-validate` inject it into expression validation.
 - `normalizePeriodForStorage`, `addPeriodToDate`, `addPeriodToDatetime`, `addPeriods` — calendar
   arithmetic on `period` values.
-- `instantToWallClock`, `zonedCivil` — an instant read as a wall-clock in a zone.
+- `instantToWallClock` — an instant read as a wall-clock in a zone.
 
 ## Testing
 

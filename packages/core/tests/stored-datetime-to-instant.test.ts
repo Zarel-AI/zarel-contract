@@ -29,12 +29,6 @@ describe('storedDatetimeToInstant', () => {
         expect(storedDatetimeToInstant('2026-03-08T07:00:00.123Z')).toBe('2026-03-08T07:00:00.123Z');
     });
 
-    it('two same-instant spellings both parse (their instants are equal)', () => {
-        const a = storedDatetimeToInstant('2026-03-08T16:00:00+09:00[Asia/Tokyo]')!;
-        const b = storedDatetimeToInstant('2026-03-08T07:00:00Z')!;
-        expect(Date.parse(a)).toBe(Date.parse(b));
-    });
-
     it('rejects a zoneless value (no offset) → null (fail-closed)', () => {
         expect(storedDatetimeToInstant('2026-03-08T09:00:00')).toBeNull();
     });

@@ -1,4 +1,6 @@
 import { DOT_DELIMITER } from '../domain/types/sub-name-segment.js';
+import { actionGoverns } from '../domain/action-governs.js';
+import { ENTITY_ACTIONS } from '../schemas/intent.js';
 import { actionNamesOf } from './transition-actions.js';
 import { TRANSITION_ARROW } from './transition-ref-schema.js';
 import type { StructuralResourceIndex } from './semantic-merger.js';
@@ -28,7 +30,7 @@ export interface StructuralContract {
     readonly channels?: ReadonlyArray<Named & { readonly templates?: ReadonlyArray<{ readonly id: string; readonly version: number; readonly variables?: ReadonlyArray<Named> }> }>;
     readonly entities?: ReadonlyArray<Named & { readonly fields?: ReadonlyArray<Named & { readonly transitions?: ReadonlyArray<{ readonly from: string; readonly to: string; readonly as?: string | undefined; readonly writes?: ReadonlyArray<string> | undefined }> }>; readonly checks?: ReadonlyArray<Named> }>;
     readonly roles?: ReadonlyArray<string | Named>;
-    readonly actions?: ReadonlyArray<Named>;
+    readonly actions?: ReadonlyArray<Named & { readonly entity?: string; readonly type?: string }>;
     readonly capabilities?: ReadonlyArray<Named>;
     readonly flows?: ReadonlyArray<Named & {
         readonly steps?: ReadonlyArray<Named & { readonly on_error?: { readonly action?: string } }>;
@@ -39,6 +41,7 @@ export interface StructuralContract {
     readonly events?: unknown;
     readonly mcp_servers?: unknown;
     readonly llm?: unknown;
+    readonly schedules?: ReadonlyArray<Named>;
     readonly treatment?: { readonly topic_scope?: { readonly hard_refusals?: { readonly categories: ReadonlyArray<Named> } } };
     readonly metadata?: object;
     /**
@@ -60,6 +63,7 @@ export function buildStructuralResourceIndex(
     const entities = new Set<string>();
     const entityFields = new Map<string, Set<string>>();
     const entityChecks = new Map<string, Set<string>>();
+    const verbGovernors = new Map<string, Set<string>>();
     const fieldTransitions = new Map<string, Set<string>>();
     for (const e of contract.entities ?? []) {
         entities.add(e.name);
@@ -75,6 +79,10 @@ export function buildStructuralResourceIndex(
         const checks = new Set<string>();
         for (const c of e.checks ?? []) checks.add(c.name);
         entityChecks.set(e.name, checks);
+        for (const verb of ENTITY_ACTIONS) {
+            const governing = (contract.actions ?? []).filter((action) => actionGoverns(action, e.name, verb));
+            if (governing.length > 0) verbGovernors.set(`${e.name}${DOT_DELIMITER}${verb}`, new Set(governing.map((action) => action.name)));
+        }
     }
 
     const roles = new Set<string>();
@@ -144,6 +152,8 @@ export function buildStructuralResourceIndex(
     const services = (contract?.llm as { services?: ReadonlyArray<{ name: string }> } | undefined)?.services ?? [];
     for (const s of services) llmServices.add(s.name);
 
+    const schedules = new Set((contract.schedules ?? []).map((s) => s.name));
+
     const identityUpstreams = new Set((contract.identity?.upstreams ?? []).map((u) => u.name));
 
     const channelTemplates = new Map<string, Set<string>>();
@@ -155,14 +165,14 @@ export function buildStructuralResourceIndex(
     const topicRefusals = new Set<string>(hardRefusals === undefined ? [] : ['_hard_fallback', ...hardRefusals.categories.map((c) => c.name)]);
 
     return {
-        entities, entityFields, fieldTransitions, entityChecks,
+        entities, entityFields, fieldTransitions, entityChecks, verbGovernors,
         roles, platformRoles, actions, capabilities,
         flows, flowSteps, flowOnCompletion, flowOnErrorReplies,
         schemas, constraints,
         events,
         mcpServers, mcpAllowedTools, mcpToolInputs, mcpToolOutputs,
         channelTemplates,
-        llmServices, topicRefusals,
+        llmServices, schedules, topicRefusals,
         identityUpstreams,
     };
 }
@@ -184,6 +194,7 @@ export function unionStructuralResourceIndexes(a: StructuralResourceIndex, b: St
         entityFields: maps(a.entityFields, b.entityFields),
         fieldTransitions: maps(a.fieldTransitions, b.fieldTransitions),
         entityChecks: maps(a.entityChecks, b.entityChecks),
+        verbGovernors: maps(a.verbGovernors, b.verbGovernors),
         roles: sets(a.roles, b.roles),
         platformRoles: sets(a.platformRoles, b.platformRoles),
         actions: sets(a.actions, b.actions),
@@ -201,6 +212,7 @@ export function unionStructuralResourceIndexes(a: StructuralResourceIndex, b: St
         mcpToolInputs: maps(a.mcpToolInputs, b.mcpToolInputs),
         mcpToolOutputs: maps(a.mcpToolOutputs, b.mcpToolOutputs),
         llmServices: sets(a.llmServices, b.llmServices),
+        schedules: sets(a.schedules, b.schedules),
         topicRefusals: sets(a.topicRefusals, b.topicRefusals),
         identityUpstreams: sets(a.identityUpstreams, b.identityUpstreams),
     };

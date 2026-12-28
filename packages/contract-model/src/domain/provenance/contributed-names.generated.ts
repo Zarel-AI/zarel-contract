@@ -7,6 +7,8 @@ import type { ContributedNameSet } from '../../parser/contributed-names.js';
 /** The roles and entities the installed capabilities contribute to every tenant. */
 export const CONTRIBUTED_NAMES: ContributedNameSet = {
     roles: [
+        'channel_links',
+        'channel_verifications',
         'payments',
     ],
     entities: [

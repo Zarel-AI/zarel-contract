@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: MIT
 // Copyright 2026 Nicolas Moreno
 import { createLogger, LogLevel, Logger, setDefaultLogSink, resetDefaultLogSink } from '../src/logger';
-import { TestLogCollector } from '../src/test-utils';
 import { ValidationError } from '../src/domain-error';
 import { declared, rowValue } from '../src/error-context';
+import { TestLogCollector } from './support/test-log-collector.js';
 
 describe('Logger', () => {
     let collector: TestLogCollector;
@@ -139,24 +139,5 @@ describe('Logger', () => {
         expect(collector.entries[0]!.level).toBe('FATAL');
         expect(collector.entries[0]!.message).toBe('fatal-event');
         expect(collector.entries[0]!.service).toBe('gateway');
-    });
-
-    it('TestLogCollector query helpers work correctly', () => {
-        const logger = new Logger({ level: LogLevel.DEBUG, sink: collector.sink });
-
-        logger.info('user login');
-        logger.warn('slow query');
-        logger.error('db failure');
-        logger.info('user logout');
-
-        expect(collector.count()).toBe(4);
-        expect(collector.findByLevel('INFO')).toHaveLength(2);
-        expect(collector.findByLevel('WARN')).toHaveLength(1);
-        expect(collector.findByMessage('user')).toHaveLength(2);
-        expect(collector.hasMessage('slow query')).toBe(true);
-        expect(collector.hasMessage('nonexistent')).toBe(false);
-
-        collector.clear();
-        expect(collector.count()).toBe(0);
     });
 });

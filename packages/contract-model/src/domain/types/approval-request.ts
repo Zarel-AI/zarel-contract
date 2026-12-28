@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MIT
 // Copyright 2026 Nicolas Moreno
 
+import type { DecisionSurface, DecisionVia } from './permission.js';
+
 /**
  * The approval-request status vocabulary, declared ONCE.
  *
@@ -141,6 +143,25 @@ export const approvalRequestStatusOf = (raw: unknown): ApprovalRequestStatus => 
  */
 export const APPROVAL_REQUEST_KINDS = ['transition', 'write', 'role_assignment', 'tool_outcome', 'tool_call'] as const;
 export type ApprovalRequestKind = typeof APPROVAL_REQUEST_KINDS[number];
+
+/**
+ * Through what an approval request may be decided (`regulatory.md` §3): a person acting directly — a
+ * structured decision sent to the API under their own token (`decision_endpoint`), or a channel's
+ * structured action bound to the request, under the token minted for the party that pressed it
+ * (`channel_action`). A code typed into a conversation decides no request, and nothing the model or a run
+ * reaches is a surface here at all: the door states one of these two or it cannot state a decision.
+ */
+export type ApprovalDecisionVia = Extract<DecisionVia, 'decision_endpoint' | 'channel_action'>;
+
+/**
+ * WHO decided and THROUGH WHAT, as the request's row and its chain record it: the decider's
+ * normalized principal — a channel party's is the person it is bound to — and the surface, in the
+ * vocabulary every decision's chain shares.
+ */
+export interface ApprovalDecider {
+    readonly user_name: string;
+    readonly surface: DecisionSurface & { readonly via: ApprovalDecisionVia };
+}
 
 /** The verbs a `write` request can hold — the write floor's three, and nothing else. */
 export const APPROVAL_WRITE_VERBS = ['create', 'update', 'delete'] as const;
@@ -310,6 +331,17 @@ export const publishedHeldGuardsOf = (
 });
 
 /**
+ * WHO ASKED a held write that no run waits on, as the engine carries it out as them: the user the write acts
+ * for, the party pair when a channel party asked, and the role it assumed. Exactly what the write's identity MAC bound.
+ */
+export interface HeldWriteAsker {
+    readonly user_name: string;
+    readonly channel_name?: string;
+    readonly party_ref?: string;
+    readonly assumed_role?: string;
+}
+
+/**
  * WHAT ONE REQUEST HOLDS, as both repositories over `runtime.approval_requests` read it.
  * The discriminated half of the row, declared and mapped HERE, once: the table has two readers
  * (data-access answers the read routes, state-machine the decision), and a kind-specific column
@@ -365,8 +397,17 @@ export type ApprovalRequestSubject =
         readonly owner_name: string | undefined;
         /** The governed action the held write is, when it named one. */
         readonly action_name: string | undefined;
+        /**
+         * Who asked, when NO RUN waits on the write: the engine carries it out as them once it is approved.
+         * Absent on a run's write, whose `flow_instance_id` is the run that carries it out.
+         */
+        readonly asker: HeldWriteAsker | undefined;
+        /** The write takes a transition its contract declares and names no action, so its carry-out is judged by that transition too. */
+        readonly judged_by_transition: boolean;
         readonly carried_out_at: Date | undefined;
         readonly not_carried_out_reason: string | undefined;
+        /** What refused the write when it was carried out (`not_carried_out_reason` is `refused`), when the error said. */
+        readonly not_carried_out_refusal: NotCarriedOutRefusal | undefined;
     }
     | {
         readonly kind: 'role_assignment';
@@ -554,7 +595,41 @@ export const approvalRequestSubjectOf = (row: Readonly<Record<string, unknown>>)
         record_digest: optionalString(row.record_digest),
         owner_name: optionalString(row.owner_name),
         action_name: optionalString(row.governed_action),
+        not_carried_out_refusal: refusalOf(row),
+        asker: askerOf(row),
+        judged_by_transition: row.judged_by_transition === true,
         ...carriedOut,
+    };
+};
+
+/**
+ * THE IDENTITY of the refusal that ended an approved write, never its words: the code of the error that refused it and, when
+ * a check of the contract did, that check's name. Its words are resolved when its asker reads, in their locale, from the contract in
+ * force; a message may interpolate a person's data, which nothing stored here holds.
+ */
+export interface NotCarriedOutRefusal {
+    readonly code: string;
+    /** The check that refused the write; present only for a `validation_violation`. */
+    readonly rule?: string;
+}
+
+const refusalOf = (row: Readonly<Record<string, unknown>>): NotCarriedOutRefusal | undefined => {
+    const code = optionalString(row.not_carried_out_code);
+    if (code === undefined) return undefined;
+    const rule = optionalString(row.not_carried_out_rule);
+    return { code, ...(rule === undefined ? {} : { rule }) };
+};
+
+/** The asker a write request with no run keeps (`chk_ar_asker_shape`); absent on a run's write. */
+const askerOf = (row: Readonly<Record<string, unknown>>): HeldWriteAsker | undefined => {
+    if (typeof row.asker_user_name !== 'string') return undefined;
+    const channel = optionalString(row.asker_channel_name);
+    const party = optionalString(row.asker_party_ref);
+    const role = optionalString(row.asker_assumed_role);
+    return {
+        user_name: row.asker_user_name,
+        ...(channel !== undefined && party !== undefined ? { channel_name: channel, party_ref: party } : {}),
+        ...(role !== undefined ? { assumed_role: role } : {}),
     };
 };
 
@@ -570,4 +645,72 @@ export function approvalsRequiredOf(request: {
 }): number {
     const guards = request.guard_deciders ?? [];
     return guards.length === 0 ? request.quorum : Math.max(request.quorum, ...guards.map((g) => g.quorum ?? 1));
+}
+
+/** Why a signature stopped counting: its signer may no longer decide what they signed (their role or `approve` grant was taken, or they left the tenant). */
+export type SignatureLapseReason = 'may_no_longer_decide';
+
+/** A signature that no longer counts, as the chain's evidence names it: the fact of the signature stays on the event it was given on; this says why it stopped counting. */
+export interface LapsedSignature {
+    readonly signer: string;
+    readonly reason: SignatureLapseReason;
+}
+
+/**
+ * THE ONE READING OF SIGNATURES WHEN A WRITE IS ABOUT TO BE CARRIED OUT, for a person's held write (the ledger of held
+ * writes) and an unattended run's request alike: a signature counts only while its signer may decide at that moment, by
+ * the very judgement the last signer passes (`mayDecide`, which each path states from its own declaration). A signature
+ * that fails it is not counted, so a quorum its signers no longer make is not reached; it is not deleted, so the request
+ * keeps who signed and the evidence says why it stopped counting.
+ */
+export function readSignatures<S extends { readonly user_name: string }>(
+    signers: readonly S[],
+    mayDecide: (signer: S) => boolean,
+): { readonly counted: readonly S[]; readonly lapsed: readonly LapsedSignature[] } {
+    const counted: S[] = [];
+    const lapsed: LapsedSignature[] = [];
+    for (const signer of signers) {
+        if (mayDecide(signer)) counted.push(signer);
+        else lapsed.push({ signer: signer.user_name, reason: 'may_no_longer_decide' });
+    }
+    return { counted, lapsed };
+}
+
+/** What decides a request: the roles it names, and the guards each of which reserves it to its own roles (none for a transition). */
+export interface DecidingTerms {
+    readonly required_roles: readonly string[];
+    readonly guards: readonly GuardDeciders[];
+}
+
+/** {@link DecidingTerms} of a request as it was raised. */
+export function decidingTermsOf(request: { readonly kind: string; readonly required_roles: readonly string[]; readonly guard_deciders?: readonly GuardDeciders[] | undefined }): DecidingTerms {
+    return { required_roles: request.required_roles, guards: request.kind === 'transition' ? [] : request.guard_deciders ?? [] };
+}
+
+/**
+ * THE ONE JUDGEMENT OF WHO MAY DECIDE (ADR-0102 S2): a person holding `roles` holds one of the request's `required_roles` and,
+ * when guards fired, one of the deciders of EVERY guard. The last signer passes it, every earlier signature is judged by it again
+ * when the quorum is counted or listed, and a carry-out judges the stored signers by it against the terms in force then.
+ */
+export function mayDecideRequest(terms: DecidingTerms, roles: readonly string[]): boolean {
+    return terms.required_roles.some((role) => roles.includes(role))
+        && terms.guards.every((guard) => guard.deciders.some((role) => roles.includes(role)));
+}
+
+/**
+ * Whether the signers a request holds still make its quorum under `terms` — the deciders and quorum in force at the moment
+ * (`readSignatures` by {@link mayDecideRequest}), the number required being the largest quorum of the guards (`approvalsRequiredOf`).
+ */
+export function signaturesReachQuorum<S extends { readonly user_name: string; readonly roles: readonly string[] }>(
+    signers: readonly S[],
+    terms: DecidingTerms,
+): { readonly reached: boolean; readonly counted: readonly S[]; readonly lapsed: readonly LapsedSignature[] } {
+    const reading = readSignatures(signers, (signer) => mayDecideRequest(terms, signer.roles));
+    const required = approvalsRequiredOf({ quorum: 1, guard_deciders: terms.guards });
+    return { reached: reading.counted.length >= required, counted: reading.counted, lapsed: reading.lapsed };
+}
+
+/** The evidence key a chained event carries when some signature it rests on did not count. */
+export function lapsedSignaturesEvidence(lapsed: readonly LapsedSignature[]): { readonly signatures_not_counted?: readonly LapsedSignature[] } {
+    return lapsed.length === 0 ? {} : { signatures_not_counted: lapsed };
 }

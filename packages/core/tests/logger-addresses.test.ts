@@ -7,9 +7,9 @@
  */
 import { createHmac, createHash } from 'node:crypto';
 import { Logger, LogLevel, setDefaultLogSink, resetDefaultLogSink, type LogEntry } from '../src/logger';
-import { TestLogCollector } from '../src/test-utils';
 import { DomainError } from '../src/domain-error';
 import { declared } from '../src/error-context';
+import { TestLogCollector } from './support/test-log-collector.js';
 
 const DIGEST = /addr:[0-9a-f]{12}/g;
 
